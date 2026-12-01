@@ -1419,6 +1419,7 @@ window.toggleQuetTrungHUD = function (checkboxId, btnEl) {
 async function khoiTaoCameraFast(videoId, onDecodedCallback) {
   const videoEl = document.getElementById(videoId);
   if (!videoEl) return null;
+  const _perfT0 = (window.__PERF_LAB_ENABLED && typeof performance !== 'undefined') ? performance.now() : 0;
 
   if (typeof onDecodedCallback === 'function') {
     lastCameraCallbackMap[videoId] = onDecodedCallback;
@@ -1493,7 +1494,27 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
     }
 
     // Kích hoạt Continuous Autofocus
+    const _perfAfT0 = _perfT0 ? performance.now() : 0;
     await batContinuousAutofocus(stream);
+    const _perfAfMs = _perfAfT0 ? (performance.now() - _perfAfT0) : null;
+
+    if (_perfT0 && window.PerfProbe) {
+      try {
+        const _tr = stream.getVideoTracks()[0];
+        const _st = (_tr && typeof _tr.getSettings === 'function') ? _tr.getSettings() : {};
+        const _cp = (_tr && typeof _tr.getCapabilities === 'function') ? _tr.getCapabilities() : {};
+        window.PerfProbe.recordCameraOpen(videoId, {
+          openMs: performance.now() - _perfT0,
+          afMs: _perfAfMs,
+          decoder: ('BarcodeDetector' in window) ? 'BarcodeDetector' : 'ZXing',
+          resolution: (_st.width && _st.height) ? (_st.width + 'x' + _st.height) : ((videoEl.videoWidth || 0) + 'x' + (videoEl.videoHeight || 0)),
+          frameRate: _st.frameRate || null,
+          focusMode: _st.focusMode || null,
+          exposureMode: _st.exposureMode || null,
+          capabilities: { focusModes: _cp.focusMode || null, torch: !!_cp.torch }
+        });
+      } catch (ePerf) {}
+    }
 
     // Cập nhật nút đổi camera trên viewfinder (ẩn triệt để)
     capNhatNutDoiCamera(videoEl);
@@ -1630,6 +1651,7 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
 
       isDecoding = true;
       let qrText = null;
+      const _perfDecT0 = window.__PERF_LAB_ENABLED ? performance.now() : 0;
 
       // ── ƯU TIÊN 1: Native BarcodeDetector (Tốc độ phần cứng GPU/NPU < 5ms, 0% tải CPU) ──
       if (nativeDetector) {
@@ -1711,12 +1733,20 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
         } catch (eZxing) { }
       }
 
+      if (_perfDecT0 && window.PerfProbe) {
+        window.PerfProbe.recordCameraDecode(videoId, performance.now() - _perfDecT0, !!qrText, nativeDetector ? 'BarcodeDetector' : 'ZXing');
+      }
+
       if (qrText) {
         consecutiveMisses = 0;
         try {
           lastScanSuccessTime = Date.now();
           resetSleepTimerCamera(videoId); // Reset timer 18s khi quét thành công
+          const _perfPostT0 = window.__PERF_LAB_ENABLED ? performance.now() : 0;
           onDecodedCallback(qrText);
+          if (_perfPostT0 && window.PerfProbe) {
+            window.PerfProbe.recordCameraPost(videoId, performance.now() - _perfPostT0);
+          }
         } catch (eCb) {
           console.warn("Callback error:", eCb);
         }

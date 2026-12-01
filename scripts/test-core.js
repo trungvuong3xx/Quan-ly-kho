@@ -25,10 +25,10 @@ console.log('=== KIỂM THỬ TỰ ĐỘNG DỰ ÁN QUẢN LÝ KHO ===');
 
 // 1. Syntax check all frontend & build JS files
 const jsFiles = [
-  'config.js', 'app.js', 'scanner-core.js', 'quetqr.js', 'cx1.js',
+  'config.js', 'perf-probe.js', 'perf-lab.js', 'app.js', 'scanner-core.js', 'quetqr.js', 'cx1.js',
   'cx5.js', 'btp.js', 'tp.js', 'kiemke.js', 'tonkho.js', 'sw.js', 'build-web.js'
 ];
-test('Cú pháp 12 file JS lõi hợp lệ', () => {
+test('Cú pháp 14 file JS lõi hợp lệ', () => {
   for (const f of jsFiles) {
     const code = fs.readFileSync(path.join(ROOT, f), 'utf8');
     new vm.Script(code, { filename: f });
@@ -132,6 +132,39 @@ test('Không có hàm global trùng tên giữa btp.js và tp.js', () => {
   const tp = fs.readFileSync(path.join(ROOT, 'tp.js'), 'utf8');
   assert.ok(!/^function anToanCongThucExcel\b/m.test(btp), 'btp.js vẫn còn hàm trùng anToanCongThucExcel');
   assert.ok(!/^function anToanCongThucExcel\b/m.test(tp), 'tp.js vẫn còn hàm trùng anToanCongThucExcel');
+});
+
+// 8. Unit test PerfProbe & PerfLab (3 chế độ + đo 3 khâu Camera)
+test('PerfProbe & PerfLab: mặc định tắt (0-overhead), ghi & tổng hợp 3 khâu Camera, đủ TEST_CATALOG', () => {
+  const sStore = {};
+  const sandbox = {
+    window: {},
+    document: { addEventListener: () => {} },
+    sessionStorage: {
+      getItem: k => sStore[k] || null,
+      setItem: (k, v) => { sStore[k] = String(v); },
+      removeItem: k => { delete sStore[k]; }
+    },
+    performance: { now: () => Date.now() },
+    Date, Math, Object, Array, String, Number, JSON, Set, Map, isFinite
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'perf-probe.js'), 'utf8'), sandbox);
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'perf-lab.js'), 'utf8'), sandbox);
+
+  assert.strictEqual(sandbox.PerfProbe.isEnabled(), false, 'Mặc định phải tắt');
+  sandbox.PerfProbe.setEnabled(true);
+  assert.strictEqual(sandbox.PerfProbe.isEnabled(), true);
+  sandbox.PerfProbe.recordCameraOpen('reader', { openMs: 240, afMs: 18, decoder: 'BarcodeDetector', resolution: '1280x720', frameRate: 24, focusMode: 'continuous' });
+  sandbox.PerfProbe.recordCameraDecode('reader', 8.5, true, 'BarcodeDetector');
+  sandbox.PerfProbe.recordCameraPost('reader', 4.2);
+  const snap = sandbox.PerfProbe.getLiveCameraSnapshot();
+  assert.strictEqual(snap.decoder, 'BarcodeDetector');
+  assert.strictEqual(snap.openMs, 240);
+  assert.strictEqual(snap.decode.avg, 8.5);
+  assert.strictEqual(snap.post.avg, 4.2);
+  assert.ok(sandbox.PerfLab && Array.isArray(sandbox.PerfLab.TEST_CATALOG) && sandbox.PerfLab.TEST_CATALOG.length >= 8, 'Thiếu danh mục test PerfLab');
 });
 
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);

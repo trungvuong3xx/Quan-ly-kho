@@ -380,6 +380,9 @@
       <button class="kq-btn kq-btn--new" onclick="chuyenTrangKhongNav('trangChu')">
         <i class="ti ti-arrow-left"></i> Quay lại Trang chủ
       </button>
+      <button class="kq-btn" onclick="if(window.PerfLab) PerfLab.open()" title="Trung tâm kiểm tra hiệu năng">
+        <i class="ti ti-gauge"></i> Performance Lab
+      </button>
     </div>
   </div>
 </div>
@@ -1908,10 +1911,23 @@
   </div>
 </div>
 
+<div id="perfLabPage" class="page">
+  <div class="card">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+      <h3 style="margin:0; border:none; padding:0; display:flex; align-items:center; gap:8px;">
+        <i class="ti ti-gauge" style="color:var(--primary-text);"></i> Performance Lab
+      </h3>
+      <button class="kq-btn kq-btn--new kq-btn--sm" onclick="chuyenTrangKhongNav('trangChu')"><i class="ti ti-arrow-left"></i> Quay lại</button>
+    </div>
+    <div id="perflab-root"></div>
+  </div>
+</div>
+
 </div><!-- /#app-viewport -->
 
-<script src="config.js?v=20261126-v178" defer></script>
-<script src="app.js?v=20261126-v178" defer></script>
+<script src="config.js?v=20261201-v180" defer></script>
+<script src="perf-probe.js?v=20261201-v180" defer></script>
+<script src="app.js?v=20261201-v180" defer></script>
 <script src="scanner-core.js?v=20261126-v178" defer></script>
 <script src="quetqr.js?v=20261126-v178" defer></script>
 <script src="kiemke.js?v=20261125-v169" defer></script>
@@ -1920,6 +1936,7 @@
 <script src="btp.js?v=20261126-v178" defer></script>
 <script src="tp.js?v=20261126-v178" defer></script>
 <script src="tonkho.js?v=20261125-v169" defer></script>
+<script src="perf-lab.js?v=20261201-v180" defer></script>
 
 <!-- BOTTOM SHEET MODAL LỊCH SỬ -->
 <div class="modal-overlay" id="modal-overlay" onclick="closeLichSuModal(event)">

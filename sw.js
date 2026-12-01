@@ -13,13 +13,14 @@ if (laCapacitorNative) {
   });
 } else {
   // Logic Service Worker dành riêng cho Web PWA (GitHub Pages)
-  const CACHE_NAME = 'kho-cache-v179';
+  const CACHE_NAME = 'kho-cache-v180';
   const urlsToCache = [
   './',
   './index.html',
   './style.css',
   './themes.css',
   './config.js',
+  './perf-probe.js',
   './app.js',
   './scanner-core.js',
   './quetqr.js',
@@ -29,6 +30,7 @@ if (laCapacitorNative) {
   './btp.js',
   './tp.js',
   './tonkho.js',
+  './perf-lab.js',
   './Fast.mp3',
   './manifest.json',
   './icon-192.png',
