@@ -215,4 +215,33 @@ function kiemTraTuongPhanTheme() {
 }
 kiemTraTuongPhanTheme();
 
+// ── KIỂM TRA ĐỒNG BỘ TÀI NGUYÊN SERVICE WORKER (SW PARITY CHECK) ─────────────
+function kiemTraParityServiceWorker() {
+  const htmlPath = path.join(__dirname, 'index.html');
+  const swPath = path.join(__dirname, 'sw.js');
+  if (!fs.existsSync(htmlPath) || !fs.existsSync(swPath)) return;
+
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const sw = fs.readFileSync(swPath, 'utf8');
+
+  const localAssets = new Set();
+  for (const m of html.matchAll(/<script[^>]+src="([^"]+)"/gi)) {
+    const raw = m[1].split('?')[0].trim();
+    if (raw && !/^https?:\/\//i.test(raw)) localAssets.add('./' + raw.replace(/^\.\//, ''));
+  }
+  for (const m of html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/gi)) {
+    const raw = m[1].split('?')[0].trim();
+    if (raw && !/^https?:\/\//i.test(raw)) localAssets.add('./' + raw.replace(/^\.\//, ''));
+  }
+
+  const missingInSw = [...localAssets].filter(a => !sw.includes(`'${a}'`) && !sw.includes(`"${a}"`));
+  if (missingInSw.length > 0) {
+    console.error('\n❌ LỖI SW PARITY: Các tài nguyên cục bộ trong index.html chưa có trong sw.js:');
+    missingInSw.forEach(a => console.error('  - ' + a));
+    process.exit(1);
+  }
+  console.log(`✅ Kiểm tra đồng bộ Service Worker (${localAssets.size} tài nguyên cục bộ): ĐẠT CHUẨN 100%.`);
+}
+kiemTraParityServiceWorker();
+
 

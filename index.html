@@ -33,7 +33,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" crossorigin="anonymous" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="style.css?v=20261126-v176">
   <link rel="stylesheet" href="themes.css?v=20261126-v176">
   <link rel="stylesheet" href="lib/tabler-icons.min.css">
@@ -54,50 +54,121 @@
           regs.forEach(r => r.unregister());
         }).catch(function() {});
       }
+      if (typeof caches !== 'undefined' && caches.keys) {
+        caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(function() {});
+      }
     } else if ('serviceWorker' in navigator) {
-      // Chỉ kích hoạt Service Worker khi chạy trên trình duyệt Web (GitHub Pages) để hỗ trợ Offline PWA
+      // Kích hoạt Service Worker an toàn cho Web PWA (GitHub Pages)
       window._pendingWorker = null;
       window._userRequestedReload = false;
+      window._applyingUpdate = false;
+      let _lastSwUpdateCheck = 0;
+      const SW_UPDATE_THROTTLE_MS = 5 * 60 * 1000;
+
+      function hienThongBaoCapNhatMoi_(worker, msgText) {
+        if (worker) window._pendingWorker = worker;
+        const toast = document.getElementById('pwa-update-toast');
+        const txt = document.getElementById('pwa-update-text');
+        if (txt && msgText) txt.textContent = msgText;
+        if (toast) toast.style.display = 'flex';
+      }
+
+      window.anThongBaoCapNhatMoi = function(e) {
+        if (e && e.stopPropagation) e.stopPropagation();
+        const toast = document.getElementById('pwa-update-toast');
+        if (toast) toast.style.display = 'none';
+      };
 
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
-          reg.update();
+          _lastSwUpdateCheck = Date.now();
+
+          // Bắt trường hợp bản cập nhật đã tải xong và nằm sẵn ở trạng thái waiting từ phiên trước
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            hienThongBaoCapNhatMoi_(reg.waiting, 'Có bản cập nhật mới');
+          }
+
           reg.addEventListener('updatefound', () => {
             const newWorker = reg.installing;
-            if (newWorker) {
-              newWorker.addEventListener('statechange', () => {
-                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                  console.log('🔄 Đã phát hiện code mới từ GitHub');
-                  window._pendingWorker = newWorker;
-                  const toast = document.getElementById('pwa-update-toast');
-                  if (toast) toast.style.display = 'block';
-                }
-              });
-            }
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                console.log('🔄 Đã tải xong phiên bản mới và chờ người dùng xác nhận');
+                hienThongBaoCapNhatMoi_(newWorker, 'Có bản cập nhật mới');
+              }
+            });
           });
         }).catch(err => console.log('SW Reg Error:', err));
 
+        // Kiểm tra cập nhật khi quay lại app nhưng có throttle 5 phút để tránh gọi thừa liên tục
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') {
-            navigator.serviceWorker.ready.then(reg => reg.update()).catch(() => {});
+            const now = Date.now();
+            if ((now - _lastSwUpdateCheck) < SW_UPDATE_THROTTLE_MS) return;
+            _lastSwUpdateCheck = now;
+            navigator.serviceWorker.getRegistration().then(reg => {
+              if (reg) reg.update().catch(() => {});
+            }).catch(() => {});
           }
         });
       });
 
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        // Chỉ reload khi chính người dùng bấm xác nhận cập nhật
-        if (!refreshing && window._userRequestedReload) {
+        if (refreshing) return;
+        // Chỉ tự reload ở đúng tab người dùng vừa bấm xác nhận; các tab khác đang nhập liệu chỉ hiện nhắc làm mới
+        if (window._userRequestedReload) {
           refreshing = true;
           window.location.reload();
+        } else {
+          hienThongBaoCapNhatMoi_(null, 'Đã cập nhật ở tab khác');
         }
       });
 
-      window.apDungBanCapNhatMoi = function() {
-        window._userRequestedReload = true;
-        if (window._pendingWorker) {
-          window._pendingWorker.postMessage({ action: 'skipWaiting' });
-        } else {
+      window.apDungBanCapNhatMoi = async function() {
+        if (window._applyingUpdate) return;
+        window._applyingUpdate = true;
+
+        try {
+          // 1. Tắt sạch phần cứng camera trước khi rời trang
+          if (typeof window.ngatTatCaCamera === 'function') {
+            try { window.ngatTatCaCamera(); } catch (e) {}
+          }
+
+          // 2. Chờ mọi lần ghi lịch sử IndexedDB hoàn tất (tối đa 2 giây để không bị treo)
+          if (window.ScannerCore && typeof window.ScannerCore.whenIdle === 'function') {
+            await Promise.race([
+              window.ScannerCore.whenIdle().catch(() => {}),
+              new Promise(resolve => setTimeout(resolve, 2000))
+            ]);
+          }
+
+          let targetWorker = window._pendingWorker;
+          if (!targetWorker || targetWorker.state === 'redundant' || targetWorker.state === 'activated') {
+            try {
+              const reg = await navigator.serviceWorker.getRegistration();
+              targetWorker = reg && reg.waiting ? reg.waiting : null;
+            } catch (e) {
+              targetWorker = null;
+            }
+          }
+
+          window._userRequestedReload = true;
+          if (targetWorker && targetWorker.state === 'installed') {
+            targetWorker.postMessage({ action: 'SKIP_WAITING' });
+            // Chốt dự phòng nếu controllerchange không bắn trong 3 giây
+            setTimeout(() => {
+              if (!refreshing) {
+                refreshing = true;
+                window.location.reload();
+              }
+            }, 3000);
+          } else {
+            refreshing = true;
+            window.location.reload();
+          }
+        } catch (err) {
+          window._applyingUpdate = false;
           window.location.reload();
         }
       };
@@ -1936,7 +2007,7 @@
 <script src="btp.js?v=20261126-v178" defer></script>
 <script src="tp.js?v=20261126-v178" defer></script>
 <script src="tonkho.js?v=20261125-v169" defer></script>
-<script src="perf-lab.js?v=20261202-v181" defer></script>
+<script src="perf-lab.js?v=20261202-v182" defer></script>
 
 <!-- BOTTOM SHEET MODAL LỊCH SỬ -->
 <div class="modal-overlay" id="modal-overlay" onclick="closeLichSuModal(event)">
@@ -2240,8 +2311,10 @@
   });
 </script>
 
-<div id="pwa-update-toast" style="display:none; position:fixed; bottom:80px; left:50%; transform:translateX(-50%); background:var(--brass); color:var(--bg-deep); padding:10px 20px; border-radius:20px; font-weight:700; box-shadow:0 4px 12px rgba(245,158,11,0.5); z-index:9999; cursor:pointer;" onclick="apDungBanCapNhatMoi()" role="button" tabindex="0">
-  🔄 Có bản cập nhật mới! Bấm để tải lại
+<div id="pwa-update-toast" style="display:none; position:fixed; bottom:80px; left:50%; transform:translateX(-50%); align-items:center; gap:10px; background:var(--brass); color:var(--bg-deep); padding:8px 14px; border-radius:999px; font-weight:700; font-size:13px; box-shadow:0 6px 18px rgba(0,0,0,0.35); z-index:9999; max-width:92vw;" role="status" aria-live="polite">
+  <span id="pwa-update-text" style="white-space:nowrap;">Có bản cập nhật mới</span>
+  <button type="button" onclick="apDungBanCapNhatMoi()" style="background:var(--bg-deep); color:var(--brass); border:none; border-radius:999px; padding:5px 12px; font-weight:800; font-size:12px; cursor:pointer; white-space:nowrap;">Cập nhật</button>
+  <button type="button" onclick="anThongBaoCapNhatMoi(event)" aria-label="Để sau" style="background:transparent; color:var(--bg-deep); border:none; font-weight:800; font-size:15px; line-height:1; padding:2px 4px; cursor:pointer; opacity:0.8;">✕</button>
 </div>
 
 <!-- Modal Chọn Giao Diện (Theme Picker) -->

@@ -177,5 +177,89 @@ test('app.js (Bước A): gom taoCauHinhVideoCamera_, cameraGenMap, time-based g
   assert.ok(appSrc.includes('function kichTaiLayNetTap_('), 'Thiếu Tap-to-Focus có cooldown');
 });
 
+// 10. Kiểm tra nâng cấp Service Worker (P0 + P1 + P2) & Parity với index.html / manifest.json
+test('sw.js + index.html + manifest.json (P0-P2): 3 kho cache, atomic install, không auto-skipWaiting, API denylist, parity', () => {
+  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+
+  // 3 kho cache tách biệt & không còn precache thừa Fast.mp3 hay xlsx.full.min.js
+  assert.ok(swSrc.includes("const SHELL_CACHE = 'kho-shell-v"), 'Thiếu SHELL_CACHE');
+  assert.ok(swSrc.includes("const VENDOR_CACHE = 'kho-vendor-v"), 'Thiếu VENDOR_CACHE');
+  assert.ok(swSrc.includes("const FONTS_CACHE = 'kho-fonts-v"), 'Thiếu FONTS_CACHE');
+  assert.ok(!swSrc.includes("'./Fast.mp3'"), 'Vẫn còn precache file thừa Fast.mp3');
+
+  // Bắt buộc tách xlsx.full.min.js ra LAZY_VENDOR_ASSETS (không nằm trong SHELL_ASSETS/VENDOR_ASSETS)
+  const precacheBlock = swSrc.split('LAZY_VENDOR_ASSETS')[0];
+  assert.ok(!precacheBlock.includes('xlsx.full.min.js'), 'xlsx.full.min.js vẫn đang bị precache thay vì lazy runtime cache');
+
+  // Nhánh Web PWA tuyệt đối KHÔNG gọi self.skipWaiting() trong install
+  const webBranch = swSrc.slice(swSrc.indexOf('} else {'));
+  const installMatch = webBranch.match(/addEventListener\('install',[\s\S]*?\}\);/);
+  assert.ok(installMatch, 'Không tìm thấy install listener của nhánh Web PWA');
+  assert.ok(!installMatch[0].includes('skipWaiting'), 'Nhánh Web PWA vẫn đang tự gọi skipWaiting() trong install');
+
+  // Kiểm thử thực thi (VM sandbox) cho sw.js: bypass API Google Script, chỉ skipWaiting khi nhận message
+  const listeners = {};
+  let skipWaitingCalls = 0;
+  const swSandbox = {
+    location: new URL('https://trungvuong3xx.github.io/Quan-ly-kho/sw.js'),
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    skipWaiting: () => { skipWaitingCalls++; },
+    clients: { claim: () => Promise.resolve() },
+    caches: { open: () => Promise.resolve({ match: () => Promise.resolve(null), put: () => Promise.resolve(), keys: () => Promise.resolve([]) }), keys: () => Promise.resolve([]), delete: () => Promise.resolve(true) },
+    URL, Set, Map, Promise, Request: function(u) { this.url = u; }, Response: function(b, o) { this.body = b; this.status = o && o.status; },
+    fetch: () => Promise.reject(new Error('offline')),
+    Error, Array, Object, RegExp, String
+  };
+  swSandbox.self = swSandbox;
+  vm.runInNewContext(swSrc, swSandbox);
+  assert.ok(typeof listeners.install === 'function' && typeof listeners.fetch === 'function' && typeof listeners.message === 'function', 'Thiếu listener lõi trong sw.js');
+
+  // 1) POST hoặc GET tới script.google.com phải bị bypass hoàn toàn (không gọi respondWith)
+  for (const method of ['POST', 'GET']) {
+    let responded = false;
+    listeners.fetch({
+      request: { method, url: 'https://script.google.com/macros/s/AKfycbTest/exec?action=layTonKho', mode: 'cors', headers: { has: () => false } },
+      respondWith: () => { responded = true; }
+    });
+    assert.strictEqual(responded, false, 'sw.js không được chặn request ' + method + ' tới script.google.com');
+  }
+
+  // 2) Chỉ gọi skipWaiting() khi nhận đúng message SKIP_WAITING
+  assert.strictEqual(skipWaitingCalls, 0);
+  listeners.message({ data: { action: 'SKIP_WAITING' } });
+  assert.strictEqual(skipWaitingCalls, 1, 'message SKIP_WAITING phải kích hoạt self.skipWaiting()');
+
+  // Bảo mật: API denylist + Content-Type check + Offline fallback
+  assert.ok(swSrc.includes('script.google.com') && swSrc.includes('script.googleusercontent.com'), 'Thiếu API_DENY_HOSTS cho Google Apps Script');
+  assert.ok(swSrc.includes('kiemTraResponseHopLe_'), 'Thiếu kiểm tra Content-Type chống Captive Portal');
+  assert.ok(swSrc.includes('taoPhanHoiOfflineHtml_'), 'Thiếu Navigation Offline Fallback');
+
+  // Parity: mọi tài nguyên cục bộ trong index.html phải có mặt trong sw.js
+  const localAssets = new Set();
+  for (const m of htmlSrc.matchAll(/<script[^>]+src="([^"]+)"/gi)) {
+    const raw = m[1].split('?')[0].trim();
+    if (raw && !/^https?:\/\//i.test(raw)) localAssets.add('./' + raw.replace(/^\.\//, ''));
+  }
+  for (const m of htmlSrc.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/gi)) {
+    const raw = m[1].split('?')[0].trim();
+    if (raw && !/^https?:\/\//i.test(raw)) localAssets.add('./' + raw.replace(/^\.\//, ''));
+  }
+  for (const asset of localAssets) {
+    assert.ok(swSrc.includes("'" + asset + "'"), 'Thiếu tài nguyên trong sw.js: ' + asset);
+  }
+
+  // index.html kiểm tra reg.waiting, chờ ScannerCore.whenIdle và ngatTatCaCamera trước reload
+  assert.ok(htmlSrc.includes('reg.waiting'), 'index.html thiếu kiểm tra reg.waiting');
+  assert.ok(htmlSrc.includes('ScannerCore.whenIdle'), 'index.html thiếu chờ ScannerCore.whenIdle trước reload');
+  assert.ok(htmlSrc.includes('ngatTatCaCamera'), 'index.html thiếu tắt camera an toàn trước reload');
+  assert.ok(htmlSrc.includes('SW_UPDATE_THROTTLE_MS'), 'index.html thiếu throttle kiểm tra cập nhật');
+
+  // manifest.json chuẩn hóa id & purpose tách biệt
+  assert.strictEqual(manifest.id, './', 'manifest.json thiếu id cố định');
+  assert.ok(manifest.icons.every(i => i.purpose !== 'any maskable'), 'manifest.json vẫn gộp "any maskable"');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);
