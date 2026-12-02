@@ -167,5 +167,15 @@ test('PerfProbe & PerfLab: mặc định tắt (0-overhead), ghi & tổng hợp 
   assert.ok(sandbox.PerfLab && Array.isArray(sandbox.PerfLab.TEST_CATALOG) && sandbox.PerfLab.TEST_CATALOG.length >= 8, 'Thiếu danh mục test PerfLab');
 });
 
+// 9. Kiểm tra Bước A tối ưu Camera trong app.js
+test('app.js (Bước A): gom taoCauHinhVideoCamera_, cameraGenMap, time-based glare, cache rect, tap-to-focus', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  assert.ok(appSrc.includes('function taoCauHinhVideoCamera_('), 'Thiếu hàm cấu hình camera tập trung');
+  assert.ok(appSrc.includes('cameraGenMap[videoId]'), 'Thiếu mã thế hệ cameraGenMap chống stream mồ côi');
+  assert.ok(appSrc.includes('firstMissAt > 0 && (nowMs - firstMissAt) >= 700'), 'Chống chóa BarcodeDetector chưa chuyển sang time-based');
+  assert.ok(appSrc.includes('videoEl.__rectCache'), 'Thiếu cache kích thước cho veKhungBoundingBoxQR');
+  assert.ok(appSrc.includes('function kichTaiLayNetTap_('), 'Thiếu Tap-to-Focus có cooldown');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);
