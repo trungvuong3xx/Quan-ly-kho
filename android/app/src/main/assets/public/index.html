@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" crossorigin="anonymous" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="style.css?v=20261204-v184">
+  <link rel="stylesheet" href="style.css?v=20261204-v185">
   <link rel="stylesheet" href="themes.css?v=20261126-v176">
   <link rel="stylesheet" href="lib/tabler-icons.min.css">
   <script src="lib/qrcode.min.js" defer></script>
@@ -1955,10 +1955,13 @@
   </div>
 </div>
 
-<div class="overlay" id="cx5-overlay-dc-chitiet">
+<div class="overlay" id="cx5-overlay-dc-chitiet" onclick="if(event.target===this) dongDcChiTietCX5()">
   <div class="overlay-card">
-    <div class="overlay-title" id="cx5-dcc-tieude"></div>
-    <div id="cx5-dcc-noidung" style="max-height:55vh;overflow:auto;margin:8px 0"></div>
+    <div class="cx5-dcc-head">
+      <div class="overlay-title" id="cx5-dcc-tieude" style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+      <button type="button" class="cx5-dcc-close" onclick="dongDcChiTietCX5()" aria-label="Đóng"><i class="ti ti-x"></i></button>
+    </div>
+    <div id="cx5-dcc-noidung" style="max-height:66vh;overflow-y:auto;margin:10px 0 0"></div>
   </div>
 </div>
 
@@ -2024,11 +2027,11 @@
 <script src="quetqr.js?v=20261126-v178" defer></script>
 <script src="kiemke.js?v=20261125-v169" defer></script>
 <script src="cx1.js?v=20261126-v178" defer></script>
-<script src="cx5.js?v=20261204-v183" defer></script>
+<script src="cx5.js?v=20261204-v185" defer></script>
 <script src="btp.js?v=20261126-v178" defer></script>
 <script src="tp.js?v=20261126-v178" defer></script>
 <script src="tonkho.js?v=20261125-v169" defer></script>
-<script src="perf-lab.js?v=20261204-v184" defer></script>
+<script src="perf-lab.js?v=20261204-v185" defer></script>
 
 <!-- BOTTOM SHEET MODAL LỊCH SỬ -->
 <div class="modal-overlay" id="modal-overlay" onclick="closeLichSuModal(event)">

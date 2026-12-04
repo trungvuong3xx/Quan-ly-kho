@@ -1875,84 +1875,230 @@ function moDcChiTietCX5ByB64(keyB64) {
 }
 window.moDcChiTietCX5ByB64 = moDcChiTietCX5ByB64;
 
-function xoaSoSXCX5ByB64(keyB64, idx) {
-  let realKey = "";
+function giaiMaKeyB64CX5_(keyB64) {
   try {
-    realKey = decodeURIComponent(atob(keyB64));
+    return decodeURIComponent(atob(keyB64));
   } catch (e) {
-    realKey = keyB64;
+    return keyB64;
   }
-  xoaSoSXCX5(realKey, idx);
-  moDcChiTietCX5(realKey);
+}
+
+let dcChiTietKeyHienTaiCX5 = null;
+
+function xoaSoSXCX5ByB64(keyB64, idx) {
+  const realKey = giaiMaKeyB64CX5_(keyB64);
+  const gom = tomTatCX5();
+  const kho = gom[realKey] || { bao: 0, kg: 0, baoDaDongBo: 0 };
+  if (kho.bao > 0 && (kho.baoDaDongBo || 0) >= kho.bao) {
+    showCanhBaoCX5("Quy cách này đã đồng bộ và khóa chỉnh sửa");
+    return;
+  }
+  const dc = doiChieuCX5[realKey];
+  if (!dc || !Array.isArray(dc.sxEntries) || idx < 0 || idx >= dc.sxEntries.length) return;
+  const val = dc.sxEntries[idx];
+  const ten = dc.ten || kho.ten || realKey;
+  moXacNhanCX5(
+    "Xóa số SX " + val + " kg khỏi " + ten + "?",
+    () => {
+      xoaSoSXCX5(realKey, idx);
+      moDcChiTietCX5(realKey);
+    },
+    "Xóa"
+  );
 }
 window.xoaSoSXCX5ByB64 = xoaSoSXCX5ByB64;
 
 function xoaHangDoiChieuCX5ByB64(keyB64) {
-  let realKey = "";
-  try {
-    realKey = decodeURIComponent(atob(keyB64));
-  } catch (e) {
-    realKey = keyB64;
+  const realKey = giaiMaKeyB64CX5_(keyB64);
+  const gom = tomTatCX5();
+  const kho = gom[realKey] || { bao: 0, kg: 0, baoDaDongBo: 0 };
+  if (kho.bao > 0 && (kho.baoDaDongBo || 0) >= kho.bao) {
+    showCanhBaoCX5("Quy cách này đã đồng bộ và khóa chỉnh sửa");
+    return;
   }
-  xoaHangDoiChieuCX5(realKey);
-  dongDcChiTietCX5();
+  const dc = doiChieuCX5[realKey];
+  if (!dc || !Array.isArray(dc.sxEntries) || dc.sxEntries.length === 0) return;
+  const soLan = dc.sxEntries.length;
+  const tongKg = Math.round(dc.sxEntries.reduce((s, v) => s + v, 0) * 10) / 10;
+  const ten = dc.ten || kho.ten || realKey;
+  moXacNhanCX5(
+    "Xóa toàn bộ " + soLan + " lần báo SX (" + tongKg.toFixed(1) + " kg) của " + ten + "?",
+    () => {
+      delete doiChieuCX5[realKey];
+      luuPhienDoDangCX5();
+      renderDoiChieuCX5();
+      dongDcChiTietCX5();
+    },
+    "Xóa"
+  );
 }
 window.xoaHangDoiChieuCX5ByB64 = xoaHangDoiChieuCX5ByB64;
 
+function themSoSXTrongPopupCX5(keyB64) {
+  const realKey = keyB64 ? giaiMaKeyB64CX5_(keyB64) : dcChiTietKeyHienTaiCX5;
+  if (!realKey) return;
+  const gom = tomTatCX5();
+  const kho = gom[realKey] || { bao: 0, kg: 0, baoDaDongBo: 0 };
+  if (kho.bao > 0 && (kho.baoDaDongBo || 0) >= kho.bao) {
+    showCanhBaoCX5("Quy cách này đã đồng bộ và khóa chỉnh sửa");
+    return;
+  }
+  const inputEl = document.getElementById("cx5-dcc-add-sx");
+  if (!inputEl) return;
+  const val = parseFloat(inputEl.value);
+  if (!val || val <= 0) {
+    showCanhBaoCX5("Nhập số kg SX hợp lệ");
+    return;
+  }
+  if (val > CX5_KG_MAX) {
+    showCanhBaoCX5("Số kg quá lớn (trên " + CX5_KG_MAX + "kg), kiểm tra lại");
+    return;
+  }
+  if (!doiChieuCX5[realKey]) {
+    doiChieuCX5[realKey] = { msp: kho.msp || "", ten: kho.ten || realKey, sxEntries: [] };
+  }
+  doiChieuCX5[realKey].sxEntries.push(Math.round(val * 100) / 100);
+  luuPhienDoDangCX5();
+  renderDoiChieuCX5();
+  moDcChiTietCX5(realKey);
+}
+window.themSoSXTrongPopupCX5 = themSoSXTrongPopupCX5;
+
+function suaKhoTuDcChiTietCX5(keyB64) {
+  const realKey = giaiMaKeyB64CX5_(keyB64);
+  dongDcChiTietCX5();
+  moSuaLuotKhoDoiChieuCX5(realKey);
+}
+window.suaKhoTuDcChiTietCX5 = suaKhoTuDcChiTietCX5;
+
 function moDcChiTietCX5(key) {
+  dcChiTietKeyHienTaiCX5 = key;
   const gom = tomTatCX5();
   const kho = gom[key] || { bao: 0, kg: 0, baoDaDongBo: 0 };
-  const dc = doiChieuCX5[key] || { ten: key, sxEntries: [] };
-  const sxTong = Math.round(dc.sxEntries.reduce((s, v) => s + v, 0) * 10) / 10;
-  const khoKgNorm = Math.round(kho.kg * 10) / 10;
-  const khop = Math.round(sxTong * 10) === Math.round(khoKgNorm * 10) && khoKgNorm > 0;
-  const conDeDongBo = (kho.bao - (kho.baoDaDongBo || 0)) > 0;
+  const dc = doiChieuCX5[key] || { ten: kho.ten || key, sxEntries: [] };
+  const sxEntries = Array.isArray(dc.sxEntries) ? dc.sxEntries : [];
+  const sxTong = Math.round(sxEntries.reduce((s, v) => s + v, 0) * 10) / 10;
+  const khoKgNorm = Math.round((kho.kg || 0) * 10) / 10;
+  const baoDaDongBo = kho.baoDaDongBo || 0;
+  const daKhoa = kho.bao > 0 && baoDaDongBo >= kho.bao;
+  const dongBoMotPhan = kho.bao > 0 && baoDaDongBo > 0 && baoDaDongBo < kho.bao;
+  const lech = Math.round((sxTong - khoKgNorm) * 10) / 10;
+  const khop = Math.abs(lech) < 0.05 && khoKgNorm > 0 && sxTong > 0;
   const keyB64 = btoa(encodeURIComponent(key));
 
   document.getElementById("cx5-dcc-tieude").textContent = dc.ten || kho.ten || key;
 
-  const dsSo = dc.sxEntries.map((v, idx) =>
-    '<span class="cx5-so-sx">' + v + ' <i class="ti ti-x" onclick="xoaSoSXCX5ByB64(\'' + keyB64 + '\',' + idx + ')"></i></span>'
-  ).join("");
-
-  let ketQuaHtml;
-  if (kho.bao === 0) {
-    ketQuaHtml = sxTong > 0
-      ? '<div class="cx5-dc-ketqua cx5-dc-lech"><i class="ti ti-info-circle"></i> Kho chưa nhập — SX báo: ' + sxTong.toFixed(1) + 'kg</div>'
-      : '<div class="cx5-dc-ketqua" style="color:var(--cream-soft)"><i class="ti ti-info-circle"></i> Kho chưa nhập gì cho quy cách này</div>';
+  // 1. Banner trạng thái hiển thị rõ chiều chênh lệch & trạng thái khóa
+  let bannerCls = "is-ok";
+  let bannerIcon = "ti-check";
+  let bannerText = "";
+  if (daKhoa) {
+    bannerCls = "is-lock";
+    bannerIcon = "ti-lock";
+    bannerText = "Đã đồng bộ · Đã khóa chỉnh sửa";
+  } else if (kho.bao === 0) {
+    bannerCls = "is-warn";
+    bannerIcon = "ti-info-circle";
+    bannerText = sxTong > 0
+      ? ("Kho chưa nhập · SX đã báo " + sxTong.toFixed(1) + " kg")
+      : "Chưa có số liệu Kho và Sản xuất";
   } else if (sxTong === 0) {
-    ketQuaHtml = '<div class="cx5-dc-ketqua cx5-dc-lech"><i class="ti ti-info-circle"></i> Kho đã nhập (' + khoKgNorm.toFixed(1) + 'kg) — SX chưa báo</div>';
-  } else if (!conDeDongBo) {
-    ketQuaHtml = '<div class="cx5-dc-ketqua cx5-dc-khop"><i class="ti ti-checks"></i> Đã đồng bộ</div>';
+    bannerCls = "is-warn";
+    bannerIcon = "ti-info-circle";
+    bannerText = "SX chưa báo · Kho đã nhập " + khoKgNorm.toFixed(1) + " kg";
   } else if (khop) {
-    ketQuaHtml = '<div class="cx5-dc-ketqua cx5-dc-khop"><i class="ti ti-check"></i> Khớp hoàn toàn — sẵn sàng đồng bộ</div>';
+    bannerCls = dongBoMotPhan ? "is-warn" : "is-ok";
+    bannerIcon = dongBoMotPhan ? "ti-progress-check" : "ti-check";
+    bannerText = dongBoMotPhan
+      ? ("Khớp 100% · Đã đồng bộ " + baoDaDongBo + "/" + kho.bao + " bao")
+      : "Khớp hoàn toàn — Sẵn sàng đồng bộ";
   } else {
-    const lech = Math.round((sxTong - khoKgNorm) * 10) / 10;
-    ketQuaHtml = '<div class="cx5-dc-ketqua cx5-dc-lech"><i class="ti ti-alert-triangle"></i> Lệch: ' + (lech > 0 ? "+" : "") + lech.toFixed(1) + 'kg (Kho: ' + khoKgNorm.toFixed(1) + 'kg vs SX: ' + sxTong.toFixed(1) + 'kg)</div>';
+    bannerCls = "is-diff";
+    bannerIcon = "ti-alert-triangle";
+    const chieu = lech > 0 ? "SX nhiều hơn Kho" : "Kho nhiều hơn SX";
+    const dau = lech > 0 ? "+" : "-";
+    bannerText = "Lệch " + dau + Math.abs(lech).toFixed(1) + " kg · " + chieu;
+  }
+
+  // 2. Hai cột số liệu: KHO NHẬP vs SẢN XUẤT
+  const khoSub = dongBoMotPhan
+    ? (kho.bao + " bao · ĐB " + baoDaDongBo + "/" + kho.bao)
+    : (kho.bao + " bao");
+  const sxSub = sxEntries.length > 0 ? (sxEntries.length + " lần báo") : "Chưa báo";
+  const khoHighlight = (!daKhoa && bannerCls === "is-diff" && lech < 0) ? " is-highlight" : "";
+  const sxHighlight = (!daKhoa && bannerCls === "is-diff" && lech > 0) ? " is-highlight" : "";
+
+  // 3. Khung Chi tiết sản xuất (chip rõ ràng, dễ chạm; ẩn nút xóa khi đã khóa)
+  const chipsHtml = sxEntries.length > 0
+    ? sxEntries.map((v, idx) =>
+        '<span class="cx5-dc-chip' + (daKhoa ? ' is-readonly' : '') + '">' +
+          '<span>' + v + ' kg</span>' +
+          (daKhoa ? '' : '<button type="button" class="cx5-dc-chip-del" onclick="xoaSoSXCX5ByB64(\'' + keyB64 + '\',' + idx + ')" title="Xóa số này" aria-label="Xóa"><i class="ti ti-x"></i></button>') +
+        '</span>'
+      ).join("")
+    : '<span style="font-size:13px;color:var(--row-muted);font-style:italic">Chưa có số liệu sản xuất</span>';
+
+  // 4. Vùng thao tác theo trạng thái khóa / mở khóa
+  let actionsHtml = "";
+  if (daKhoa) {
+    actionsHtml =
+      '<div class="kq-actions" style="margin-top:4px">' +
+        '<button type="button" class="kq-btn kq-btn--new" onclick="dongDcChiTietCX5()">Đóng</button>' +
+      '</div>';
+  } else {
+    const coSuaKho = kho.bao > 0;
+    const coXoaSx = sxEntries.length > 0;
+    let footerBtns = "";
+    if (coSuaKho && coXoaSx) {
+      footerBtns =
+        '<div class="row">' +
+          '<button type="button" class="kq-btn kq-btn--next" onclick="suaKhoTuDcChiTietCX5(\'' + keyB64 + '\')"><i class="ti ti-pencil"></i> Sửa bên Kho</button>' +
+          '<button type="button" class="kq-btn kq-btn--danger" onclick="xoaHangDoiChieuCX5ByB64(\'' + keyB64 + '\')"><i class="ti ti-trash"></i> Xóa SX</button>' +
+        '</div>';
+    } else if (coSuaKho) {
+      footerBtns =
+        '<div class="row">' +
+          '<button type="button" class="kq-btn kq-btn--next" onclick="suaKhoTuDcChiTietCX5(\'' + keyB64 + '\')"><i class="ti ti-pencil"></i> Sửa bên Kho</button>' +
+          '<button type="button" class="kq-btn kq-btn--new" onclick="dongDcChiTietCX5()">Đóng</button>' +
+        '</div>';
+    } else if (coXoaSx) {
+      footerBtns =
+        '<div class="row">' +
+          '<button type="button" class="kq-btn kq-btn--new" onclick="dongDcChiTietCX5()">Đóng</button>' +
+          '<button type="button" class="kq-btn kq-btn--danger" onclick="xoaHangDoiChieuCX5ByB64(\'' + keyB64 + '\')"><i class="ti ti-trash"></i> Xóa SX</button>' +
+        '</div>';
+    } else {
+      footerBtns = '<button type="button" class="kq-btn kq-btn--new" onclick="dongDcChiTietCX5()">Đóng</button>';
+    }
+
+    actionsHtml =
+      '<div class="cx5-dc-add-row">' +
+        '<input type="text" id="cx5-dcc-add-sx" inputmode="none" autocomplete="off" placeholder="Thêm số kg SX..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();themSoSXTrongPopupCX5(\'' + keyB64 + '\')}">' +
+        '<button type="button" class="kq-btn kq-btn--primary" style="width:52px;flex-shrink:0" onclick="themSoSXTrongPopupCX5(\'' + keyB64 + '\')" title="Thêm số SX"><i class="ti ti-plus"></i></button>' +
+      '</div>' +
+      '<div class="kq-actions" style="margin-top:0">' + footerBtns + '</div>';
   }
 
   const nd = document.getElementById("cx5-dcc-noidung");
   nd.innerHTML =
-    // Thông tin bên KHO
-    '<div style="background:var(--surface-2);border:1px solid var(--border-card);padding:10px 12px;border-radius:12px;margin-bottom:8px">' +
-    '<div style="font-size:13px;font-weight:600;color:var(--row-text);display:flex;align-items:center;gap:6px"><i class="ti ti-box" style="color:#3b82f6;font-size:16px"></i> <b>KHO</b> — Bao: <b>' + kho.bao + '</b> · Kg: <b>' + khoKgNorm.toFixed(1) + '</b></div>' +
+    '<div class="cx5-dc-banner ' + bannerCls + '"><i class="ti ' + bannerIcon + '"></i><span>' + bannerText + '</span></div>' +
+    '<div class="cx5-dc-cmp-grid">' +
+      '<div class="cx5-dc-stat' + khoHighlight + '">' +
+        '<div class="cx5-dc-stat-lbl"><i class="ti ti-box" style="color:var(--primary)"></i> Kho nhập</div>' +
+        '<div class="cx5-dc-stat-val">' + khoKgNorm.toFixed(1) + ' <small>kg</small></div>' +
+        '<div class="cx5-dc-stat-sub">' + khoSub + '</div>' +
+      '</div>' +
+      '<div class="cx5-dc-stat' + sxHighlight + '">' +
+        '<div class="cx5-dc-stat-lbl"><i class="ti ti-building-factory-2" style="color:var(--primary-text)"></i> Sản xuất</div>' +
+        '<div class="cx5-dc-stat-val is-sx">' + sxTong.toFixed(1) + ' <small>kg</small></div>' +
+        '<div class="cx5-dc-stat-sub">' + sxSub + '</div>' +
+      '</div>' +
     '</div>' +
-    // Thông tin bên SX
-    '<div style="background:var(--surface-2);border:1px solid var(--border-card);padding:10px 12px;border-radius:12px;margin-bottom:8px">' +
-    '<div style="font-size:13px;font-weight:600;color:var(--row-text);display:flex;align-items:center;gap:6px"><i class="ti ti-building-factory-2" style="color:#a855f7;font-size:16px"></i> <b>SẢN XUẤT (SX)</b></div>' +
-    '<div style="margin-top:6px">' + (dsSo || '<span style="color:var(--row-muted);font-style:italic">Chưa có số SX</span>') + '</div>' +
-    '<div style="margin-top:10px;padding:8px 12px;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.3);border-radius:8px;display:flex;justify-content:space-between;align-items:center;">' +
-    '<span style="font-size:13px;color:var(--row-text);font-weight:600;">Tổng SX:</span>' +
-    '<span style="font-size:16px;font-weight:700;color:#c084fc;font-family:var(--font-mono);">' + sxTong.toFixed(1) + ' kg</span>' +
+    '<div class="cx5-dc-chips-box">' +
+      '<div class="cx5-dc-chips-head"><span>Chi tiết sản xuất</span>' + (daKhoa ? '<span>Chỉ xem</span>' : '') + '</div>' +
+      '<div class="cx5-dc-chips-wrap">' + chipsHtml + '</div>' +
     '</div>' +
-    '</div>' +
-    ketQuaHtml +
-    // Nút hành động
-    '<div class="kq-actions" style="margin-top:14px">' +
-    '<div class="row">' +
-    '<button class="kq-btn kq-btn--new" onclick="dongDcChiTietCX5()">Đóng</button>' +
-    '<button class="kq-btn kq-btn--danger" onclick="xoaHangDoiChieuCX5ByB64(\'' + keyB64 + '\')"><i class="ti ti-trash"></i> Xóa SX</button>' +
-    '</div></div>';
+    actionsHtml;
 
   document.getElementById("cx5-overlay-dc-chitiet").classList.add("show");
 }
@@ -1960,6 +2106,7 @@ window.moDcChiTietCX5 = moDcChiTietCX5;
 
 function dongDcChiTietCX5() {
   document.getElementById("cx5-overlay-dc-chitiet").classList.remove("show");
+  dcChiTietKeyHienTaiCX5 = null;
 }
 window.dongDcChiTietCX5 = dongDcChiTietCX5;
 
@@ -4134,7 +4281,7 @@ window.setOneHandCX5 = setOneHandCX5;
 
   function xuLyMoBanPhimInput(el) {
     if (!el || el.tagName !== "INPUT" || el.offsetParent === null) return;
-    if (el.id === "cx5-kg" || el.id === "cx5-bao" || el.id === "cx1-kg" || el.id === "cx1-bao" || el.id === "qr-kg" || el.id === "qr-bao" || el.id === "cx5-sl-them-kg" || el.id === "cx5-sl-xuat-bao" || el.id === "cx5-sl-xuat-kg" || el.id === "cx5-sx-kg" || el.id === "cx1-them-kg" || el.id === "qr-them-kg" || el.classList.contains("cx5-sx-input")) {
+    if (el.id === "cx5-kg" || el.id === "cx5-bao" || el.id === "cx1-kg" || el.id === "cx1-bao" || el.id === "qr-kg" || el.id === "qr-bao" || el.id === "cx5-sl-them-kg" || el.id === "cx5-sl-xuat-bao" || el.id === "cx5-sl-xuat-kg" || el.id === "cx5-dcc-add-sx" || el.id === "cx5-sx-kg" || el.id === "cx1-them-kg" || el.id === "qr-them-kg" || el.classList.contains("cx5-sx-input")) {
       moBanPhimCX5(el, "kg");
     } else if (el.id === "cx5-ten" || el.id === "cx1-ten" || el.id === "qr-ten" || el.id === "cx5-sx-ten" || el.id === "cx5-sl-ten-tim") {
       moBanPhimCX5(el, "qc");
@@ -4350,6 +4497,8 @@ function bpKgEnterCX5() {
     if (kgEl) { kgEl.focus(); moBanPhimCX5(kgEl, "kg"); }
   } else if (id === "cx5-sl-xuat-kg") {
     luuSuaLuotXuatCX5();
+  } else if (id === "cx5-dcc-add-sx") {
+    themSoSXTrongPopupCX5();
   } else if (id === "cx5-sx-kg") {
     themDongSXCX5();
   } else if (id === "cx1-them-kg") {

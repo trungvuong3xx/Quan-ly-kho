@@ -3742,6 +3742,190 @@ body.cam-active #chiFor.active {
   min-width: min(260px, 86vw);
 }
 
+/* ── Popup Chi tiết Đối chiếu SX CX5 (Mẫu 1) ── */
+.cx5-dcc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cx5-dcc-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border-card);
+  background: var(--surface-2);
+  color: var(--row-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cx5-dc-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  margin-bottom: 12px;
+  border: 1px solid transparent;
+  box-sizing: border-box;
+}
+
+.cx5-dc-banner i { font-size: 17px; flex-shrink: 0; }
+.cx5-dc-banner.is-ok,
+.cx5-dc-banner.is-lock {
+  background: var(--success-bg);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 38%, transparent);
+}
+.cx5-dc-banner.is-diff {
+  background: color-mix(in srgb, var(--danger, #dc2626) 12%, var(--surface-2));
+  color: var(--danger, #dc2626);
+  border-color: color-mix(in srgb, var(--danger, #dc2626) 38%, transparent);
+}
+.cx5-dc-banner.is-warn {
+  background: var(--brass-bg);
+  color: var(--warning-text, var(--brass));
+  border-color: color-mix(in srgb, var(--brass) 45%, transparent);
+}
+
+.cx5-dc-cmp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cx5-dc-stat {
+  background: var(--surface-2);
+  border: 1px solid var(--border-card);
+  border-radius: 14px;
+  padding: 11px 12px;
+  box-sizing: border-box;
+}
+
+.cx5-dc-stat.is-highlight {
+  border-color: color-mix(in srgb, var(--danger, #dc2626) 50%, transparent);
+}
+
+.cx5-dc-stat-lbl {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--row-muted);
+  margin-bottom: 4px;
+}
+
+.cx5-dc-stat-lbl i { font-size: 15px; }
+
+.cx5-dc-stat-val {
+  font-family: var(--font-mono, "IBM Plex Mono", monospace);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--text-main);
+}
+
+.cx5-dc-stat-val.is-sx {
+  color: var(--primary-text, var(--primary));
+}
+
+.cx5-dc-stat-val small {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.cx5-dc-stat-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--row-muted);
+  margin-top: 4px;
+}
+
+.cx5-dc-chips-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border-card);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+
+.cx5-dc-chips-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--row-muted);
+  margin-bottom: 8px;
+}
+
+.cx5-dc-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cx5-dc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 5px 4px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong, var(--border-card));
+  font-family: var(--font-mono, "IBM Plex Mono", monospace);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.cx5-dc-chip.is-readonly {
+  padding-right: 10px;
+}
+
+.cx5-dc-chip-del {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: none;
+  background: color-mix(in srgb, var(--danger, #dc2626) 14%, transparent);
+  color: var(--danger, #dc2626);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cx5-dc-add-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  align-items: stretch;
+}
+
+.cx5-dc-add-row input {
+  flex: 1;
+  margin: 0;
+}
+
 .cx5-x1-tag {
   display: inline-block;
   margin-left: 6px;

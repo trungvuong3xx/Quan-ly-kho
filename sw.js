@@ -19,7 +19,7 @@ if (laCapacitorNative) {
   //   1. SHELL_CACHE : App Shell nội bộ (HTML/CSS/JS/manifest) — Precache Atomic theo phiên bản
   //   2. VENDOR_CACHE: Thư viện & Icon ít thay đổi — Giữ lại qua các lần deploy App Shell
   //   3. FONTS_CACHE : Google Fonts cross-origin whitelist — Giới hạn số lượng entry
-  const SHELL_CACHE = 'kho-shell-v184';
+  const SHELL_CACHE = 'kho-shell-v185';
   const VENDOR_CACHE = 'kho-vendor-v1';
   const FONTS_CACHE = 'kho-fonts-v1';
   const MAX_FONT_ENTRIES = 25;
