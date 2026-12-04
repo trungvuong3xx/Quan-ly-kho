@@ -1428,12 +1428,20 @@ table thead th,
   justify-content: space-between;
   gap: 10px;
   padding: 12px 14px;
+  margin-bottom: 8px;
+  box-sizing: border-box;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--card-raised);
   cursor: pointer;
   font-family: 'IBM Plex Mono', monospace;
   color: var(--cream);
+}
+.cx5-qc-khoa > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cx5-qc-khoa-doi {
   flex-shrink: 0;
@@ -1525,6 +1533,13 @@ table thead th,
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+}
+
+.cx5-xoay-rotor .table-sticky-wrap,
+.cx5-xoay-rotor .kq-card-wrap {
+  max-height: none;
+  height: 100%;
+  margin-bottom: 0;
 }
 
 /* ============================================================
@@ -3687,9 +3702,10 @@ body.cam-active #chiFor.active {
 }
 
 .cx5-vung-indicator {
-  margin: -4px 0 10px;
-  padding: 6px 10px;
-  border-radius: 8px;
+  margin: 0 0 10px;
+  padding: 7px 12px;
+  box-sizing: border-box;
+  border-radius: 10px;
   font-size: 12px;
   font-weight: 700;
   display: flex;
@@ -3707,6 +3723,23 @@ body.cam-active #chiFor.active {
   background: var(--primary-soft);
   color: var(--primary-text);
   border: 1px solid var(--border-strong);
+}
+
+#cx5-tbody-chitiet .kq-swipe-content {
+  padding: 10px;
+}
+
+#cx5-tbody-chitiet .kq-col-name > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#cx5-kg-dropdown {
+  left: auto;
+  right: 0;
+  min-width: min(260px, 86vw);
 }
 
 .cx5-x1-tag {

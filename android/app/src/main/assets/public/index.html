@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" crossorigin="anonymous" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="style.css?v=20261204-v183">
+  <link rel="stylesheet" href="style.css?v=20261204-v184">
   <link rel="stylesheet" href="themes.css?v=20261126-v176">
   <link rel="stylesheet" href="lib/tabler-icons.min.css">
   <script src="lib/qrcode.min.js" defer></script>
@@ -1738,7 +1738,7 @@
         <div id="cx5-box-chitiet-title" class="cx5-box-title" style="font-size:12px; color:var(--row-muted); text-transform:uppercase;">Bảng chi tiết lượt nhập</div>
         <button class="cx5-xoay-btn" onclick="xoayBangCX5('cx5-bang-chitiet')" title="Xoay ngang"><i class="ti ti-maximize"></i></button>
       </div>
-      <div id="cx5-bang-chitiet-wrap" class="cx5-scroll">
+      <div id="cx5-bang-chitiet-wrap" class="table-sticky-wrap">
         <div class="kq-card-wrap">
           <div id="cx5-thead-chitiet" class="kq-table-header">
             <div style="flex:0.65;">Lượt</div>
@@ -1775,7 +1775,7 @@
 
     <div class="kq-actions" id="cx5-actions-tructiep" style="display:none;">
       <button id="cx5-btn-dongbo-tructiep" class="kq-btn kq-btn--send is-pending" onclick="dongBoTrucTiepCX5()"><i class="ti ti-cloud-upload"></i> Đồng bộ lên Sheet</button>
-      <button id="cx5-btn-dongbo-lsc5" class="kq-btn kq-btn--primary" style="display:none;" onclick="dongBoLSC5XuatCX5()"><i class="ti ti-checklist"></i> Gửi sang Sheet LSC5</button>
+      <button id="cx5-btn-dongbo-lsc5" class="kq-btn kq-btn--send" style="display:none;" onclick="dongBoLSC5XuatCX5()"><i class="ti ti-checklist"></i> Gửi sang Sheet LSC5</button>
       <div class="row">
         <button class="kq-btn kq-btn--excel" onclick="xuatExcelLichSuCX5(idPhienHienTaiC5)"><i class="ti ti-file-spreadsheet"></i> Xuất Excel</button>
         <button class="kq-btn kq-btn--new" onclick="quayVeFormCX5()"><i class="ti ti-arrow-left"></i> Đổi loại / Mới</button>
@@ -2028,7 +2028,7 @@
 <script src="btp.js?v=20261126-v178" defer></script>
 <script src="tp.js?v=20261126-v178" defer></script>
 <script src="tonkho.js?v=20261125-v169" defer></script>
-<script src="perf-lab.js?v=20261204-v183" defer></script>
+<script src="perf-lab.js?v=20261204-v184" defer></script>
 
 <!-- BOTTOM SHEET MODAL LỊCH SỬ -->
 <div class="modal-overlay" id="modal-overlay" onclick="closeLichSuModal(event)">
