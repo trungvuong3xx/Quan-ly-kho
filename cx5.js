@@ -1360,13 +1360,24 @@ function renderBangChiTietCX5() {
   }
 }
 
-// ── Sửa lượt (Nhập: sửa từng bao kg lẻ; Xuất: sửa trực tiếp Bao & Kg) ──
+// ── Sửa lượt (Nhập: hỗ trợ 1 lượt hoặc đa lượt từ Đối chiếu SX; Xuất: sửa trực tiếp Bao & Kg) ──
 let luotDangSuaCX5 = null;
+let suaNhieuLuotKeyCX5 = null;
+
+function capNhatDoiChieuNeuDangMoCX5_() {
+  const dcEl = document.getElementById("cx5-doichieu");
+  if (dcEl && dcEl.style.display !== "none" && typeof renderDoiChieuCX5 === "function") {
+    renderDoiChieuCX5();
+  }
+}
 
 function moSuaLuotCX5(luotId) {
+  suaNhieuLuotKeyCX5 = null;
   luotDangSuaCX5 = luotId;
   const wrapDoiQc = document.getElementById("cx5-sl-doi-qc-wrap");
   if (wrapDoiQc) wrapDoiQc.style.display = "none";
+  const hint = document.getElementById("cx5-sl-doi-qc-hint");
+  if (hint) hint.style.display = "none";
   renderSuaLuotCX5();
   const themKgEl = document.getElementById("cx5-sl-them-kg");
   if (themKgEl) themKgEl.value = "";
@@ -1376,19 +1387,179 @@ function moSuaLuotCX5(luotId) {
 function dongSuaLuotCX5() {
   document.getElementById("cx5-overlay-luot").classList.remove("show");
   luotDangSuaCX5 = null;
+  suaNhieuLuotKeyCX5 = null;
 }
 
+function chonLuotThemKgCX5(luotId) {
+  luotDangSuaCX5 = luotId;
+  renderSuaLuotCX5();
+}
+window.chonLuotThemKgCX5 = chonLuotThemKgCX5;
+
+function quayLaiDcTuSuaKhoCX5() {
+  const k = suaNhieuLuotKeyCX5;
+  dongSuaLuotCX5();
+  if (k && typeof moDcChiTietCX5 === "function") {
+    moDcChiTietCX5(k);
+  }
+}
+window.quayLaiDcTuSuaKhoCX5 = quayLaiDcTuSuaKhoCX5;
+
 function renderSuaLuotCX5() {
+  const isXuat = isXuatCX5(loaiCX5);
+  const isMulti = !isXuat && !!suaNhieuLuotKeyCX5;
+
+  const nhapWrap = document.getElementById("cx5-sl-nhap-wrap");
+  const xuatWrap = document.getElementById("cx5-sl-xuat-wrap");
+  const btnSuaQcHeader = document.getElementById("cx5-sl-btn-sua-qc");
+  const summaryEl = document.getElementById("cx5-sl-dc-summary");
+  const pickerEl = document.getElementById("cx5-sl-lot-picker");
+  const footerEl = document.getElementById("cx5-sl-footer-actions");
+  const themKgEl = document.getElementById("cx5-sl-them-kg");
+  const box = document.getElementById("cx5-sl-chitiet");
+
+  if (nhapWrap) nhapWrap.style.display = isXuat ? "none" : "";
+  if (xuatWrap) xuatWrap.style.display = isXuat ? "block" : "none";
+
+  // ── Chế độ ĐA LƯỢT (mở từ "Sửa bên Kho" trong Đối chiếu SX) ──
+  if (isMulti) {
+    const key = suaNhieuLuotKeyCX5;
+    const allRows = phienCX5.filter(r => keyQCX5(String(r.msp || "").trim(), String(r.ten || "").trim()) === key);
+    if (allRows.length === 0) {
+      if (btnSuaQcHeader) btnSuaQcHeader.style.display = "none";
+      if (summaryEl) summaryEl.style.display = "none";
+      if (pickerEl) pickerEl.style.display = "none";
+      if (box) box.innerHTML = '<div style="text-align:center;color:var(--row-muted);padding:16px;font-size:13px;">Đã xóa hết bao bên Kho cho quy cách này</div>';
+      if (footerEl) {
+        footerEl.innerHTML = '<div class="row">' +
+          '<button type="button" class="kq-btn kq-btn--next" onclick="quayLaiDcTuSuaKhoCX5()"><i class="ti ti-arrow-left"></i> Đối chiếu</button>' +
+          '<button type="button" class="kq-btn kq-btn--new" onclick="dongSuaLuotCX5()">Đóng</button>' +
+        '</div>';
+      }
+      return;
+    }
+
+    const dc = doiChieuCX5[key] || { ten: allRows[0].ten, sxEntries: [] };
+    const sxEntries = Array.isArray(dc.sxEntries) ? dc.sxEntries : [];
+    const sxTong = Math.round(sxEntries.reduce((s, v) => s + v, 0) * 10) / 10;
+
+    // Gom theo từng lượt giữ đúng thứ tự
+    const luotMap = new Map();
+    const thuTuLuot = [];
+    allRows.forEach(r => {
+      if (!luotMap.has(r.luot)) { luotMap.set(r.luot, []); thuTuLuot.push(r.luot); }
+      luotMap.get(r.luot).push(r);
+    });
+    if (!luotMap.has(luotDangSuaCX5)) {
+      luotDangSuaCX5 = thuTuLuot[thuTuLuot.length - 1];
+    }
+
+    const tongBao = allRows.reduce((s, r) => s + soBaoDongCX5_(r), 0);
+    const tongKho = Math.round(allRows.reduce((s, r) => s + (Number(r.kg) || 0), 0) * 10) / 10;
+    const diff = Math.round((sxTong - tongKho) * 10) / 10;
+    const isMatch = Math.abs(diff) < 0.05 && tongKho > 0 && sxTong > 0;
+
+    document.getElementById("cx5-sl-ten").textContent = allRows[0].ten;
+    if (btnSuaQcHeader) btnSuaQcHeader.style.display = "none";
+
+    // Thanh tóm tắt Kho nhập vs Sản xuất + độ lệch
+    if (summaryEl) {
+      let deltaCls = "is-warn", deltaIcon = "ti-info-circle", deltaTxt = "SX chưa báo số liệu";
+      if (sxTong > 0) {
+        if (isMatch) {
+          deltaCls = "is-ok"; deltaIcon = "ti-check";
+          deltaTxt = "Khớp hoàn toàn với Sản xuất!";
+        } else {
+          deltaCls = "is-diff"; deltaIcon = "ti-alert-triangle";
+          deltaTxt = "Lệch " + (diff > 0 ? "+" : "-") + Math.abs(diff).toFixed(1) + " kg · " + (diff > 0 ? "SX nhiều hơn Kho" : "Kho nhiều hơn SX");
+        }
+      }
+      summaryEl.style.display = "block";
+      summaryEl.innerHTML =
+        '<div class="cx5-dc-cmp-grid" style="margin-bottom:8px;">' +
+          '<div class="cx5-dc-stat" style="padding:8px 10px;">' +
+            '<div class="cx5-dc-stat-lbl">Kho nhập (' + thuTuLuot.length + ' lượt)</div>' +
+            '<div class="cx5-dc-stat-val" style="font-size:17px;">' + tongKho.toFixed(1) + ' <small>kg</small></div>' +
+            '<div class="cx5-dc-stat-sub">' + tongBao + ' bao</div>' +
+          '</div>' +
+          '<div class="cx5-dc-stat" style="padding:8px 10px;">' +
+            '<div class="cx5-dc-stat-lbl">Sản xuất</div>' +
+            '<div class="cx5-dc-stat-val is-sx" style="font-size:17px;">' + sxTong.toFixed(1) + ' <small>kg</small></div>' +
+            '<div class="cx5-dc-stat-sub">' + (sxEntries.length > 0 ? (sxEntries.length + ' lần báo') : 'Chưa báo') + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="cx5-dc-banner ' + deltaCls + '" style="margin-bottom:8px;padding:7px 10px;font-size:12.5px;"><i class="ti ' + deltaIcon + '"></i><span>' + deltaTxt + '</span></div>';
+    }
+
+    // Hiển thị ĐẦY ĐỦ tất cả các lượt nhập của quy cách
+    if (box) {
+      box.innerHTML = thuTuLuot.map(lid => {
+        const lRows = luotMap.get(lid);
+        const lKg = Math.round(lRows.reduce((s, r) => s + (Number(r.kg) || 0), 0) * 10) / 10;
+        const allSynced = lRows.every(r => r.daDongBo);
+        const isTarget = thuTuLuot.length >= 2 && lid === luotDangSuaCX5;
+
+        const chips = lRows.map(r => {
+          if (r.daDongBo) {
+            return '<span class="cx5-dc-chip is-synced"><span>' + r.kg + ' kg</span><i class="ti ti-lock" style="font-size:13px"></i></span>';
+          }
+          return '<span class="cx5-dc-chip"><span>' + r.kg + ' kg</span>' +
+            '<button type="button" class="cx5-dc-chip-del" onclick="xoaDongTrongLuotCX5(' + r.seq + ')" title="Xóa bao này" aria-label="Xóa"><i class="ti ti-x"></i></button>' +
+          '</span>';
+        }).join("");
+
+        const rightHead = allSynced
+          ? '<span style="font-size:11.5px;font-weight:700;color:var(--success);display:inline-flex;align-items:center;gap:3px;"><i class="ti ti-lock"></i> Đã ĐB</span>'
+          : '<button type="button" class="cx5-sl-lot-btn-qc" onclick="moDoiQCLuotCX5(' + lid + ')"><i class="ti ti-pencil"></i> Sửa QC</button>';
+
+        return '<div class="cx5-sl-lot-card' + (isTarget ? ' is-target' : '') + '">' +
+          '<div class="cx5-sl-lot-head">' +
+            '<div><span class="cx5-sl-lot-title">Lượt ' + lid + '</span><span class="cx5-sl-lot-meta">· ' + lRows.length + ' bao · ' + lKg.toFixed(1) + ' kg</span></div>' +
+            rightHead +
+          '</div>' +
+          '<div class="cx5-dc-chips-wrap">' + chips + '</div>' +
+        '</div>';
+      }).join("");
+    }
+
+    // Thanh chọn lượt thêm bao nếu có >= 2 lượt
+    if (pickerEl) {
+      if (thuTuLuot.length >= 2) {
+        pickerEl.style.display = "flex";
+        pickerEl.innerHTML = '<span>Thêm bao vào:</span>' + thuTuLuot.map(lid =>
+          '<button type="button" class="cx5-sl-lot-pill' + (lid === luotDangSuaCX5 ? ' active' : '') + '" onclick="chonLuotThemKgCX5(' + lid + ')">Lượt ' + lid + '</button>'
+        ).join("");
+      } else {
+        pickerEl.style.display = "none";
+        pickerEl.innerHTML = "";
+      }
+    }
+
+    if (themKgEl) {
+      themKgEl.placeholder = "Thêm số kg vào Lượt " + luotDangSuaCX5 + "...";
+    }
+    if (footerEl) {
+      footerEl.innerHTML = '<div class="row">' +
+        '<button type="button" class="kq-btn kq-btn--next" onclick="quayLaiDcTuSuaKhoCX5()"><i class="ti ti-arrow-left"></i> Đối chiếu</button>' +
+        '<button type="button" class="kq-btn kq-btn--new" onclick="dongSuaLuotCX5()">Đóng</button>' +
+      '</div>';
+    }
+    return;
+  }
+
+  // ── Chế độ 1 LƯỢT (mở từ Bảng chi tiết nhập hoặc xuất) ──
+  if (summaryEl) { summaryEl.style.display = "none"; summaryEl.innerHTML = ""; }
+  if (pickerEl) { pickerEl.style.display = "none"; pickerEl.innerHTML = ""; }
+  if (btnSuaQcHeader) btnSuaQcHeader.style.display = "";
+  if (footerEl) {
+    footerEl.innerHTML = '<button type="button" class="kq-btn kq-btn--new" onclick="dongSuaLuotCX5()">Đóng</button>';
+  }
+  if (themKgEl) themKgEl.placeholder = "Thêm số kg...";
+
   const rows = phienCX5.filter(r => r.luot === luotDangSuaCX5);
   if (rows.length === 0) { dongSuaLuotCX5(); return; }
   const first = rows[0];
   document.getElementById("cx5-sl-ten").textContent = first.ten;
-
-  const isXuat = isXuatCX5(loaiCX5);
-  const nhapWrap = document.getElementById("cx5-sl-nhap-wrap");
-  const xuatWrap = document.getElementById("cx5-sl-xuat-wrap");
-  if (nhapWrap) nhapWrap.style.display = isXuat ? "none" : "";
-  if (xuatWrap) xuatWrap.style.display = isXuat ? "block" : "none";
 
   if (isXuat) {
     const bao = rows.reduce((s, r) => s + soBaoDongCX5_(r), 0);
@@ -1401,11 +1572,23 @@ function renderSuaLuotCX5() {
     return;
   }
 
-  const box = document.getElementById("cx5-sl-chitiet");
-  box.innerHTML = rows.map(r => {
-    const xoa = r.daDongBo ? "" : ' <i class="ti ti-x" onclick="xoaDongTrongLuotCX5(' + r.seq + ')"></i>';
-    return '<span class="cx5-so-sx' + (r.daDongBo ? " cx5-so-sx-dadongbo" : "") + '">' + r.kg + xoa + '</span>';
-  }).join("");
+  if (box) {
+    const lKg = Math.round(rows.reduce((s, r) => s + (Number(r.kg) || 0), 0) * 10) / 10;
+    const chips = rows.map(r => {
+      if (r.daDongBo) {
+        return '<span class="cx5-dc-chip is-synced"><span>' + r.kg + ' kg</span><i class="ti ti-lock" style="font-size:13px"></i></span>';
+      }
+      return '<span class="cx5-dc-chip"><span>' + r.kg + ' kg</span>' +
+        '<button type="button" class="cx5-dc-chip-del" onclick="xoaDongTrongLuotCX5(' + r.seq + ')" title="Xóa bao này" aria-label="Xóa"><i class="ti ti-x"></i></button>' +
+      '</span>';
+    }).join("");
+    box.innerHTML = '<div class="cx5-sl-lot-card">' +
+      '<div class="cx5-sl-lot-head">' +
+        '<div><span class="cx5-sl-lot-title">Lượt ' + luotDangSuaCX5 + '</span><span class="cx5-sl-lot-meta">· ' + rows.length + ' bao · ' + lKg.toFixed(1) + ' kg</span></div>' +
+      '</div>' +
+      '<div class="cx5-dc-chips-wrap">' + chips + '</div>' +
+    '</div>';
+  }
 }
 
 function luuSuaLuotXuatCX5() {
@@ -1446,8 +1629,18 @@ function luuSuaLuotXuatCX5() {
 window.luuSuaLuotXuatCX5 = luuSuaLuotXuatCX5;
 
 function xoaDongTrongLuotCX5(seq) {
-  xoaDongCX5(seq);
-  renderSuaLuotCX5();
+  const dong = phienCX5.find(r => r.seq === seq);
+  if (!dong) return;
+  if (dong.daDongBo || dong.daDongBoLSC5) { showCanhBaoCX5("Đã đồng bộ, không thể xoá"); return; }
+  moXacNhanCX5(
+    "Xóa bao " + dong.kg + " kg khỏi Lượt " + dong.luot + " (" + dong.ten + ")?",
+    () => {
+      xoaDongCX5(seq);
+      capNhatDoiChieuNeuDangMoCX5_();
+      renderSuaLuotCX5();
+    },
+    "Xóa"
+  );
 }
 
 function themKgVaoLuotCX5() {
@@ -1465,6 +1658,7 @@ function themKgVaoLuotCX5() {
   luuPhienDoDangCX5();
   renderBangChiTietCX5();
   renderBangTongHopCX5();
+  capNhatDoiChieuNeuDangMoCX5_();
   renderSuaLuotCX5();
 
   input.value = "";
@@ -1729,10 +1923,18 @@ function themKgKhoDoiChieuCX5(key, inputEl) {
 window.themKgKhoDoiChieuCX5 = themKgKhoDoiChieuCX5;
 
 function moSuaLuotKhoDoiChieuCX5(key) {
-  const rows = phienCX5.filter(r => (typeof keyQCX5 === "function" ? keyQCX5(r.msp, r.ten) : (r.msp + "|" + r.ten)) === key);
+  const rows = phienCX5.filter(r => keyQCX5(String(r.msp || "").trim(), String(r.ten || "").trim()) === key);
   if (rows.length === 0) { showCanhBaoCX5("Chưa có lượt Kho nào cho quy cách này"); return; }
-  const luotId = rows[rows.length - 1].luot;
-  moSuaLuotCX5(luotId);
+  suaNhieuLuotKeyCX5 = key;
+  luotDangSuaCX5 = rows[rows.length - 1].luot;
+  const wrapDoiQc = document.getElementById("cx5-sl-doi-qc-wrap");
+  if (wrapDoiQc) wrapDoiQc.style.display = "none";
+  const hint = document.getElementById("cx5-sl-doi-qc-hint");
+  if (hint) hint.style.display = "none";
+  renderSuaLuotCX5();
+  const themKgEl = document.getElementById("cx5-sl-them-kg");
+  if (themKgEl) themKgEl.value = "";
+  document.getElementById("cx5-overlay-luot").classList.add("show");
 }
 window.moSuaLuotKhoDoiChieuCX5 = moSuaLuotKhoDoiChieuCX5;
 
@@ -4356,12 +4558,24 @@ window.dongBanPhimCX5 = dongBanPhimCX5;
 
 // --- TÍNH NĂNG GIỌNG NÓI CX5 ĐÃ ĐƯỢC GỠ BỎ HOÀN TOÀN ---
 
-function moDoiQCLuotCX5() {
+function moDoiQCLuotCX5(luotId) {
   const wrap = document.getElementById("cx5-sl-doi-qc-wrap");
+  const hint = document.getElementById("cx5-sl-doi-qc-hint");
   if (!wrap) return;
-  const hien = wrap.style.display !== "none";
-  wrap.style.display = hien ? "none" : "block";
-  if (!hien) {
+  const doiLuotKhac = (luotId != null && luotId !== luotDangSuaCX5);
+  if (luotId != null) luotDangSuaCX5 = luotId;
+  const dangMo = wrap.style.display !== "none";
+  const nenMo = doiLuotKhac ? true : !dangMo;
+  wrap.style.display = nenMo ? "block" : "none";
+  if (hint) {
+    if (nenMo && suaNhieuLuotKeyCX5) {
+      hint.textContent = "Đang đổi quy cách cho Lượt " + luotDangSuaCX5 + ":";
+      hint.style.display = "block";
+    } else {
+      hint.style.display = "none";
+    }
+  }
+  if (nenMo) {
     const input = document.getElementById("cx5-sl-ten-tim");
     if (input) { input.value = ""; setTimeout(() => { input.focus(); }, 50); }
   }
@@ -4430,6 +4644,7 @@ function chonQCSLLuotCX5(item) {
     luotHienTaiCX5.ten = item.ten;
     luotHienTaiCX5.vung = (item.vung === "FOR") ? "FOR" : "NORMAL";
   }
+  donCardTongKgMoCoiCX5_();
   luuPhienDoDangCX5();
   renderBangChiTietCX5();
   renderBangTongHopCX5();
@@ -4438,7 +4653,9 @@ function chonQCSLLuotCX5(item) {
   closeDropdownSLLuotCX5();
   const wrap = document.getElementById("cx5-sl-doi-qc-wrap");
   if (wrap) wrap.style.display = "none";
-  showCanhBaoCX5("Đã đổi QC: " + item.ten, "success");
+  const hint = document.getElementById("cx5-sl-doi-qc-hint");
+  if (hint) hint.style.display = "none";
+  showCanhBaoCX5("Đã đổi QC Lượt " + luotDangSuaCX5 + ": " + item.ten, "success");
 }
 
 function bpGiaTriCX5() {

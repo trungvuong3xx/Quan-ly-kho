@@ -3926,6 +3926,99 @@ body.cam-active #chiFor.active {
   margin: 0;
 }
 
+/* ── Popup Sửa bên Kho (Đa lượt) ── */
+.cx5-sl-lots-wrap {
+  max-height: 40vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cx5-sl-lot-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border-card);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+}
+
+.cx5-sl-lot-card.is-target {
+  border-color: var(--primary);
+}
+
+.cx5-sl-lot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.cx5-sl-lot-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.cx5-sl-lot-meta {
+  font-family: var(--font-mono, "IBM Plex Mono", monospace);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--row-muted);
+  margin-left: 4px;
+}
+
+.cx5-sl-lot-btn-qc {
+  border: 1px solid var(--border-strong, var(--border-card));
+  background: var(--surface);
+  color: var(--text-main);
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cx5-dc-chip.is-synced {
+  background: var(--success-bg);
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+  color: var(--success);
+  padding-right: 9px;
+}
+
+.cx5-sl-lot-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--row-muted);
+}
+
+.cx5-sl-lot-pill {
+  border: 1px solid var(--border-strong, var(--border-card));
+  background: var(--surface-2);
+  color: var(--text-main);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cx5-sl-lot-pill.active {
+  background: var(--primary-solid, var(--primary));
+  color: var(--on-primary, #ffffff);
+  border-color: transparent;
+}
+
 .cx5-x1-tag {
   display: inline-block;
   margin-left: 6px;

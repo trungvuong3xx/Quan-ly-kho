@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" crossorigin="anonymous" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="style.css?v=20261204-v185">
+  <link rel="stylesheet" href="style.css?v=20261204-v186">
   <link rel="stylesheet" href="themes.css?v=20261126-v176">
   <link rel="stylesheet" href="lib/tabler-icons.min.css">
   <script src="lib/qrcode.min.js" defer></script>
@@ -1872,23 +1872,29 @@
 
 
 
-<div class="overlay" id="cx5-overlay-luot">
+<div class="overlay" id="cx5-overlay-luot" onclick="if(event.target===this) dongSuaLuotCX5()">
   <div class="overlay-card">
-    <div class="overlay-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-      <span id="cx5-sl-ten"></span>
-      <button type="button" class="kq-btn kq-btn--new kq-btn--sm" onclick="moDoiQCLuotCX5()" title="Chỉnh sửa Quy cách lượt này"><i class="ti ti-pencil"></i> Sửa QC</button>
+    <div class="cx5-dcc-head" style="margin-bottom:8px;">
+      <div class="overlay-title" id="cx5-sl-ten" style="margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <button type="button" id="cx5-sl-btn-sua-qc" class="kq-btn kq-btn--new kq-btn--sm" onclick="moDoiQCLuotCX5()" title="Chỉnh sửa Quy cách lượt này"><i class="ti ti-pencil"></i> Sửa QC</button>
+        <button type="button" class="cx5-dcc-close" onclick="dongSuaLuotCX5()" aria-label="Đóng"><i class="ti ti-x"></i></button>
+      </div>
     </div>
+    <div id="cx5-sl-dc-summary" style="display:none;"></div>
     <div id="cx5-sl-doi-qc-wrap" style="display:none;margin:8px 0;">
+      <div id="cx5-sl-doi-qc-hint" style="display:none;font-size:11.5px;font-weight:700;color:var(--primary-text);margin-bottom:4px;"></div>
       <div class="cx5-ten-wrap">
         <input type="text" id="cx5-sl-ten-tim" placeholder="Đổi thành quy cách..." autocomplete="off" inputmode="none" oninput="onInputSLLuotCX5()">
         <div id="cx5-sl-dropdown" class="cx5-dropdown"></div>
       </div>
     </div>
     <div id="cx5-sl-nhap-wrap">
-      <div id="cx5-sl-chitiet" class="cx5-chitiet-kg" style="margin-top:10px"></div>
-      <div style="display:flex;gap:8px;margin-top:14px;align-items:stretch;">
+      <div id="cx5-sl-chitiet" class="cx5-sl-lots-wrap" style="margin-top:8px"></div>
+      <div id="cx5-sl-lot-picker" class="cx5-sl-lot-picker" style="display:none;"></div>
+      <div style="display:flex;gap:8px;margin-top:10px;align-items:stretch;">
         <input type="text" id="cx5-sl-them-kg" inputmode="none" placeholder="Thêm số kg..." style="margin:0;flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();themKgVaoLuotCX5()}">
-        <button class="kq-btn kq-btn--primary" style="width:56px;flex-shrink:0" onclick="themKgVaoLuotCX5()"><i class="ti ti-plus"></i></button>
+        <button class="kq-btn kq-btn--primary" style="width:54px;flex-shrink:0" onclick="themKgVaoLuotCX5()" aria-label="Thêm số kg"><i class="ti ti-plus"></i></button>
       </div>
     </div>
     <div id="cx5-sl-xuat-wrap" style="display:none;margin-top:12px;">
@@ -1904,7 +1910,7 @@
       </div>
       <button type="button" class="kq-btn kq-btn--primary" style="width:100%;" onclick="luuSuaLuotXuatCX5()"><i class="ti ti-check"></i> Lưu thay đổi</button>
     </div>
-    <div class="kq-actions">
+    <div class="kq-actions" id="cx5-sl-footer-actions">
       <button class="kq-btn kq-btn--new" onclick="dongSuaLuotCX5()">Đóng</button>
     </div>
   </div>
@@ -2027,11 +2033,11 @@
 <script src="quetqr.js?v=20261126-v178" defer></script>
 <script src="kiemke.js?v=20261125-v169" defer></script>
 <script src="cx1.js?v=20261126-v178" defer></script>
-<script src="cx5.js?v=20261204-v185" defer></script>
+<script src="cx5.js?v=20261204-v186" defer></script>
 <script src="btp.js?v=20261126-v178" defer></script>
 <script src="tp.js?v=20261126-v178" defer></script>
 <script src="tonkho.js?v=20261125-v169" defer></script>
-<script src="perf-lab.js?v=20261204-v185" defer></script>
+<script src="perf-lab.js?v=20261204-v186" defer></script>
 
 <!-- BOTTOM SHEET MODAL LỊCH SỬ -->
 <div class="modal-overlay" id="modal-overlay" onclick="closeLichSuModal(event)">
