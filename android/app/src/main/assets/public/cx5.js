@@ -1317,20 +1317,37 @@ function renderBangChiTietCX5() {
 
       let detailsHtml = "";
       if (!isXuat) {
-        const subItems = rows.map((r, subIdx) => {
+        const blocksHtml = [];
+        const totalBlocks = Math.ceil(rows.length / 10);
+        const renderCell_ = (r, sttNum) => {
           const gio = r.thoiGian ? new Date(r.thoiGian).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
           const delSub = r.daDongBo
             ? ""
-            : '<button type="button" class="kq-sub-del-btn" onclick="xoaDongCX5(' + r.seq + ', event)" title="Xóa bao này"><i class="ti ti-trash"></i></button>';
-          return '<div class="kq-sub-item">' +
-            '<span class="kq-sub-stt">' + (subIdx + 1) + '</span>' +
-            '<span class="kq-sub-name">' + escHtmlCX5(r.ten) + '</span>' +
-            '<span class="kq-sub-val">' + Number(r.kg || 0).toFixed(1) + ' kg</span>' +
-            '<span class="kq-sub-time">' + gio + '</span>' +
+            : '<button type="button" class="cx5-pallet-del" onclick="xoaDongCX5(' + r.seq + ', event)" title="Xóa bao này" aria-label="Xóa"><i class="ti ti-trash"></i></button>';
+          return '<div class="cx5-pallet-cell">' +
+            '<span class="cx5-pallet-stt">' + sttNum + '</span>' +
+            '<span class="cx5-pallet-val">' + Number(r.kg || 0).toFixed(1) + '</span>' +
             delSub +
+            '<span class="cx5-pallet-time">' + gio + '</span>' +
           '</div>';
-        }).join("");
-        detailsHtml = '<div class="kq-group-details" style="display:' + (isOpen ? "block" : "none") + ';">' + subItems + '</div>';
+        };
+        for (let bStart = 0; bStart < rows.length; bStart += 10) {
+          const slice = rows.slice(bStart, bStart + 10);
+          const leftLen = Math.ceil(slice.length / 2);
+          const leftCol = slice.slice(0, leftLen).map((r, i) => renderCell_(r, bStart + i + 1)).join("");
+          const rightCol = slice.slice(leftLen).map((r, i) => renderCell_(r, bStart + leftLen + i + 1)).join("");
+          const tierLbl = totalBlocks > 1 ? '<div class="cx5-pallet-tier-lbl">Tầng ' + (Math.floor(bStart / 10) + 1) + '</div>' : '';
+          blocksHtml.push(
+            '<div class="cx5-pallet-block">' +
+              tierLbl +
+              '<div class="cx5-pallet-grid">' +
+                '<div class="cx5-pallet-col">' + leftCol + '</div>' +
+                '<div class="cx5-pallet-col">' + rightCol + '</div>' +
+              '</div>' +
+            '</div>'
+          );
+        }
+        detailsHtml = '<div class="kq-group-details" style="display:' + (isOpen ? "block" : "none") + ';padding:6px;">' + blocksHtml.join("") + '</div>';
       }
 
       return '<div class="kq-swipe-container' + flashClass + '">' +
@@ -1501,9 +1518,9 @@ function renderSuaLuotCX5() {
 
         const chips = lRows.map(r => {
           if (r.daDongBo) {
-            return '<span class="cx5-dc-chip is-synced"><span>' + r.kg + ' kg</span><i class="ti ti-lock" style="font-size:13px"></i></span>';
+            return '<span class="cx5-dc-chip is-synced"><span>' + r.kg + '</span><i class="ti ti-lock" style="font-size:13px"></i></span>';
           }
-          return '<span class="cx5-dc-chip"><span>' + r.kg + ' kg</span>' +
+          return '<span class="cx5-dc-chip"><span>' + r.kg + '</span>' +
             '<button type="button" class="cx5-dc-chip-del" onclick="xoaDongTrongLuotCX5(' + r.seq + ')" title="Xóa bao này" aria-label="Xóa"><i class="ti ti-x"></i></button>' +
           '</span>';
         }).join("");
@@ -1576,9 +1593,9 @@ function renderSuaLuotCX5() {
     const lKg = Math.round(rows.reduce((s, r) => s + (Number(r.kg) || 0), 0) * 10) / 10;
     const chips = rows.map(r => {
       if (r.daDongBo) {
-        return '<span class="cx5-dc-chip is-synced"><span>' + r.kg + ' kg</span><i class="ti ti-lock" style="font-size:13px"></i></span>';
+        return '<span class="cx5-dc-chip is-synced"><span>' + r.kg + '</span><i class="ti ti-lock" style="font-size:13px"></i></span>';
       }
-      return '<span class="cx5-dc-chip"><span>' + r.kg + ' kg</span>' +
+      return '<span class="cx5-dc-chip"><span>' + r.kg + '</span>' +
         '<button type="button" class="cx5-dc-chip-del" onclick="xoaDongTrongLuotCX5(' + r.seq + ')" title="Xóa bao này" aria-label="Xóa"><i class="ti ti-x"></i></button>' +
       '</span>';
     }).join("");
