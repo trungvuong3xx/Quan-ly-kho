@@ -665,6 +665,14 @@ select option {
 }
 .overlay.show { display: flex; }
 
+/* Mọi hộp thoại xác nhận / nhập liệu luôn nằm trên cùng mọi popup chi tiết và bàn phím ảo */
+#cx5-overlay-xacnhan,
+#app-overlay-xacnhan,
+#app-overlay-prompt,
+#overlay-thoat {
+  z-index: 10600;
+}
+
 .overlay-card {
   width: 100%; max-width: 600px;
   background: var(--card);
