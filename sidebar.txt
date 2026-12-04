@@ -528,7 +528,7 @@
       <option value="XUAT_SX">Xuất SX</option>
       <option value="XUAT_TRA">Xuất Trả</option>
       <option value="XUAT_GIACONG">Xuất Gia công</option>
-      <option value="XUAT_PHE">Xuất Phế</option>
+      <option value="XUAT_VA">Xuất Vá</option>
       <option value="XUAT_BAN">Xuất Bán</option>
     </optgroup>
     <optgroup label="Khác">

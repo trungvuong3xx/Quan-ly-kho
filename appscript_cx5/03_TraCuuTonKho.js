@@ -1,7 +1,3 @@
-// ============================================================================
-// MODULE 03: TRA CỨU TỒN KHO TỨC THỜI (READ-ONLY)
-// Khép kín 100% - Chỉ đọc Sheet LIST & Sheet Tháng
-// ============================================================================
 
 function layDanhSachSanPhamTonKhoCX5() {
   try {

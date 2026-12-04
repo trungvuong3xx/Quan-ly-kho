@@ -1,7 +1,3 @@
-// ============================================================================
-// MODULE 02: TOÀN BỘ NGHIỆP VỤ SHEET LSC5 (GHÉP PALLET + TỒN CHƯA XUẤT + TÔ VÀNG)
-// Khép kín 100% - Không phụ thuộc module nghiệp vụ khác
-// ============================================================================
 
 function chuanHoaNgayLSC5_(v) {
   if (v instanceof Date) {

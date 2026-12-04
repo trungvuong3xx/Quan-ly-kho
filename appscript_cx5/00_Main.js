@@ -1,6 +1,3 @@
-// ============================================================================
-// MODULE 00: CẤU HÌNH CHUNG & ROUTER ĐIỀU PHỐI API (doPost)
-// ============================================================================
 
 const CONFIG = {
   LIST_SHEET_NAME: 'LIST',
@@ -23,7 +20,7 @@ const LOAI_RULES = {
   XUAT_SX:      { offset: 2, suffix: 0, dynamicVung: true },
   XUAT_TRA:     { offset: 2, suffix: 1, dynamicVung: true },
   XUAT_GIACONG: { offset: 2, suffix: 2, dynamicVung: true },
-  XUAT_PHE:     { offset: 2, suffix: 3, dynamicVung: true },
+  XUAT_VA:     { offset: 2, suffix: 3, dynamicVung: true },
   XUAT_BAN:     { offset: 2, suffix: 4, dynamicVung: true },
   XUAT_BT:      { offset: 4, suffix: 0, dynamicVung: true },
   XUAT_FOR:     { offset: 6, suffix: 0, dynamicVung: true }

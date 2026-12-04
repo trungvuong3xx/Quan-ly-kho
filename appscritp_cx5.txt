@@ -8,10 +8,6 @@
 
 // ============================================================================
 
-// ============================================================================
-// MODULE 00: CẤU HÌNH CHUNG & ROUTER ĐIỀU PHỐI API (doPost)
-// ============================================================================
-
 const CONFIG = {
   LIST_SHEET_NAME: 'LIST',
   LIST_COL_TEN: 1,
@@ -33,7 +29,7 @@ const LOAI_RULES = {
   XUAT_SX:      { offset: 2, suffix: 0, dynamicVung: true },
   XUAT_TRA:     { offset: 2, suffix: 1, dynamicVung: true },
   XUAT_GIACONG: { offset: 2, suffix: 2, dynamicVung: true },
-  XUAT_PHE:     { offset: 2, suffix: 3, dynamicVung: true },
+  XUAT_VA:     { offset: 2, suffix: 3, dynamicVung: true },
   XUAT_BAN:     { offset: 2, suffix: 4, dynamicVung: true },
   XUAT_BT:      { offset: 4, suffix: 0, dynamicVung: true },
   XUAT_FOR:     { offset: 6, suffix: 0, dynamicVung: true }
@@ -128,11 +124,6 @@ function doPost(e) {
   }
   return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
 }
-
-// ============================================================================
-// MODULE 01: DANH MỤC (LIST) & NHẬP / XUẤT SHEET THÁNG
-// Phụ thuộc ngoài: Gọi ghiGhepCX5() và danhDauXuatLSC5NoLock_() từ 02_LSC5.js
-// ============================================================================
 
 function khoiTaoForm(dateStr, forceRefresh) {
   try {
@@ -571,11 +562,6 @@ function batchSubmitEntryX5(payload) {
     try { lock.releaseLock(); } catch (eLock) {}
   }
 }
-
-// ============================================================================
-// MODULE 02: TOÀN BỘ NGHIỆP VỤ SHEET LSC5 (GHÉP PALLET + TỒN CHƯA XUẤT + TÔ VÀNG)
-// Khép kín 100% - Không phụ thuộc module nghiệp vụ khác
-// ============================================================================
 
 function chuanHoaNgayLSC5_(v) {
   if (v instanceof Date) {
@@ -1359,11 +1345,6 @@ function danhDauXuatLSC5(payload) {
     try { lock.releaseLock(); } catch (eLock) {}
   }
 }
-
-// ============================================================================
-// MODULE 03: TRA CỨU TỒN KHO TỨC THỜI (READ-ONLY)
-// Khép kín 100% - Chỉ đọc Sheet LIST & Sheet Tháng
-// ============================================================================
 
 function layDanhSachSanPhamTonKhoCX5() {
   try {

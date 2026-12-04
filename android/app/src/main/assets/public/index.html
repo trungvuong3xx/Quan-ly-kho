@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" crossorigin="anonymous" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="style.css?v=20261126-v176">
+  <link rel="stylesheet" href="style.css?v=20261204-v183">
   <link rel="stylesheet" href="themes.css?v=20261126-v176">
   <link rel="stylesheet" href="lib/tabler-icons.min.css">
   <script src="lib/qrcode.min.js" defer></script>
@@ -1674,7 +1674,7 @@
         <div class="custom-option" data-value="XUAT_SX" onclick="chonLoaiCX5('XUAT_SX', 'Xuất SX', event)">Xuất SX</div>
         <div class="custom-option" data-value="XUAT_TRA" onclick="chonLoaiCX5('XUAT_TRA', 'Xuất Trả', event)">Xuất Trả</div>
         <div class="custom-option" data-value="XUAT_GIACONG" onclick="chonLoaiCX5('XUAT_GIACONG', 'Xuất Gia Công', event)">Xuất Gia Công</div>
-        <div class="custom-option" data-value="XUAT_PHE" onclick="chonLoaiCX5('XUAT_PHE', 'Xuất Vá', event)">Xuất Vá</div>
+        <div class="custom-option" data-value="XUAT_VA" onclick="chonLoaiCX5('XUAT_VA', 'Xuất Vá', event)">Xuất Vá</div>
         <div class="custom-option" data-value="XUAT_BAN" onclick="chonLoaiCX5('XUAT_BAN', 'Xuất Bán', event)">Xuất Bán</div>
         <div class="custom-option" data-value="XUAT_BT" onclick="chonLoaiCX5('XUAT_BT', 'Bình Thuận', event)">Bình Thuận</div>
         <div class="custom-option" data-value="XUAT_FOR" onclick="chonLoaiCX5('XUAT_FOR', 'Xuất For', event)">Xuất For</div>
@@ -1705,6 +1705,7 @@
       <span id="cx5-qc-khoa-ten"></span>
       <span class="cx5-qc-khoa-doi">Đổi</span>
     </div>
+    <div id="cx5-vung-indicator" class="cx5-vung-indicator" style="display:none;"></div>
     <input type="hidden" id="cx5-msp">
     <input type="hidden" id="cx5-vung" value="NORMAL">
 
@@ -1734,16 +1735,20 @@
 
     <div id="cx5-box-chitiet" class="cx5-box" style="margin-top:0;">
       <div class="cx5-box-top" style="margin-bottom:6px;">
-        <div class="cx5-box-title" style="font-size:12px; color:var(--row-muted); text-transform:uppercase;">Bảng chi tiết lượt nhập</div>
+        <div id="cx5-box-chitiet-title" class="cx5-box-title" style="font-size:12px; color:var(--row-muted); text-transform:uppercase;">Bảng chi tiết lượt nhập</div>
         <button class="cx5-xoay-btn" onclick="xoayBangCX5('cx5-bang-chitiet')" title="Xoay ngang"><i class="ti ti-maximize"></i></button>
       </div>
-      <div class="kq-card-wrap">
-        <div id="cx5-bang-chitiet-wrap" class="cx5-scroll">
-          <table class="cx5-kq-table">
-            <thead><tr><th>Lượt</th><th>QC</th><th style="text-align:center;">Bao</th><th style="text-align:right;">Kg</th><th style="width:36px;"></th></tr></thead>
-            <tbody id="cx5-tbody-chitiet"></tbody>
-            <tfoot id="cx5-tfoot-chitiet"></tfoot>
-          </table>
+      <div id="cx5-bang-chitiet-wrap" class="cx5-scroll">
+        <div class="kq-card-wrap">
+          <div id="cx5-thead-chitiet" class="kq-table-header">
+            <div style="flex:0.65;">Lượt</div>
+            <div style="flex:2;">QC</div>
+            <div style="flex:0.65; text-align:center;">Bao</div>
+            <div style="flex:0.95; text-align:right;">Kg</div>
+            <div id="cx5-th-chev" style="width:22px;"></div>
+          </div>
+          <div id="cx5-tbody-chitiet" style="display:flex; flex-direction:column; width:100%;"></div>
+          <div id="cx5-tfoot-chitiet" class="kq-table-footer"></div>
         </div>
       </div>
     </div>
@@ -1770,6 +1775,7 @@
 
     <div class="kq-actions" id="cx5-actions-tructiep" style="display:none;">
       <button id="cx5-btn-dongbo-tructiep" class="kq-btn kq-btn--send is-pending" onclick="dongBoTrucTiepCX5()"><i class="ti ti-cloud-upload"></i> Đồng bộ lên Sheet</button>
+      <button id="cx5-btn-dongbo-lsc5" class="kq-btn kq-btn--primary" style="display:none;" onclick="dongBoLSC5XuatCX5()"><i class="ti ti-checklist"></i> Gửi sang Sheet LSC5</button>
       <div class="row">
         <button class="kq-btn kq-btn--excel" onclick="xuatExcelLichSuCX5(idPhienHienTaiC5)"><i class="ti ti-file-spreadsheet"></i> Xuất Excel</button>
         <button class="kq-btn kq-btn--new" onclick="quayVeFormCX5()"><i class="ti ti-arrow-left"></i> Đổi loại / Mới</button>
@@ -1878,10 +1884,25 @@
         <div id="cx5-sl-dropdown" class="cx5-dropdown"></div>
       </div>
     </div>
-    <div id="cx5-sl-chitiet" class="cx5-chitiet-kg" style="margin-top:10px"></div>
-    <div style="display:flex;gap:8px;margin-top:14px;align-items:stretch;">
-      <input type="text" id="cx5-sl-them-kg" inputmode="none" placeholder="Thêm số kg..." style="margin:0;flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();themKgVaoLuotCX5()}">
-      <button class="kq-btn kq-btn--primary" style="width:56px;flex-shrink:0" onclick="themKgVaoLuotCX5()"><i class="ti ti-plus"></i></button>
+    <div id="cx5-sl-nhap-wrap">
+      <div id="cx5-sl-chitiet" class="cx5-chitiet-kg" style="margin-top:10px"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;align-items:stretch;">
+        <input type="text" id="cx5-sl-them-kg" inputmode="none" placeholder="Thêm số kg..." style="margin:0;flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();themKgVaoLuotCX5()}">
+        <button class="kq-btn kq-btn--primary" style="width:56px;flex-shrink:0" onclick="themKgVaoLuotCX5()"><i class="ti ti-plus"></i></button>
+      </div>
+    </div>
+    <div id="cx5-sl-xuat-wrap" style="display:none;margin-top:12px;">
+      <div style="display:flex;gap:10px;margin-bottom:10px;">
+        <div style="flex:1;">
+          <label>Bao</label>
+          <input type="text" id="cx5-sl-xuat-bao" inputmode="none" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cx5-sl-xuat-kg').focus()}">
+        </div>
+        <div style="flex:1;">
+          <label>Kg</label>
+          <input type="text" id="cx5-sl-xuat-kg" inputmode="none" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();luuSuaLuotXuatCX5()}">
+        </div>
+      </div>
+      <button type="button" class="kq-btn kq-btn--primary" style="width:100%;" onclick="luuSuaLuotXuatCX5()"><i class="ti ti-check"></i> Lưu thay đổi</button>
     </div>
     <div class="kq-actions">
       <button class="kq-btn kq-btn--new" onclick="dongSuaLuotCX5()">Đóng</button>
@@ -2003,11 +2024,11 @@
 <script src="quetqr.js?v=20261126-v178" defer></script>
 <script src="kiemke.js?v=20261125-v169" defer></script>
 <script src="cx1.js?v=20261126-v178" defer></script>
-<script src="cx5.js?v=20261128-v179" defer></script>
+<script src="cx5.js?v=20261204-v183" defer></script>
 <script src="btp.js?v=20261126-v178" defer></script>
 <script src="tp.js?v=20261126-v178" defer></script>
 <script src="tonkho.js?v=20261125-v169" defer></script>
-<script src="perf-lab.js?v=20261202-v182" defer></script>
+<script src="perf-lab.js?v=20261204-v183" defer></script>
 
 <!-- BOTTOM SHEET MODAL LỊCH SỬ -->
 <div class="modal-overlay" id="modal-overlay" onclick="closeLichSuModal(event)">

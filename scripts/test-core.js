@@ -261,5 +261,39 @@ test('sw.js + index.html + manifest.json (P0-P2): 3 kho cache, atomic install, k
   assert.ok(manifest.icons.every(i => i.purpose !== 'any maskable'), 'manifest.json vẫn gộp "any maskable"');
 });
 
+// 11. Kiểm tra nâng cấp CX5 (Xuất Chỉ X1, Swipe chỉ icon Sửa/Xóa, Xuất không chia từng bao, 2 nút gửi độc lập, XUAT_VA)
+test('CX5 (v2.60): Xuất Chỉ X1, swipe icon-only, Xuất lưu 1 dòng bao/kg, 2 nút gửi Sheet tháng & LSC5, XUAT_VA đồng bộ', () => {
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const sidebarSrc = fs.readFileSync(path.join(ROOT, 'sidebar.txt'), 'utf8');
+  const gasMain = fs.readFileSync(path.join(ROOT, 'appscript_cx5', '00_Main.js'), 'utf8');
+  const gasBundle = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
+
+  // 1) Xuất Chỉ X1: truyền isXuat vào tkLocDanhSach ở cả 2 chỗ + chỉ báo vùng xuất
+  assert.ok(cx5Src.includes('tkLocDanhSach(mspDataCX5, query, 50, isXuat)'), 'onInputCX5 chưa truyền isXuat cho tkLocDanhSach');
+  assert.ok(cx5Src.includes('tkLocDanhSach(mspDataCX5, query, 30, isXuatCX5(loaiCX5))'), 'onInputSLLuotCX5 chưa truyền isXuatCX5');
+  assert.ok(htmlSrc.includes('id="cx5-vung-indicator"'), 'Thiếu thanh chỉ báo vùng xuất trong index.html');
+
+  // 2) Swipe chỉ icon (không chữ) + hàm xoaLuotCX5 + Xuất lưu 1 dòng nguyên bao/kg
+  assert.ok(cx5Src.includes('kq-swipe-actions--icon-dual'), 'Thiếu class swipe icon-only cho CX5');
+  assert.ok(cx5Src.includes('function xoaLuotCX5('), 'Thiếu hàm xóa cả lượt xoaLuotCX5');
+  assert.ok(cx5Src.includes('function luuSuaLuotXuatCX5('), 'Thiếu hàm sửa trực tiếp Bao/Kg phần Xuất');
+  assert.ok(cx5Src.includes('function soBaoDongCX5_('), 'Thiếu helper soBaoDongCX5_');
+  const swipeBlock = cx5Src.slice(cx5Src.indexOf('kq-swipe-actions--icon-dual'), cx5Src.indexOf('kq-swipe-actions--icon-dual') + 450);
+  assert.ok(!swipeBlock.includes('<span>Sửa</span>') && !swipeBlock.includes('<span>Xóa</span>'), 'Nút swipe CX5 không được kèm chữ Sửa/Xóa');
+
+  // 3) 2 nút gửi độc lập phần Xuất (Sheet tháng + Sheet LSC5)
+  assert.ok(htmlSrc.includes('id="cx5-btn-dongbo-lsc5"'), 'Thiếu nút gửi Sheet LSC5 trong index.html');
+  assert.ok(cx5Src.includes('async function dongBoLSC5XuatCX5('), 'Thiếu hàm dongBoLSC5XuatCX5');
+  assert.ok(cx5Src.includes('lsc5Marks: []'), 'dongBoTrucTiepCX5 phải để lsc5Marks: [] khi gửi riêng Sheet tháng');
+
+  // 4) Đồng bộ XUAT_VA trên toàn bộ App, Sidebar và GAS
+  assert.ok(htmlSrc.includes('data-value="XUAT_VA"') && !htmlSrc.includes('data-value="XUAT_PHE"'), 'index.html chưa đổi sang XUAT_VA');
+  assert.ok(cx5Src.includes('XUAT_VA:') && cx5Src.includes('if (k === "XUAT_PHE") return "XUAT_VA"'), 'cx5.js thiếu XUAT_VA hoặc tương thích ngược XUAT_PHE');
+  assert.ok(sidebarSrc.includes('value="XUAT_VA"'), 'sidebar.txt chưa đổi sang XUAT_VA');
+  assert.ok(gasMain.includes('XUAT_VA:'), 'appscript_cx5/00_Main.js thiếu XUAT_VA');
+  assert.ok(gasBundle.includes('XUAT_VA:'), 'appscritp_cx5.txt chưa đồng bộ XUAT_VA (chạy npm run build:gas)');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

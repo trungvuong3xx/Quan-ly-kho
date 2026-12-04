@@ -1,7 +1,3 @@
-// ============================================================================
-// MODULE 01: DANH MỤC (LIST) & NHẬP / XUẤT SHEET THÁNG
-// Phụ thuộc ngoài: Gọi ghiGhepCX5() và danhDauXuatLSC5NoLock_() từ 02_LSC5.js
-// ============================================================================
 
 function khoiTaoForm(dateStr, forceRefresh) {
   try {
