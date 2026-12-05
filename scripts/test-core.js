@@ -830,11 +830,11 @@ test('Tổng kg pallet CX5 (v2.69): bỏ dòng chết, bảo vệ pallet đủ 1
   assert.ok(cx5Src.includes('function toggleChiTietPalletTongKgCX5('), 'Thiếu hàm xổ lưới bao chi tiết trên thẻ pallet');
   assert.ok(cx5Src.includes('function renderLuoiBaoPalletChiDocCX5_('), 'Thiếu lưới 2 cột chỉ đọc cho thẻ pallet');
   assert.ok(cx5Src.includes('Tròn 10'), 'Thiếu gợi ý Smart Match Tròn 10');
-  assert.ok(cssSrc.includes('.cx5-pl-card') && cssSrc.includes('.cx5-pl-cand-row') && cssSrc.includes('.cx5-pl-kpi-grid'), 'Thiếu CSS .cx5-pl-* trong style.css');
+  assert.ok(cssSrc.includes('.cx5-pl-card') && cssSrc.includes('.cx5-pl-cand-row') && cssSrc.includes('.cx5-pl-strip'), 'Thiếu CSS .cx5-pl-* trong style.css');
 
   // d) P2: Cache nhẹ ứng viên ngày cũ 30s & tự hủy cache sau đồng bộ/ẩn ứng viên
   assert.ok(cx5Src.includes('UNG_VIEN_CACHE_TTL_MS = 30000'), 'Thiếu hằng số TTL cache 30s');
-  assert.ok(cx5Src.includes('function xoaCacheUngVienCX5_()'), 'Thiếu hàm hủy cache ứng viên');
+  assert.ok(cx5Src.includes('function xoaCacheUngVienCX5_('), 'Thiếu hàm hủy cache ứng viên');
 
   // e) Kiểm chứng hàm formatBagPreviewCX5_ trong VM cho 1..10 bao
   const fnMatch = cx5Src.match(/function formatBagPreviewCX5_\(rows\)\s*\{[\s\S]*?\n\}/);
@@ -848,6 +848,40 @@ test('Tổng kg pallet CX5 (v2.69): bỏ dòng chết, bảo vệ pallet đủ 1
   assert.strictEqual(sb.formatBagPreviewCX5_(mk([51.5, 50, 49, 49.3, 48, 47])), '51.5-49.3');
   assert.strictEqual(sb.formatBagPreviewCX5_(mk([67.4, 68, 69, 70, 70.6, 71, 72, 73])), '67.4-70.6');
   assert.strictEqual(sb.formatBagPreviewCX5_(mk([50, 51, 52, 53, 54, 55.5, 56, 57, 58, 59])), '50.0-55.5');
+});
+
+// 19. Tổng kg pallet PA1 (v2.70): Preload khi vào CX5, chi tiết bao ngày cũ 0ms inline, danh sách phẳng thu gọn theo tab
+test('Tổng kg pallet PA1 (v2.70): Preload khi vào CX5, GAS đính sẵn nguon/preview, xổ bao ngày cũ 0ms & PA A', () => {
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const gasLsc5 = fs.readFileSync(path.join(ROOT, 'appscript_cx5', '02_LSC5.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+
+  // a) Backend GAS: đọc sẵn kgList trong docCacKhoiLSC5_, hỗ trợ all:true (_allMode), đính sẵn preview + nguon
+  assert.ok(gasLsc5.includes('kgList: kgRowVals.slice()'), 'docCacKhoiLSC5_ chưa thu thập sẵn kgList từng bao');
+  assert.ok(gasLsc5.includes('result._allMode = true;'), 'layUngVienGhepCX5 thiếu cờ _allMode để frontend nhận biết GAS mới');
+  assert.ok(gasLsc5.includes('item.preview = taoPreviewKgLSC5_(previewSrc);') && gasLsc5.includes('item.nguon = nguon;'), 'Thiếu đính sẵn preview và nguon trên ứng viên ngày cũ');
+
+  // b) Frontend Preload khi vào CX5 & tái sử dụng promise
+  assert.ok(appSrc.includes('if (id === "chiX5" && typeof preloadUngVienNgayCuCX5 === "function")'), 'app.js chưa gọi preloadUngVienNgayCuCX5 khi mở tab chiX5');
+  assert.ok(cx5Src.includes('function preloadUngVienNgayCuCX5('), 'cx5.js thiếu hàm preloadUngVienNgayCuCX5');
+  assert.ok(cx5Src.includes('UNG_VIEN_PRELOAD_LS_KEY'), 'Thiếu lưu preload cache vào localStorage');
+
+  // c) PA1 (PA A): Tab "Có ngày cũ" tự bung, tab "Tất cả" thu gọn thành dải .cx5-pl-old-trigger; xem chi tiết bao ngày cũ inline 0ms
+  assert.ok(cx5Src.includes('function laDanhSachNgayCuDangMoCX5_('), 'Thiếu logic đóng/mở theo tab PA1');
+  assert.ok(cx5Src.includes('function toggleNgayCuPalletCX5('), 'Thiếu hàm toggle danh sách ngày cũ trên thẻ');
+  assert.ok(cx5Src.includes('function toggleChiTietNgayCuCX5('), 'Thiếu hàm xem chi tiết từng bao ngày cũ inline 0ms');
+  assert.ok(cx5Src.includes('function renderChiTietNgayCuInlineCX5_('), 'Thiếu renderer chi tiết bao ngày cũ inline');
+  assert.ok(cssSrc.includes('.cx5-pl-old-trigger') && cssSrc.includes('.cx5-pl-cand-detail') && cssSrc.includes('.cx5-pl-kg-chip'), 'Thiếu CSS PA1 phẳng & chi tiết bao inline');
+
+  // d) Kiểm chứng hàm taoPreviewKgLSC5_ ở backend GAS khớp 100% với frontend
+  const gasFn = gasLsc5.match(/function taoPreviewKgLSC5_\(kgList\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(gasFn, 'Thiếu hàm taoPreviewKgLSC5_ trong 02_LSC5.js');
+  const sb = { Number, Math };
+  vm.runInNewContext(gasFn[0], sb);
+  assert.strictEqual(sb.taoPreviewKgLSC5_([54.1, 54.3]), '54.1-54.3');
+  assert.strictEqual(sb.taoPreviewKgLSC5_([50.8, 51.2, 49.6, 50.5]), '50.8-49.6');
+  assert.strictEqual(sb.taoPreviewKgLSC5_([51.9, 51.4, 52.1, 51.6, 52.0, 51.7, 51.8, 51.6]), '51.9-52.0');
 });
 
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);

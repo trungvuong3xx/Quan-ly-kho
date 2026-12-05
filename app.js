@@ -591,6 +591,9 @@ function chuyenTrang(id, el) {
 
   // Tự động khởi tạo ngày hôm nay nếu ô chọn ngày đang trống (hoặc tp-ngay qua đêm)
   khoiTaoTatCaNgayMacDinh();
+  if (id === "chiX5" && typeof preloadUngVienNgayCuCX5 === "function") {
+    preloadUngVienNgayCuCX5();
+  }
 }
 window.chuyenTrang = chuyenTrang;
 
@@ -640,6 +643,9 @@ function chuyenTrangKhongNav(id) {
   if (id === "lichSuTP" && typeof renderLichSuTP === "function") renderLichSuTP();
 
   khoiTaoTatCaNgayMacDinh();
+  if (id === "chiX5" && typeof preloadUngVienNgayCuCX5 === "function") {
+    preloadUngVienNgayCuCX5();
+  }
 }
 window.chuyenTrangKhongNav = chuyenTrangKhongNav;
 

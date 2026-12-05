@@ -656,9 +656,9 @@ html[data-theme="light"][data-skin="pa12"] .cx5-pl-card {
   border-radius: 4px;
   border-left: 3px solid #00b4d8;
 }
-html[data-theme="light"][data-skin="pa12"] .cx5-pl-kpi,
+html[data-theme="light"][data-skin="pa12"] .cx5-pl-strip,
 html[data-theme="light"][data-skin="pa12"] .cx5-pl-head-btn,
-html[data-theme="light"][data-skin="pa12"] .cx5-pl-cand-row {
+html[data-theme="light"][data-skin="pa12"] .cx5-pl-src-btn {
   border-radius: 4px;
 }
 

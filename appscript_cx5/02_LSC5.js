@@ -48,7 +48,11 @@ function docCacKhoiLSC5_() {
     }
 
     const kgCells = r.slice(3, 15);
-    const soBaoDong = kgCells.filter(function (v) { return v !== "" && v !== null; }).length;
+    const kgRowVals = [];
+    kgCells.forEach(function (v) {
+      if (v !== "" && v !== null) kgRowVals.push(Number(v) || 0);
+    });
+    const soBaoDong = kgRowVals.length;
     const tongCell = r[16];
     const baoGhepCell = r[18];
     const kgGhepCell = r[19];
@@ -64,6 +68,7 @@ function docCacKhoiLSC5_() {
         ngay: chuanHoaNgayLSC5_(ngayRaw),
         bao: soBaoDong,
         kg: 0,
+        kgList: kgRowVals.slice(),
         baoGhep: null,
         kgGhep: null,
         daAn: false,
@@ -75,6 +80,11 @@ function docCacKhoiLSC5_() {
       };
     } else if (cur) {
       cur.bao += soBaoDong;
+      if (kgRowVals.length > 0) {
+        for (let kIdx = 0; kIdx < kgRowVals.length; kIdx++) {
+          cur.kgList.push(kgRowVals[kIdx]);
+        }
+      }
     }
 
     if (cur) {
@@ -98,28 +108,51 @@ function docCacKhoiLSC5_() {
   return blocks;
 }
 
+function taoPreviewKgLSC5_(kgList) {
+  if (!kgList || kgList.length === 0) return "";
+  const len = kgList.length;
+  const firstVal = (Number(kgList[0]) || 0).toFixed(1);
+  if (len === 1) return firstVal;
+  const rightIdx = Math.min(5, Math.ceil(len / 2));
+  if (kgList[rightIdx] !== undefined) {
+    return firstVal + "-" + (Number(kgList[rightIdx]) || 0).toFixed(1);
+  }
+  return firstVal;
+}
+
 function layUngVienGhepCX5(payload) {
   try {
-    const dsQC = payload.dsQC || [];
-    const dateStr = payload.dateStr;
+    const p = payload || {};
+    const dsQC = Array.isArray(p.dsQC) ? p.dsQC : [];
+    const dateStr = p.dateStr;
+    const loadAll = !!p.all || dsQC.length === 0;
 
     const result = {};
-    dsQC.forEach(function (q) { result[q.msp + "|" + q.ten] = { homNay: [], cu: [] }; });
+    if (!loadAll) {
+      dsQC.forEach(function (q) {
+        const k = String((q && q.msp) || "").trim() + "|" + String((q && q.ten) || "").trim();
+        result[k] = { homNay: [], cu: [] };
+      });
+    }
 
     const blocks = docCacKhoiLSC5_();
+    const blockByRowCuoi = {};
+    blocks.forEach(function (b) {
+      blockByRowCuoi[b.rowCuoiCung] = b;
+    });
 
     const parseDateToNum = function(dStr) {
       if (!dStr) return 0;
       const s = String(dStr).trim();
-      let p = s.split('-');
-      if (p.length === 3) {
-        if (p[0].length === 4) return parseInt(p[0] + p[1].padStart(2, '0') + p[2].padStart(2, '0'), 10);
-        return parseInt(p[2] + p[1].padStart(2, '0') + p[0].padStart(2, '0'), 10);
+      let parts = s.split('-');
+      if (parts.length === 3) {
+        if (parts[0].length === 4) return parseInt(parts[0] + parts[1].padStart(2, '0') + parts[2].padStart(2, '0'), 10);
+        return parseInt(parts[2] + parts[1].padStart(2, '0') + parts[0].padStart(2, '0'), 10);
       }
-      p = s.split('/');
-      if (p.length === 3) {
-        if (p[0].length === 4) return parseInt(p[0] + p[1].padStart(2, '0') + p[2].padStart(2, '0'), 10);
-        return parseInt(p[2] + p[1].padStart(2, '0') + p[0].padStart(2, '0'), 10);
+      parts = s.split('/');
+      if (parts.length === 3) {
+        if (parts[0].length === 4) return parseInt(parts[0] + parts[1].padStart(2, '0') + parts[2].padStart(2, '0'), 10);
+        return parseInt(parts[2] + parts[1].padStart(2, '0') + parts[0].padStart(2, '0'), 10);
       }
       return 0;
     };
@@ -128,7 +161,15 @@ function layUngVienGhepCX5(payload) {
 
     blocks.forEach(function (b) {
       const key = b.msp + "|" + b.ten;
-      if (!(key in result)) return;
+      if (!loadAll && !(key in result)) return;
+      const bDateNum = parseDateToNum(b.ngay);
+      const isToday = (bDateNum > 0 && bDateNum === dateNum) || b.ngay === dateStr;
+      const isOldCand = !isToday && !b.daAn && !b.daXuatHet && b.baoHieuLuc > 0 && b.baoHieuLuc < 10 &&
+        bDateNum > 0 && dateNum > 0 && bDateNum < dateNum;
+
+      if (!isToday && !isOldCand) return;
+      if (!result[key]) result[key] = { homNay: [], cu: [] };
+
       const item = {
         row: b.rowCuoiCung,
         ngay: b.ngay,
@@ -138,17 +179,39 @@ function layUngVienGhepCX5(payload) {
         effKg: Math.round(b.kgHieuLuc * 100) / 100,
         v: b.daAn ? "X" : ""
       };
-      
-      const bDateNum = parseDateToNum(b.ngay);
-      
-      if ((bDateNum > 0 && bDateNum === dateNum) || b.ngay === dateStr) {
+
+      if (isToday) {
         result[key].homNay.push(item);
-      } else if (!b.daAn && !b.daXuatHet && b.baoHieuLuc > 0 && b.baoHieuLuc < 10) {
-        if (bDateNum > 0 && dateNum > 0 && bDateNum < dateNum) {
-          result[key].cu.push(item);
+      } else if (isOldCand) {
+        // Đính sẵn chi tiết từng bao (nguon + preview) để frontend bấm xem 0ms không cần gọi API phụ
+        const dsDongRaw = [b.rowCuoiCung].concat(chuoiThanhDsSo_(b.w));
+        const seenRows = {};
+        const nguon = [];
+        for (let i = 0; i < dsDongRaw.length; i++) {
+          const rNum = dsDongRaw[i];
+          if (seenRows[rNum]) continue;
+          seenRows[rNum] = true;
+          const blk = blockByRowCuoi[rNum];
+          if (blk) {
+            nguon.push({
+              row: rNum,
+              ngay: blk.ngay,
+              kgList: Array.isArray(blk.kgList) ? blk.kgList : []
+            });
+          }
         }
+        const previewSrc = (b.kgList && b.kgList.length > 0)
+          ? b.kgList
+          : (nguon.length > 0 ? nguon[0].kgList : []);
+        item.preview = taoPreviewKgLSC5_(previewSrc);
+        item.nguon = nguon;
+        result[key].cu.push(item);
       }
     });
+
+    if (loadAll) {
+      result._allMode = true;
+    }
 
     return result;
   } catch (err) {
