@@ -516,6 +516,10 @@ function xoaMaBTP(uid, ev) {
   if (index < 0) return;
 
   const item = phienBTP[index];
+  if (item && item.daGui) {
+    showCanhBaoBTP("Mã này đã gửi lên Sheet, không thể xóa khỏi phiên!", "warning");
+    return;
+  }
   const tenMa = item ? (item.msp || item.rawQR) : "mã này";
 
   const doXoa = () => {
@@ -1015,6 +1019,63 @@ function capNhatBadgePendingBTP() {
 }
 window.capNhatBadgePendingBTP = capNhatBadgePendingBTP;
 
+function danhDauDaGuiBTPTuPending_(sentRows) {
+  if (!Array.isArray(sentRows) || sentRows.length === 0) return;
+  const sentRecIds = new Set(sentRows.map(p => p.recordId).filter(Boolean));
+  const sentKeys = new Set(sentRows.map(p => String(p.rawQR || p.id || "") + "|" + String(p.thoiGian || "")));
+  const matchRow = (r) => {
+    if (r.recordId && sentRecIds.has(r.recordId)) return true;
+    const tg = r.thoiGian ? (typeof r.thoiGian.toISOString === "function" ? r.thoiGian.toISOString() : String(r.thoiGian)) : "";
+    return sentKeys.has(String(r.rawQR || r.id || "") + "|" + tg);
+  };
+
+  let changedActive = false;
+  phienBTP.forEach(r => {
+    if (!r.daGui && matchRow(r)) {
+      r.daGui = true;
+      changedActive = true;
+    }
+  });
+  if (changedActive) {
+    soLuongDaGuiHienTaiBTP = phienBTP.filter(r => r.daGui).length;
+    luuPhienDoDangBTPNgay();
+    luuVaoLichSuBTP();
+    const btnGui = document.getElementById("btn-gui-dulieu-btp");
+    if (btnGui && !dangGuiDuLieuBTP) {
+      const daGuiHet = soLuongDaGuiHienTaiBTP >= phienBTP.length && phienBTP.length > 0;
+      btnGui.disabled = false;
+      btnGui.classList.toggle("is-done", daGuiHet);
+      btnGui.classList.toggle("is-pending", !daGuiHet && phienBTP.length > 0);
+      if (daGuiHet) {
+        btnGui.innerHTML = '<i class="ti ti-circle-check"></i> Đã gửi đủ dữ liệu (' + soLuongDaGuiHienTaiBTP + '/' + phienBTP.length + ')';
+      }
+    }
+  }
+
+  try {
+    const ls = docLichSuBTP();
+    let changedLs = false;
+    ls.forEach(s => {
+      if (!s || !Array.isArray(s.phienBTP)) return;
+      let sChanged = false;
+      s.phienBTP.forEach(r => {
+        if (!r.daGui && matchRow(r)) {
+          r.daGui = true;
+          sChanged = true;
+          changedLs = true;
+        }
+      });
+      if (sChanged) {
+        s.soLuongDaGui = s.phienBTP.filter(r => r.daGui).length;
+      }
+    });
+    if (changedLs) {
+      luuLichSuBTP(ls);
+      if (typeof renderLichSuBTP === "function") renderLichSuBTP();
+    }
+  } catch (e) {}
+}
+
 // [BẢO VỆ MỤC 6.2]: Đồng bộ ngoại tuyến với khóa Mutex chung và trừ theo recordId
 async function dongBoThietBiBTP(isSilent = false) {
   if (dangDongBoBTP) return;
@@ -1036,6 +1097,7 @@ async function dongBoThietBiBTP(isSilent = false) {
     const currentPending = docPendingBTP();
     const remainingPending = currentPending.filter(p => !successKeys.has(p.recordId || ((p.rawQR || p.id) + "_" + p.thoiGian)));
     luuPendingBTP(remainingPending);
+    danhDauDaGuiBTPTuPending_(pending);
 
     if (!isSilent) showCanhBaoBTP("✅ Đã đồng bộ thành công " + pending.length + " bản ghi!", "success");
   } catch (err) {
@@ -1048,49 +1110,63 @@ async function dongBoThietBiBTP(isSilent = false) {
 }
 window.dongBoThietBiBTP = dongBoThietBiBTP;
 
-// ── [TỐI ƯU MỤC 7.3]: Gửi lên Sheet với AbortController timeout 15s và phân loại lỗi ──
+// ── [TỐI ƯU MỤC 7.3]: Gửi lên Sheet qua APP_CONFIG.postGas (timeout 20s + appToken + requestId cố định) ──
 async function guiLenSheetBTP(rows) {
-  const URL_API = "https://script.google.com/macros/s/AKfycbxjnWLrJXZk1MJN4bSXdf72Wly7Of1Rc7iRtUNpcKk3iZDkxk-N1W7mE965tNMyhA9z1Q/exec";
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const firstRow = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+  const reqId = (firstRow && firstRow.requestId)
+    || ("btp_" + (firstRow ? (firstRow.recordId || firstRow.rawQR || firstRow.id || "") : Date.now()) + "_" + (Array.isArray(rows) ? rows.length : 0));
 
-  let res;
-  try {
-    res = await fetch(URL_API, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "luuBTP", data: rows }),
-      signal: controller.signal
-    });
-  } catch (fetchErr) {
-    clearTimeout(timeoutId);
-    const errObj = new Error(fetchErr.name === 'AbortError' ? "Quá thời gian kết nối máy chủ (Timeout 15s)" : "Mất kết nối mạng hoặc máy chủ không phản hồi");
-    errObj.isNetwork = true;
-    throw errObj;
-  }
-  clearTimeout(timeoutId);
-
-  if (!res.ok) {
-    const httpErr = new Error("Lỗi máy chủ HTTP " + res.status);
-    httpErr.isNetwork = false;
-    throw httpErr;
-  }
-
-  const text = await res.text();
   let json;
-  try {
-    json = JSON.parse(text);
-  } catch (err) {
-    const parseErr = new Error("Phản hồi máy chủ không hợp lệ");
-    parseErr.isNetwork = false;
-    throw parseErr;
+  if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
+    json = await window.APP_CONFIG.postGas("BTP", {
+      action: "luuBTP",
+      requestId: reqId,
+      data: rows
+    }, { timeoutMs: 20000 });
+  } else {
+    const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && window.APP_CONFIG.ENDPOINTS.BTP)
+      || "https://script.google.com/macros/s/AKfycbxjnWLrJXZk1MJN4bSXdf72Wly7Of1Rc7iRtUNpcKk3iZDkxk-N1W7mE965tNMyhA9z1Q/exec";
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
+
+    let res;
+    try {
+      res = await fetch(URL_API, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "luuBTP", requestId: reqId, data: rows }),
+        signal: controller.signal
+      });
+    } catch (fetchErr) {
+      clearTimeout(timeoutId);
+      const errObj = new Error(fetchErr.name === 'AbortError' ? "Quá thời gian kết nối máy chủ (Timeout 20s)" : "Mất kết nối mạng hoặc máy chủ không phản hồi");
+      errObj.isNetwork = true;
+      throw errObj;
+    }
+    clearTimeout(timeoutId);
+
+    if (!res.ok) {
+      const httpErr = new Error("Lỗi máy chủ HTTP " + res.status);
+      httpErr.isNetwork = false;
+      throw httpErr;
+    }
+
+    const text = await res.text();
+    try {
+      json = JSON.parse(text);
+    } catch (err) {
+      const parseErr = new Error("Phản hồi máy chủ không hợp lệ");
+      parseErr.isNetwork = false;
+      throw parseErr;
+    }
   }
 
-  if (json && json.error) {
-    const bizErr = new Error(json.error);
+  if (!json || json.error || json.success === false) {
+    const bizErr = new Error((json && (json.error || json.message)) || "Máy chủ không xác nhận lưu BTP");
     bizErr.isNetwork = false;
     throw bizErr;
   }
+  return json;
 }
 
 // Khi xem kết quả: Tắt hẳn camera hardware để bảo vệ nhiệt độ máy K20 Pro
@@ -1132,18 +1208,25 @@ async function guiDuLieuBTP() {
     btnGui.innerHTML = '<i class="ti ti-loader spin"></i> Đang gửi ' + moiBoSung.length + ' mã...';
   }
 
-  const rows = moiBoSung.map(r => ({
-    recordId: r.recordId || ("btp_rec_" + Date.now() + "_" + Math.random().toString(36).slice(2, 9)),
-    rawQR: r.rawQR,
-    id: r.id || r.rawQR,
-    msp: r.msp,
-    qc: r.qc || "",
-    kg: r.kg,
-    ngay: ngayBTP || layNgayHomNayBTP(),
-    phien: phienSoBTP || 1,
-    idPhien: idPhienHienTaiBTP,
-    thoiGian: r.thoiGian ? (typeof r.thoiGian.toISOString === "function" ? r.thoiGian.toISOString() : r.thoiGian) : new Date().toISOString()
-  }));
+  const batchReqIdBTP = (window.ScannerCore && typeof window.ScannerCore.taoRequestId === "function")
+    ? window.ScannerCore.taoRequestId("btp")
+    : ("btp_" + Date.now() + "_" + moiBoSung.length);
+  const rows = moiBoSung.map(r => {
+    if (!r.recordId) r.recordId = "btp_rec_" + Date.now() + "_" + Math.random().toString(36).slice(2, 9);
+    return {
+      recordId: r.recordId,
+      requestId: batchReqIdBTP,
+      rawQR: r.rawQR,
+      id: r.id || r.rawQR,
+      msp: r.msp,
+      qc: r.qc || "",
+      kg: r.kg,
+      ngay: ngayBTP || layNgayHomNayBTP(),
+      phien: phienSoBTP || 1,
+      idPhien: idPhienHienTaiBTP,
+      thoiGian: r.thoiGian ? (typeof r.thoiGian.toISOString === "function" ? r.thoiGian.toISOString() : r.thoiGian) : new Date().toISOString()
+    };
+  });
 
   try {
     await guiLenSheetBTP(rows);
@@ -1398,15 +1481,20 @@ async function taiDanhSachQCBTP(forceRefresh = false) {
   if (dangTaiQCBTP) return;
   dangTaiQCBTP = true;
   try {
-    const URL_API = "https://script.google.com/macros/s/AKfycbxjnWLrJXZk1MJN4bSXdf72Wly7Of1Rc7iRtUNpcKk3iZDkxk-N1W7mE965tNMyhA9z1Q/exec";
-    const res = await fetch(URL_API, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "layDanhSachQCBTP" })
-    });
-    const text = await res.text();
-    let json;
-    try { json = JSON.parse(text); } catch (e) { }
+    let json = null;
+    if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
+      json = await window.APP_CONFIG.postGas("BTP", { action: "layDanhSachQCBTP" }, { timeoutMs: 20000 });
+    } else {
+      const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && window.APP_CONFIG.ENDPOINTS.BTP)
+        || "https://script.google.com/macros/s/AKfycbxjnWLrJXZk1MJN4bSXdf72Wly7Of1Rc7iRtUNpcKk3iZDkxk-N1W7mE965tNMyhA9z1Q/exec";
+      const res = await fetch(URL_API, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "layDanhSachQCBTP" })
+      });
+      const text = await res.text();
+      try { json = JSON.parse(text); } catch (e) { }
+    }
     if (json && json.success && Array.isArray(json.list) && json.list.length > 0) {
       const compactList = json.list.map(it => {
         let mat = it.mat;
@@ -2335,11 +2423,10 @@ document.addEventListener("DOMContentLoaded", () => {
 // ── Tự động đồng bộ hàng chờ khi có mạng lại ──
 async function tuDongDongBoPendingBTP() {
   taiDanhSachQCBTP();
-  await dongBoThietBiBTP(true);
 }
 
 window.addEventListener("load", tuDongDongBoPendingBTP);
-window.addEventListener("online", tuDongDongBoPendingBTP);
+// Đồng bộ offline BTP được điều phối duy nhất qua app.js (dongBoTatCaOfflineApp) để tránh gọi đúp.
 
 // Exports ra toàn cục
 window.batDauBTP = batDauBTP;

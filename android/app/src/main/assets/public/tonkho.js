@@ -186,20 +186,35 @@ function tkMoTonKho() {
   tkTaiDanhSachLIST();
 }
 
+function tkEscapeHtml_(s) {
+  if (typeof window.escapeHtml === "function") return window.escapeHtml(s);
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
 async function tkTaiDanhSachLIST(forceRefresh = false) {
   if (!forceRefresh && tkListCache) return tkListCache;
   if (!forceRefresh && tkListPromise) return tkListPromise;
 
   tkListPromise = (async () => {
     try {
-      const res = await fetch(API_TONKHO, {
-        method: "POST",
-        body: JSON.stringify({ action: "layDanhSachSanPhamTonKhoCX5" }),
-        redirect: "follow"
-      }).then(async r => {
-        const text = await r.text();
-        try { return JSON.parse(text); } catch (e) { return { list: [] }; }
-      });
+      let res;
+      if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
+        res = await window.APP_CONFIG.postGas("TON_KHO_CX5", { action: "layDanhSachSanPhamTonKhoCX5" }, { timeoutMs: 25000 });
+      } else {
+        res = await fetch(API_TONKHO, {
+          method: "POST",
+          body: JSON.stringify({ action: "layDanhSachSanPhamTonKhoCX5" }),
+          redirect: "follow"
+        }).then(async r => {
+          const text = await r.text();
+          try { return JSON.parse(text); } catch (e) { return { list: [] }; }
+        });
+      }
 
       if (res && res.list && Array.isArray(res.list)) {
         tkListCache = res.list.map(it => {
@@ -228,7 +243,7 @@ function tkClearKetQua() {
 function tkBaoLoi(text) {
   const el = document.getElementById("tk-ket-qua");
   const msg = typeof rutGonThongBaoLoi === "function" ? rutGonThongBaoLoi(text) : text;
-  if (el) el.innerHTML = '<div class="tk-loi">' + String(msg).replace(/</g, "&lt;") + "</div>";
+  if (el) el.innerHTML = '<div class="tk-loi">' + tkEscapeHtml_(msg) + "</div>";
 }
 
 function tkLayNgayLocal_() {
@@ -270,14 +285,19 @@ async function tkTimTonKho() {
       if (!(v.msp in tenTheoMsp)) { tenTheoMsp[v.msp] = v.ten; msps.push(v.msp); }
     });
 
-    const res = await fetch(API_TONKHO, {
-      method: "POST",
-      body: JSON.stringify({ action: "layTonKhoCX5", payload: { dateStr, msps } }),
-      redirect: "follow"
-    }).then(async r => {
-      const text = await r.text();
-      try { return JSON.parse(text); } catch (e) { return { error: "Máy chủ phản hồi chậm hoặc gián đoạn (Timeout)" }; }
-    });
+    let res;
+    if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
+      res = await window.APP_CONFIG.postGas("TON_KHO_CX5", { action: "layTonKhoCX5", payload: { dateStr, msps } }, { timeoutMs: 25000 });
+    } else {
+      res = await fetch(API_TONKHO, {
+        method: "POST",
+        body: JSON.stringify({ action: "layTonKhoCX5", payload: { dateStr, msps } }),
+        redirect: "follow"
+      }).then(async r => {
+        const text = await r.text();
+        try { return JSON.parse(text); } catch (e) { return { error: "Máy chủ phản hồi chậm hoặc gián đoạn (Timeout)" }; }
+      });
+    }
 
     if (!res || res.error) {
       tkBaoLoi((res && res.error) || "Không tra được tồn kho.");
@@ -397,8 +417,8 @@ function tkRenderDropdown() {
   }
 
   el.innerHTML = tkFilteredList.map((item, idx) => {
-    const safeTen = String(item.ten || "").replace(/</g, "&lt;");
-    const safeMsp = item.msp ? String(item.msp).replace(/</g, "&lt;") : "";
+    const safeTen = tkEscapeHtml_(item.ten || "");
+    const safeMsp = item.msp ? tkEscapeHtml_(item.msp) : "";
     return '<div class="tk-dropdown-item' + (idx === tkActiveIndex ? ' active' : '') + '" data-idx="' + idx + '" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">'
       + '<span style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + safeTen + '</span>'
       + (safeMsp ? '<span style="font-size:11px;font-family:\'IBM Plex Mono\',monospace;color:var(--row-muted);flex-shrink:0;">' + safeMsp + '</span>' : '')

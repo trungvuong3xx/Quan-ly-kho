@@ -334,6 +334,18 @@
       </div>
     </div>
 
+    <div class="pending-session-card" id="phien-dodang-card-tp" style="display:none">
+      <div class="ps-header">
+        <i class="ti ti-alert-circle" style="font-size: 18px;"></i>
+        <span>Phiên Thành Phẩm dở dang</span>
+      </div>
+      <div class="ps-desc" id="phien-dodang-noidung-tp"></div>
+      <div class="ps-actions">
+        <button class="btn-ps-cancel" onclick="huyPhienTP()">Huỷ bỏ</button>
+        <button class="btn-ps-resume" onclick="tiepTucPhienTP()">Tiếp tục</button>
+      </div>
+    </div>
+
     <div class="section-title"><i class="ti ti-arrows-maximize" style="color:var(--primary)"></i> Nhập Xuất & Kiểm Kê</div>
     <div class="dashboard-grid">
       <div class="grid-card" onclick="chuyenTrangKhongNav('lichSuQuetQR')">
@@ -2027,17 +2039,17 @@
 </div><!-- /#app-viewport -->
 
 <script src="config.js?v=20261201-v180" defer></script>
-<script src="perf-probe.js?v=20261201-v180" defer></script>
-<script src="app.js?v=20261202-v181" defer></script>
-<script src="scanner-core.js?v=20261126-v178" defer></script>
-<script src="quetqr.js?v=20261126-v178" defer></script>
-<script src="kiemke.js?v=20261125-v169" defer></script>
-<script src="cx1.js?v=20261126-v178" defer></script>
+<script src="perf-probe.js?v=20261205-v190" defer></script>
+<script src="app.js?v=20261205-v190" defer></script>
+<script src="scanner-core.js?v=20261205-v190" defer></script>
+<script src="quetqr.js?v=20261205-v190" defer></script>
+<script src="kiemke.js?v=20261205-v190" defer></script>
+<script src="cx1.js?v=20261205-v190" defer></script>
 <script src="cx5.js?v=20261204-v188" defer></script>
 <script src="btp.js?v=20261126-v178" defer></script>
 <script src="tp.js?v=20261126-v178" defer></script>
 <script src="tonkho.js?v=20261125-v169" defer></script>
-<script src="perf-lab.js?v=20261204-v188" defer></script>
+<script src="perf-lab.js?v=20261205-v190" defer></script>
 
 <!-- BOTTOM SHEET MODAL LỊCH SỬ -->
 <div class="modal-overlay" id="modal-overlay" onclick="closeLichSuModal(event)">
@@ -2098,9 +2110,9 @@
         : (localStorage.getItem('tenNhanVien') || 'Admin');
       if (typeof moPromptApp === 'function') {
         moPromptApp(
+          'Đổi tên nhân viên',
           'Nhập tên nhân viên / ca làm việc để ghi nhận thao tác:',
           hienTai,
-          'Ví dụ: Nguyễn Văn A',
           function (tenMoi) {
             const clean = String(tenMoi || '').trim();
             if (!clean) return;
@@ -2111,7 +2123,7 @@
             updateGreeting();
             if (typeof showCanhBao === 'function') showCanhBao('Đã cập nhật nhân viên: ' + clean, 'success');
           },
-          'Đổi tên nhân viên'
+          'Ví dụ: Nguyễn Văn A'
         );
       }
     };
@@ -2315,12 +2327,12 @@
               if (typeof capNhatTrangThaiMang === 'function') {
                 capNhatTrangThaiMang();
               }
-              if (window.thongBao) {
-                window.thongBao('Đã cập nhật dữ liệu mới nhất', 'success');
+              if (typeof window.showCanhBao === 'function') {
+                window.showCanhBao('Đã cập nhật dữ liệu mới nhất', 'success');
               }
             } catch (err) {
-              if (window.thongBao) {
-                window.thongBao('Không thể đồng bộ dữ liệu lúc này', 'warning');
+              if (typeof window.showCanhBao === 'function') {
+                window.showCanhBao('Không thể đồng bộ dữ liệu lúc này', 'warning');
               }
             } finally {
               ptrTimerId = setTimeout(() => {

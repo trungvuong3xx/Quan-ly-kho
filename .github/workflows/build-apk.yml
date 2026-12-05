@@ -6,6 +6,7 @@ on:
     branches:
       - main
     paths:
+      - 'config.js'
       - 'app.js'
       - 'scanner-core.js'
       - 'quetqr.js'
@@ -15,9 +16,13 @@ on:
       - 'btp.js'
       - 'tp.js'
       - 'tonkho.js'
+      - 'perf-probe.js'
+      - 'perf-lab.js'
       - 'sw.js'
+      - 'manifest.json'
       - 'index.html'
       - 'style.css'
+      - 'themes.css'
       - 'package.json'
       - 'build-web.js'
       - 'lib/**'
@@ -45,6 +50,9 @@ jobs:
       - name: Install Node Dependencies
         run: npm install
 
+      - name: Run Automated Tests
+        run: npm test
+
       - name: Build Web Assets
         run: npm run build
 
@@ -65,16 +73,43 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x android/gradlew
 
-      - name: Build Android Debug APK
+      - name: Decode Release Keystore (if configured in Secrets)
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+            echo "has_keystore=true" >> $GITHUB_OUTPUT
+            echo "✅ Đã nạp Release Keystore cố định từ GitHub Secrets."
+          else
+            echo "has_keystore=false" >> $GITHUB_OUTPUT
+            echo "⚠️ Chưa cấu hình KEYSTORE_BASE64 — tự fallback sang build Debug APK."
+          fi
+
+      - name: Build Android APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.has_keystore == 'true' && 'release.keystore' || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           cd android
-          ./gradlew assembleDebug --stacktrace 2>&1 | tee /tmp/gradle_log.txt
+          if [ "${{ steps.keystore.outputs.has_keystore }}" = "true" ]; then
+            ./gradlew assembleRelease --stacktrace 2>&1 | tee /tmp/gradle_log.txt
+          else
+            ./gradlew assembleDebug --stacktrace 2>&1 | tee /tmp/gradle_log.txt
+          fi
           exit ${PIPESTATUS[0]}
 
       - name: Stage APK for Upload
         run: |
           mkdir -p output_apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk output_apk/QuanLyKho.apk
+          if [ "${{ steps.keystore.outputs.has_keystore }}" = "true" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk output_apk/QuanLyKho.apk
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk output_apk/QuanLyKho.apk
+          fi
           ls -la output_apk/
 
       - name: Upload APK Artifact

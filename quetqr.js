@@ -88,15 +88,20 @@ async function taiDanhSachQCQR(forceRefresh = false) {
   napDuLieuQCQRLocal();
   if (!forceRefresh && mspDataQR && mspDataQR.length > 0) return;
   try {
-    const URL_API = "https://script.google.com/macros/s/AKfycbzk7afcuHDOTnL6QSIQ0ZgT-CSiIDNZ8h5S8_IkGXahc7PQRvqZKpLpjkBphioXAyzDKQ/exec";
-    const res = await fetch(URL_API, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "layDanhSachQC" })
-    });
-    const text = await res.text();
-    let json;
-    try { json = JSON.parse(text); } catch (e) {}
+    let json = null;
+    if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
+      json = await window.APP_CONFIG.postGas("CX1_CX5_QR", { action: "layDanhSachQC" }, { timeoutMs: 20000 });
+    } else {
+      const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && window.APP_CONFIG.ENDPOINTS.CX1_CX5_QR)
+        || "https://script.google.com/macros/s/AKfycbzk7afcuHDOTnL6QSIQ0ZgT-CSiIDNZ8h5S8_IkGXahc7PQRvqZKpLpjkBphioXAyzDKQ/exec";
+      const res = await fetch(URL_API, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "layDanhSachQC" })
+      });
+      const text = await res.text();
+      try { json = JSON.parse(text); } catch (e) {}
+    }
     if (json && json.list && Array.isArray(json.list) && json.list.length > 0) {
       mspDataQR = json.list;
       localStorage.setItem("qr_danh_sach_qc", JSON.stringify(mspDataQR));
@@ -581,10 +586,10 @@ function khiQuetDuocMaQR(result) {
     return;
   }
 
-  // Quét thành công: KHÔNG HIỆN POPUP, chỉ phát âm thanh/rung và hiển thị dưới nhật ký (log)
+  // Quét thành công: KHÔNG HIỆN POPUP, chỉ phát âm thanh/rung (1 lần thống nhất trong phatTiengBip) và hiển thị dưới nhật ký (log)
   if (typeof hienVienFeedbackQR === "function") hienVienFeedbackQR("success");
   if (typeof phatTiengBip === "function") phatTiengBip();
-  if (typeof phatVibrateSuccess === "function") phatVibrateSuccess();
+  else if (typeof phatVibrateSuccess === "function") phatVibrateSuccess();
 
   const qcChuan = data.qc || data.msp;
   const kgChuan = parseFloat(data.kg || 0) || 0;
@@ -1497,6 +1502,75 @@ window.quetMoiQuetQR = quetMoiQuetQR;
 
 // ── Gửi Dữ Liệu Lên Sheet ──────────────────────────────────────────
 let dangGuiQuetQR = false;
+let dangDongBoQuetQRLock = false;
+
+function capNhatNutGuiQuetQR_() {
+  const btnGui = document.getElementById("btn-gui-dulieu-qr");
+  if (!btnGui) return;
+  btnGui.disabled = false;
+  soLuongDaGuiHienTaiQR = phienQuetQR.filter(r => r.daGui).length;
+  const daGuiHet = phienQuetQR.length > 0 && soLuongDaGuiHienTaiQR >= phienQuetQR.length;
+  btnGui.classList.toggle("is-done", daGuiHet);
+  btnGui.classList.toggle("is-pending", !daGuiHet && phienQuetQR.length > 0);
+  if (daGuiHet) {
+    btnGui.innerHTML = '<i class="ti ti-circle-check"></i> Đã gửi đủ dữ liệu (' + soLuongDaGuiHienTaiQR + '/' + phienQuetQR.length + ')';
+  } else if (soLuongDaGuiHienTaiQR > 0) {
+    btnGui.innerHTML = '<i class="ti ti-cloud-upload"></i> Gửi nốt ' + (phienQuetQR.length - soLuongDaGuiHienTaiQR) + ' bao chưa gửi';
+  } else {
+    btnGui.innerHTML = '<i class="ti ti-cloud-upload"></i> Gửi dữ liệu lên Sheet';
+  }
+}
+
+function danhDauDaGuiQuetQRTuPending_(sentRows) {
+  if (!Array.isArray(sentRows) || sentRows.length === 0) return;
+  const sentKeys = new Set(sentRows.map(r => String(r.id || "") + "|" + String(r.thoiGian || "")));
+  const sentReqIds = new Set(sentRows.map(r => r.requestId).filter(Boolean));
+  const matchRow = (r) => {
+    const t = r.thoiGian ? (typeof r.thoiGian.toISOString === "function" ? r.thoiGian.toISOString() : String(r.thoiGian)) : "";
+    return sentKeys.has(String(r.id || "") + "|" + t) || (r.requestId && sentReqIds.has(r.requestId));
+  };
+
+  let changedActive = false;
+  phienQuetQR.forEach(r => {
+    if (!r.daGui && matchRow(r)) {
+      r.daGui = true;
+      changedActive = true;
+    }
+  });
+  if (changedActive) {
+    soLuongDaGuiHienTaiQR = phienQuetQR.filter(r => r.daGui).length;
+    if (phienQuetQR.length > 0 && soLuongDaGuiHienTaiQR >= phienQuetQR.length) {
+      xoaPhienDoDangQR();
+    } else {
+      luuPhienDoDangQR();
+    }
+    luuVaoLichSuQR();
+    capNhatNutGuiQuetQR_();
+  }
+
+  // Đồng bộ ngược trạng thái daGui vào các phiên đã lưu trong lịch sử Quét QR
+  try {
+    const ls = typeof docLichSuQR === "function" ? docLichSuQR() : [];
+    let changedLs = false;
+    ls.forEach(s => {
+      if (!s || !Array.isArray(s.items)) return;
+      s.items.forEach(it => {
+        if (!it.daGui && matchRow(it)) {
+          it.daGui = true;
+          changedLs = true;
+        }
+      });
+      if (changedLs) {
+        s.soLuongDaGui = s.items.filter(it => it.daGui).length;
+      }
+    });
+    if (changedLs && typeof luuLichSuQR === "function") {
+      luuLichSuQR(ls);
+      if (typeof renderLichSuQR === "function") renderLichSuQR();
+    }
+  } catch (e) {}
+}
+
 async function guiDuLieuQuetQR() {
   if (dangGuiQuetQR) return;
   if (soLuongDaGuiHienTaiQR > 0 && !phienQuetQR.some(r => r.daGui !== undefined)) {
@@ -1518,53 +1592,85 @@ async function guiDuLieuQuetQR() {
     btnGui.innerHTML = '<i class="ti ti-loader spin"></i> Đang gửi ' + moiBoSung.length + ' bao...';
   }
 
-  // Map chuẩn các trường dữ liệu: ID, msp, qc, kg, thoiGian, ngay, loai
-  const rows = moiBoSung.map(r => ({
-    id: r.id,
-    msp: r.msp,
-    qc: r.qc,
-    kg: r.kg || 0,
-    thoiGian: r.thoiGian ? (typeof r.thoiGian.toISOString === "function" ? r.thoiGian.toISOString() : r.thoiGian) : new Date().toISOString(),
-    ngay: ngayQuetQR,
-    loai: loaiQuetQR // Gửi loại (Nhập SX, Xuất SX...) ngầm cho Google Sheet phân loại
-  }));
+  // Map chuẩn các trường dữ liệu kèm requestId cố định để idempotency có tác dụng khi retry
+  const rows = moiBoSung.map((r, idx) => {
+    const tg = r.thoiGian ? (typeof r.thoiGian.toISOString === "function" ? r.thoiGian.toISOString() : String(r.thoiGian)) : new Date().toISOString();
+    const reqId = r.requestId || ("qr_" + String(r.id || "").replace(/\s+/g, "") + "_" + tg);
+    r.requestId = reqId;
+    return {
+      _refIdx: idx,
+      requestId: reqId,
+      id: r.id,
+      msp: r.msp,
+      qc: r.qc,
+      kg: r.kg || 0,
+      thoiGian: tg,
+      ngay: ngayQuetQR,
+      loai: loaiQuetQR
+    };
+  });
 
   try {
-    await guiLenSheetQuetQR(rows);
-    moiBoSung.forEach(r => { r.daGui = true; });
-    soLuongDaGuiHienTaiQR = phienQuetQR.filter(r => r.daGui).length;
-    xoaPhienDoDangQR();
-    luuVaoLichSuQR();
-    showCanhBaoQR("✅ Đã gửi thành công " + rows.length + " bao lên Sheet!", "success");
-    if (typeof kichHoatKiemTraAutoBackup === "function") kichHoatKiemTraAutoBackup(1000);
+    const outcome = await guiLenSheetQuetQR(rows);
+    const okRows = outcome.okRows || [];
+    const rejectedRows = outcome.rejectedRows || [];
+    const networkFailedRows = outcome.networkFailedRows || [];
 
-    if (btnGui) {
-      btnGui.disabled = false;
-      const daGuiHet = phienQuetQR.length > 0 && soLuongDaGuiHienTaiQR >= phienQuetQR.length;
-      btnGui.classList.toggle("is-done", daGuiHet);
-      btnGui.classList.toggle("is-pending", !daGuiHet && phienQuetQR.length > 0);
-      btnGui.innerHTML = '<i class="ti ti-circle-check"></i> Đã gửi đủ dữ liệu (' + soLuongDaGuiHienTaiQR + '/' + phienQuetQR.length + ')';
+    // CHỈ đánh dấu daGui = true cho các dòng máy chủ thực sự xác nhận lưu thành công
+    okRows.forEach(item => {
+      const target = moiBoSung[item._refIdx];
+      if (target) target.daGui = true;
+    });
+    soLuongDaGuiHienTaiQR = phienQuetQR.filter(r => r.daGui).length;
+
+    // Nếu có dòng lỗi mạng giữa chừng -> chỉ đưa đúng các dòng chưa gửi được vào hàng chờ
+    if (networkFailedRows.length > 0) {
+      const pending = docPendingQuetQR();
+      networkFailedRows.forEach(r => {
+        const clean = { requestId: r.requestId, id: r.id, msp: r.msp, qc: r.qc, kg: r.kg, thoiGian: r.thoiGian, ngay: r.ngay, loai: r.loai };
+        if (!pending.some(p => (p.requestId && p.requestId === clean.requestId) || (p.id === clean.id && p.thoiGian === clean.thoiGian))) {
+          pending.push(clean);
+        }
+      });
+      luuPendingQuetQR(pending);
+    }
+
+    const daGuiHet = phienQuetQR.length > 0 && soLuongDaGuiHienTaiQR >= phienQuetQR.length;
+    if (daGuiHet) {
+      xoaPhienDoDangQR();
+    } else {
+      luuPhienDoDangQR();
+    }
+    luuVaoLichSuQR();
+    capNhatNutGuiQuetQR_();
+
+    if (rejectedRows.length === 0 && networkFailedRows.length === 0) {
+      showCanhBaoQR("✅ Đã gửi thành công " + okRows.length + " bao lên Sheet!", "success");
+      if (typeof kichHoatKiemTraAutoBackup === "function") kichHoatKiemTraAutoBackup(1000);
+    } else if (rejectedRows.length > 0) {
+      const previewErr = rejectedRows.slice(0, 3).map(x => (x.row.id || "?") + ": " + x.error).join(" | ");
+      const msg = (okRows.length > 0 ? ("Đã lưu " + okRows.length + " bao, nhưng ") : "")
+        + rejectedRows.length + " bao bị từ chối (" + previewErr + ")";
+      showCanhBaoQR("❌ " + msg, "error");
+    } else {
+      showCanhBaoQR("Mất mạng — đã lưu tạm " + networkFailedRows.length + " bao chưa gửi trên máy, sẽ tự gửi lại khi có mạng", "error");
+      if (typeof kichHoatKiemTraAutoBackup === "function") kichHoatKiemTraAutoBackup(2000);
     }
   } catch (err) {
+    // Toàn bộ batch lỗi mạng/timeout: TUYỆT ĐỐI KHÔNG gán daGui = true
     const pending = docPendingQuetQR();
     rows.forEach(r => {
-      if (!pending.some(p => p.id === r.id && p.thoiGian === r.thoiGian)) {
-        pending.push(r);
+      const clean = { requestId: r.requestId, id: r.id, msp: r.msp, qc: r.qc, kg: r.kg, thoiGian: r.thoiGian, ngay: r.ngay, loai: r.loai };
+      if (!pending.some(p => (p.requestId && p.requestId === clean.requestId) || (p.id === clean.id && p.thoiGian === clean.thoiGian))) {
+        pending.push(clean);
       }
     });
     luuPendingQuetQR(pending);
+    luuPhienDoDangQR();
+    luuVaoLichSuQR();
+    capNhatNutGuiQuetQR_();
     if (typeof kichHoatKiemTraAutoBackup === "function") kichHoatKiemTraAutoBackup(2000);
     showCanhBaoQR("Mất mạng — đã lưu tạm " + rows.length + " bao trên máy, sẽ tự gửi lại sau", "error");
-    moiBoSung.forEach(r => { r.daGui = true; });
-    soLuongDaGuiHienTaiQR = phienQuetQR.filter(r => r.daGui).length;
-    luuVaoLichSuQR();
-
-    if (btnGui) {
-      btnGui.disabled = false;
-      btnGui.classList.remove("is-done");
-      btnGui.classList.toggle("is-pending", phienQuetQR.length > 0);
-      btnGui.innerHTML = '<i class="ti ti-cloud-upload"></i> Gửi dữ liệu lên Sheet';
-    }
   } finally {
     dangGuiQuetQR = false;
   }
@@ -1573,44 +1679,136 @@ async function guiDuLieuQuetQR() {
 }
 window.guiDuLieuQuetQR = guiDuLieuQuetQR;
 
+async function postGasQuetQR_(body, timeoutMs) {
+  if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
+    return await window.APP_CONFIG.postGas(URL_API_QUETQR, body, { timeoutMs: timeoutMs || 30000 });
+  }
+  const res = await fetch(URL_API_QUETQR, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) {
+    const e = new Error("HTTP " + res.status);
+    e.isNetwork = res.status >= 500;
+    throw e;
+  }
+  return JSON.parse(await res.text());
+}
+
 async function guiLenSheetQuetQR(rows) {
-  // Gửi song song theo pool 5 requests để tối ưu tốc độ nhanh nhất
-  const POOL_SIZE = 5;
-  const appToken = (window.APP_CONFIG && typeof window.APP_CONFIG.getAppToken === "function") ? window.APP_CONFIG.getAppToken() : "";
-  const nguoiThaoTac = (window.APP_CONFIG && typeof window.APP_CONFIG.getNguoiThaoTac === "function") ? window.APP_CONFIG.getNguoiThaoTac() : "Admin";
-  for (let i = 0; i < rows.length; i += POOL_SIZE) {
-    const chunk = rows.slice(i, i + POOL_SIZE);
-    const promises = chunk.map(r => {
-      const reqId = "qr_" + String(r.id || "").replace(/\s+/g, "") + "_" + String(r.thoiGian || "");
-      return fetch(URL_API_QUETQR, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "luuGiaoDich",
-          requestId: reqId,
-          appToken: appToken,
-          nguoiThaoTac: nguoiThaoTac,
-          id: r.id,
-          msp: r.msp,
-          ten: r.qc || r.msp,
-          mau: r.qc || "",
-          ngay: r.ngay,
-          loai: r.loai,
-          kg: r.kg,
-          thoiGian: r.thoiGian
-        })
-      }).then(async res => {
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const text = await res.text();
-        try {
-          return JSON.parse(text);
-        } catch (err) {
-          throw new Error("Máy chủ phản hồi chậm hoặc gián đoạn (Timeout)");
-        }
-      });
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { okRows: [], rejectedRows: [], networkFailedRows: [] };
+  }
+
+  const batchReqId = "qrb_" + (rows[0].requestId || (rows[0].id + "_" + rows[0].thoiGian)) + "_" + rows.length;
+  const payloadRows = rows.map(r => ({
+    id: r.id,
+    msp: r.msp,
+    ten: r.qc || r.msp,
+    mau: r.qc || "",
+    ngay: r.ngay,
+    loai: r.loai,
+    kg: r.kg,
+    thoiGian: r.thoiGian
+  }));
+
+  // Ưu tiên gửi 1 batch nguyên tử qua luuGiaoDichBatch
+  const batchRes = await postGasQuetQR_({
+    action: "luuGiaoDichBatch",
+    requestId: batchReqId,
+    rows: payloadRows
+  }, 45000);
+
+  // Nếu GAS đã cập nhật luuGiaoDichBatch -> phân loại chính xác từng dòng
+  if (batchRes && Array.isArray(batchRes.results)) {
+    const okRows = [];
+    const rejectedRows = [];
+    batchRes.results.forEach((resItem, idx) => {
+      const srcRow = rows[resItem.index != null ? resItem.index : idx];
+      if (!srcRow) return;
+      if (resItem.success && !resItem.error) {
+        okRows.push(srcRow);
+      } else {
+        rejectedRows.push({ row: srcRow, error: resItem.error || "Máy chủ từ chối" });
+      }
     });
-    await Promise.all(promises);
+    return { okRows, rejectedRows, networkFailedRows: [] };
+  }
+
+  // Nếu server báo lỗi nghiệp vụ/token chung (không phải action cũ chưa có)
+  if (batchRes && batchRes.error && batchRes.error !== "Không rõ action") {
+    return {
+      okRows: [],
+      rejectedRows: rows.map(r => ({ row: r, error: batchRes.error })),
+      networkFailedRows: []
+    };
+  }
+
+  // Fallback tương thích ngược nếu Google Apps Script chưa kịp deploy luuGiaoDichBatch:
+  // Gửi tuần tự từng dòng và KIỂM TRA CHẶT json.success && !json.error trên từng dòng
+  const okRows = [];
+  const rejectedRows = [];
+  const networkFailedRows = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const reqId = r.requestId || ("qr_" + String(r.id || "").replace(/\s+/g, "") + "_" + String(r.thoiGian || ""));
+    try {
+      const json = await postGasQuetQR_({
+        action: "luuGiaoDich",
+        requestId: reqId,
+        id: r.id,
+        msp: r.msp,
+        ten: r.qc || r.msp,
+        mau: r.qc || "",
+        ngay: r.ngay,
+        loai: r.loai,
+        kg: r.kg,
+        thoiGian: r.thoiGian
+      }, 25000);
+      if (json && json.success && !json.error) {
+        okRows.push(r);
+      } else {
+        rejectedRows.push({ row: r, error: (json && json.error) || "Máy chủ không xác nhận lưu" });
+      }
+    } catch (eRow) {
+      networkFailedRows.push(r);
+    }
+  }
+  return { okRows, rejectedRows, networkFailedRows };
+}
+
+async function dongBoOfflineQuetQR(isSilent = true) {
+  if (dangDongBoQuetQRLock) return;
+  const pending = docPendingQuetQR();
+  if (!pending || pending.length === 0) return;
+
+  dangDongBoQuetQRLock = true;
+  try {
+    const outcome = await guiLenSheetQuetQR(pending);
+    const okRows = outcome.okRows || [];
+    const rejectedRows = outcome.rejectedRows || [];
+
+    if (okRows.length > 0) {
+      const doneKeys = new Set(okRows.map(r => r.requestId || (r.id + "_" + r.thoiGian)));
+      const cur = docPendingQuetQR();
+      luuPendingQuetQR(cur.filter(p => !doneKeys.has(p.requestId || (p.id + "_" + p.thoiGian))));
+      danhDauDaGuiQuetQRTuPending_(okRows);
+      if (!isSilent) showCanhBaoQR("✅ Đã đồng bộ " + okRows.length + " bao chờ gửi!", "success");
+    }
+
+    // Nếu server từ chối vĩnh viễn do mã đã tồn/đã hết tồn khi retry, vẫn giữ báo lỗi rõ thay vì im lặng
+    if (rejectedRows.length > 0 && !isSilent) {
+      showCanhBaoQR("⚠️ " + rejectedRows.length + " bao chờ gửi bị máy chủ từ chối: " + rejectedRows[0].error, "error");
+    }
+  } catch (e) {
+    // Lỗi mạng -> giữ nguyên hàng chờ
+  } finally {
+    dangDongBoQuetQRLock = false;
+    if (typeof capNhatTrangThaiMang === "function") capNhatTrangThaiMang();
   }
 }
+window.dongBoOfflineQuetQR = dongBoOfflineQuetQR;
 
 // ── Quản lý Hàng Đợi Offline ───────────────────────────────────────
 function docPendingQuetQR() {

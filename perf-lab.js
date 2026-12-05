@@ -11,7 +11,7 @@
   const DB_VERSION = 1;
   const STORE_NAME = 'perf_runs';
   const MAX_HISTORY = 50;
-  const APP_VERSION = 'v2.65';
+  const APP_VERSION = 'v2.66';
 
   let activeTab = 'overview'; // overview | testing | functions | history
   let selectedMode = 'quick'; // quick | deep | full
@@ -244,6 +244,9 @@
           { name: `Khâu 2: Giải mã (${snap.decoder})`, ms: decAvg, cat: 'js' },
           { name: 'Khâu 3: Xử lý sau quét + Log', ms: postAvg, cat: 'render' }
         ];
+        if (snap.decodeGlare && snap.decodeGlare.count > 0) {
+          spans.push({ name: 'Khâu 2b: Giải mã chống chóa (1-nhịp)', ms: snap.decodeGlare.avg || 0, cat: 'js', separate: true });
+        }
         return {
           ok: true,
           avgMs: totalScanCycle,
@@ -259,9 +262,16 @@
             focusMode: snap.focusMode || 'Không hỗ trợ đọc',
             openMs: snap.openMs,
             afMs: snap.afMs,
+            firstReadMs: snap.firstReadMs,
             hits: snap.hits,
             misses: snap.misses,
+            activeSec: snap.activeSec,
             scanFps: snap.scanFps,
+            decodeNormal: snap.decodeNormal,
+            decodeGlare: snap.decodeGlare,
+            thermalThrottleCount: snap.thermalThrottleCount || 0,
+            sameTagBackoffCount: snap.sameTagBackoffCount || 0,
+            idleSkipCount: snap.idleSkipCount || 0,
             interScanAvgMs: snap.interScan.avg,
             longTasksCount: snap.longTasks.count
           }
@@ -681,7 +691,16 @@
         lines.push('   Công đoạn: ' + r.spans.map(sp => `${sp.name}=${sp.ms}ms`).join(' | '));
       }
       if (r.id === 'camera_live' && r.meta && r.meta.decoder) {
-        lines.push(`   Camera thực tế: ${r.meta.decoder} | ${r.meta.resolution} | ${r.meta.frameRate} | AF: ${r.meta.focusMode} | Quét: ${r.meta.hits} hit / ${r.meta.misses} miss (${r.meta.scanFps} nhịp/s)`);
+        const activeStr = r.meta.activeSec != null ? ` trong ${r.meta.activeSec}s` : '';
+        lines.push(`   Camera thực tế: ${r.meta.decoder} | ${r.meta.resolution} | ${r.meta.frameRate} | AF: ${r.meta.focusMode} | Quét: ${r.meta.hits} hit / ${r.meta.misses} miss (${r.meta.scanFps} nhịp/s${activeStr})`);
+        const dn = r.meta.decodeNormal;
+        const dg = r.meta.decodeGlare;
+        if ((dn && dn.count > 0) || (dg && dg.count > 0)) {
+          const normTxt = dn && dn.count > 0 ? `Thường=${dn.avg}ms (p95:${dn.p95}ms, n=${dn.count})` : 'Thường=—';
+          const glareTxt = dg && dg.count > 0 ? `Chống chóa=${dg.avg}ms (p95:${dg.p95}ms, n=${dg.count})` : 'Chống chóa=0';
+          const firstTxt = r.meta.firstReadMs != null ? ` | First-Read=${r.meta.firstReadMs}ms` : '';
+          lines.push(`   Chi tiết giải mã: ${normTxt} | ${glareTxt}${firstTxt} | Thermal=${r.meta.thermalThrottleCount || 0} | SameTag=${r.meta.sameTagBackoffCount || 0} | IdleWait=${r.meta.idleSkipCount || 0}`);
+        }
       }
     });
     return lines.join('\n');
@@ -812,7 +831,8 @@
           <div style="font-weight:800;color:var(--primary-text);margin-bottom:4px;"><i class="ti ti-scan"></i> Số liệu Camera Live vừa ghi</div>
           <div style="color:var(--text-main);">
             <b>${esc(camSnap.decoder)}</b> | ${esc(camSnap.resolution || '?')} @ ${camSnap.frameRate || '?'}fps | AF: <b>${esc(camSnap.focusMode || 'N/A')}</b><br>
-            Mở cam: <b>${camSnap.openMs != null ? camSnap.openMs + 'ms' : '—'}</b> | Giải mã TB: <b>${camSnap.decode.avg != null ? camSnap.decode.avg + 'ms' : '—'}</b> (p95: ${camSnap.decode.p95 || '—'}ms) | Sau quét: <b>${camSnap.post.avg != null ? camSnap.post.avg + 'ms' : '—'}</b>
+            Mở cam: <b>${camSnap.openMs != null ? camSnap.openMs + 'ms' : '—'}</b> | Giải mã TB: <b>${camSnap.decode.avg != null ? camSnap.decode.avg + 'ms' : '—'}</b> (p95: ${camSnap.decode.p95 || '—'}ms) | Sau quét: <b>${camSnap.post.avg != null ? camSnap.post.avg + 'ms' : '—'}</b><br>
+            Nhịp thực: <b>${camSnap.scanFps || 0} nhịp/s</b> (${camSnap.activeSec || 0}s) | Thường: <b>${camSnap.decodeNormal && camSnap.decodeNormal.avg != null ? camSnap.decodeNormal.avg + 'ms' : '—'}</b> | Chống chóa: <b>${camSnap.decodeGlare && camSnap.decodeGlare.avg != null ? camSnap.decodeGlare.avg + 'ms' : '0'}</b>
           </div>
         </div>` : ''}
 

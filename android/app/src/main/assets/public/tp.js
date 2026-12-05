@@ -1177,6 +1177,25 @@ function khoiPhucTP(data) {
   khoiDongCameraTP();
 }
 
+function tiepTucPhienTP() {
+  let state = null;
+  try { state = JSON.parse(localStorage.getItem(TP_DODANG_KEY)); } catch (e) { }
+  if (!state || !Array.isArray(state.phienTP)) {
+    showCanhBaoTP("Không tìm thấy dữ liệu phiên Thành Phẩm dở dang", "warning");
+    return;
+  }
+  if (typeof diToiTab === "function") diToiTab("tpPage");
+  else if (typeof chuyenTrangKhongNav === "function") chuyenTrangKhongNav("tpPage");
+  khoiPhucTP(state);
+}
+window.tiepTucPhienTP = tiepTucPhienTP;
+
+function huyPhienTP() {
+  xoaPhienDoDangTP();
+  if (typeof capNhatTrangChu === "function") capNhatTrangChu();
+}
+window.huyPhienTP = huyPhienTP;
+
 // ── Quản lý Lịch Sử TP (IndexedDB qua ScannerCore) ──
 let debounceTimerLuuLichSuTP = null;
 function luuVaoLichSuTPDebounced() {

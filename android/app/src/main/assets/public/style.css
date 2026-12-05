@@ -675,6 +675,9 @@ select option {
 
 .overlay-card {
   width: 100%; max-width: 600px;
+  max-height: 85dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--card);
   border: 1px solid var(--line);
   border-bottom: none;

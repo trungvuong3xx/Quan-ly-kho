@@ -126,6 +126,7 @@
     try { if (typeof window.renderLichSuCX1 === "function") window.renderLichSuCX1(); } catch (e) { }
     try { if (typeof window.renderLichSuBTP === "function") window.renderLichSuBTP(); } catch (e) { }
     try { if (typeof window.renderLichSuCX5 === "function") window.renderLichSuCX5(); } catch (e) { }
+    try { if (typeof window.renderLichSuTP === "function") window.renderLichSuTP(); } catch (e) { }
     try { if (typeof window.capNhatTrangChu === "function") window.capNhatTrangChu(); } catch (e) { }
   }
 
@@ -585,18 +586,34 @@
     }
   }
 
-  // ── 5. Tiện ích UI dùng chung (Viền Flash Camera & Sao chép mã QR) ──────────
+  // ── 5. Tiện ích UI dùng chung (Viền Flash Camera không ép Layout Reflow & Sao chép mã QR) ──
   function hienVienFeedback(overlayId, videoBoxId, loai) {
     const overlay = document.getElementById(overlayId);
     if (overlay) {
+      const cls = loai === "success" ? "flash-success" : "flash-duplicate";
+      const dur = loai === "success" ? 300 : 450;
+      if (overlay.__flashTimer) {
+        clearTimeout(overlay.__flashTimer);
+        overlay.__flashTimer = null;
+      }
+      if (overlay.__flashRaf && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(overlay.__flashRaf);
+        overlay.__flashRaf = null;
+      }
+      const hadClass = overlay.classList.contains(cls);
       overlay.classList.remove("flash-success", "flash-duplicate");
-      void overlay.offsetWidth;
-      if (loai === "success") {
-        overlay.classList.add("flash-success");
-        setTimeout(() => overlay.classList.remove("flash-success"), 300);
+      const applyFlash = () => {
+        overlay.__flashRaf = null;
+        overlay.classList.add(cls);
+        overlay.__flashTimer = setTimeout(() => {
+          overlay.__flashTimer = null;
+          overlay.classList.remove(cls);
+        }, dur);
+      };
+      if (hadClass && typeof requestAnimationFrame === "function") {
+        overlay.__flashRaf = requestAnimationFrame(applyFlash);
       } else {
-        overlay.classList.add("flash-duplicate");
-        setTimeout(() => overlay.classList.remove("flash-duplicate"), 450);
+        applyFlash();
       }
     }
     if (videoBoxId && typeof window.hienVienFeedbackCamera === "function") {

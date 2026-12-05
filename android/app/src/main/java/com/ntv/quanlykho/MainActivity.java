@@ -20,7 +20,10 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.View;
@@ -31,6 +34,31 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 
 public class MainActivity extends BridgeActivity {
+    private volatile boolean exitCompleted = false;
+
+    private String sanitizeFileName(String rawName) {
+        if (rawName == null) return "file.bin";
+        // Chống Path Traversal (../, /, \) bằng cách chỉ giữ tên file thuần và ký tự an toàn
+        String base = new File(rawName).getName();
+        String cleaned = base.replaceAll("[^a-zA-Z0-9._\\- ]", "_").trim();
+        if (cleaned.isEmpty() || cleaned.equals(".") || cleaned.equals("..")) {
+            return "file.bin";
+        }
+        return cleaned;
+    }
+
+    private void cleanupOldSharedFiles(File dir) {
+        if (dir == null || !dir.exists() || !dir.isDirectory()) return;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        long cutoff = System.currentTimeMillis() - (24L * 60L * 60L * 1000L);
+        for (File f : files) {
+            if (f != null && f.isFile() && f.lastModified() < cutoff) {
+                try { f.delete(); } catch (Exception ignore) {}
+            }
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -41,7 +69,8 @@ public class MainActivity extends BridgeActivity {
             getWindow().setStatusBarColor(Color.parseColor("#141b17"));
         }
 
-        WebView.setWebContentsDebuggingEnabled(true);
+        boolean isDebuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        WebView.setWebContentsDebuggingEnabled(isDebuggable);
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
@@ -55,14 +84,34 @@ public class MainActivity extends BridgeActivity {
             }
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface
+                public void confirmExit() {
+                    runOnUiThread(() -> {
+                        if (!exitCompleted) {
+                            exitCompleted = true;
+                            finishAffinity();
+                        }
+                    });
+                }
+
+                @JavascriptInterface
                 public void exitApp() {
                     runOnUiThread(() -> {
+                        exitCompleted = false;
+                        // Đợi async auto-backup hoàn tất (tối đa 2.5s rồi tự thoát an toàn)
+                        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                            if (!exitCompleted) {
+                                exitCompleted = true;
+                                finishAffinity();
+                            }
+                        }, 2500);
+
                         if (getBridge() != null && getBridge().getWebView() != null) {
                             getBridge().getWebView().evaluateJavascript(
-                                "if (window.thucHienAutoBackup) { window.thucHienAutoBackup('app_exit'); }",
-                                value -> finishAffinity()
+                                "(function(){ try { if (window.thucHienAutoBackup) { Promise.resolve(window.thucHienAutoBackup('app_exit')).finally(function(){ if (window.AndroidNative && window.AndroidNative.confirmExit) window.AndroidNative.confirmExit(); }); } else if (window.AndroidNative && window.AndroidNative.confirmExit) { window.AndroidNative.confirmExit(); } } catch(e) { if (window.AndroidNative && window.AndroidNative.confirmExit) window.AndroidNative.confirmExit(); } })();",
+                                null
                             );
-                        } else {
+                        } else if (!exitCompleted) {
+                            exitCompleted = true;
                             finishAffinity();
                         }
                     });
@@ -71,12 +120,13 @@ public class MainActivity extends BridgeActivity {
                 @JavascriptInterface
                 public String saveFileToDownload(String fileName, String base64Data, String mimeType) {
                     try {
+                        String safeName = sanitizeFileName(fileName);
                         byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             Uri targetUri = null;
                             String[] projection = new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME};
                             String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=?";
-                            String[] selectionArgs = new String[]{fileName};
+                            String[] selectionArgs = new String[]{safeName};
 
                             // 1. Tìm xem file cùng tên chính xác đã có trong MediaStore hay chưa
                             try (Cursor cursor = getContentResolver().query(
@@ -98,8 +148,8 @@ public class MainActivity extends BridgeActivity {
                                         if (os != null) {
                                             os.write(bytes);
                                             os.flush();
-                                            donDepFileBackupTrungLap(fileName);
-                                            return "OK:Download/" + fileName;
+                                            donDepFileBackupTrungLap(safeName);
+                                            return "OK:Download/" + safeName;
                                         }
                                     }
                                 } catch (Exception e) {
@@ -114,7 +164,7 @@ public class MainActivity extends BridgeActivity {
                             // 3. Nếu chưa có file nào hoặc bản ghi cũ đã xóa, tạo mới đúng 1 lần
                             if (targetUri == null) {
                                 ContentValues values = new ContentValues();
-                                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                                values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
                                 values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType != null ? mimeType : "application/octet-stream");
                                 values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                                 Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
@@ -123,20 +173,23 @@ public class MainActivity extends BridgeActivity {
                                         if (os != null) {
                                             os.write(bytes);
                                             os.flush();
-                                            donDepFileBackupTrungLap(fileName);
-                                            return "OK:Download/" + fileName;
+                                            donDepFileBackupTrungLap(safeName);
+                                            return "OK:Download/" + safeName;
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Fallback cho Android cũ (< Q)
+                        // Fallback cho Android cũ (< Q) với bảo vệ đường dẫn tuyệt đối trong thư mục Downloads
                         File downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                         if (!downloadDir.exists()) {
                             downloadDir.mkdirs();
                         }
-                        File destFile = new File(downloadDir, fileName);
+                        File destFile = new File(downloadDir, safeName);
+                        if (!destFile.getCanonicalPath().startsWith(downloadDir.getCanonicalPath() + File.separator)) {
+                            return "ERR:Tên file không hợp lệ";
+                        }
                         if (destFile.exists()) {
                             destFile.delete();
                         }
@@ -182,12 +235,17 @@ public class MainActivity extends BridgeActivity {
                 @JavascriptInterface
                 public boolean shareFile(String fileName, String base64Data, String mimeType) {
                     try {
+                        String safeName = sanitizeFileName(fileName);
                         byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
                         File cacheDir = new File(getCacheDir(), "shared_files");
                         if (!cacheDir.exists()) {
                             cacheDir.mkdirs();
                         }
-                        File destFile = new File(cacheDir, fileName);
+                        cleanupOldSharedFiles(cacheDir);
+                        File destFile = new File(cacheDir, safeName);
+                        if (!destFile.getCanonicalPath().startsWith(cacheDir.getCanonicalPath() + File.separator)) {
+                            return false;
+                        }
                         try (FileOutputStream fos = new FileOutputStream(destFile)) {
                             fos.write(bytes);
                             fos.flush();

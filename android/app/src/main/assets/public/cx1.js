@@ -154,9 +154,9 @@ function khiQuetDuocMa(result) {
     return;
   }
 
-  // Quét thành công: KHÔNG HIỆN POPUP, chỉ phát âm thanh/rung và hiển thị dưới nhật ký (log)
-  phatTiengBip();
-  if (typeof phatVibrateSuccess === "function") phatVibrateSuccess();
+  // Quét thành công: KHÔNG HIỆN POPUP, chỉ phát âm thanh/rung (1 lần thống nhất trong phatTiengBip) và hiển thị dưới nhật ký (log)
+  if (typeof phatTiengBip === "function") phatTiengBip();
+  else if (typeof phatVibrateSuccess === "function") phatVibrateSuccess();
   hienVienFeedbackCX1("success");
 
   maQRVuaQuetCX1 = data.id || rawText || "";
@@ -415,38 +415,50 @@ function luuPendingCX1(list) {
 }
 
 async function guiLenSheetCX1(rows, timeoutMs = 30000) {
-  const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && window.APP_CONFIG.ENDPOINTS.CX1_CX5_QR)
-    || "https://script.google.com/macros/s/AKfycbzk7afcuHDOTnL6QSIQ0ZgT-CSiIDNZ8h5S8_IkGXahc7PQRvqZKpLpjkBphioXAyzDKQ/exec";
-  const appToken = (window.APP_CONFIG && typeof window.APP_CONFIG.getAppToken === "function") ? window.APP_CONFIG.getAppToken() : "";
-  const nguoiThaoTac = (window.APP_CONFIG && typeof window.APP_CONFIG.getNguoiThaoTac === "function") ? window.APP_CONFIG.getNguoiThaoTac() : "Admin";
   const firstRow = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
-  const reqId = "cx1_" + (firstRow ? (firstRow.id || "") + "_" + (firstRow.thoiGian || "") : Date.now()) + "_" + (Array.isArray(rows) ? rows.length : 0);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(URL_API, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "luuCX1", requestId: reqId, appToken: appToken, nguoiThaoTac: nguoiThaoTac, data: rows }),
-      signal: controller.signal
-    });
-    clearTimeout(timer);
-    if (!res.ok) throw new Error("Lỗi kết nối server HTTP " + res.status);
-    const text = await res.text();
-    let json;
+  const reqId = (firstRow && firstRow.requestId)
+    || ("cx1_" + (firstRow ? (firstRow.id || (firstRow.dot + "_" + firstRow.msp)) + "_" + (firstRow.thoiGian || firstRow.ngay || "") : Date.now()) + "_" + (Array.isArray(rows) ? rows.length : 0));
+  let json;
+  if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
+    json = await window.APP_CONFIG.postGas("CX1_CX5_QR", {
+      action: "luuCX1",
+      requestId: reqId,
+      data: rows
+    }, { timeoutMs });
+  } else {
+    const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && window.APP_CONFIG.ENDPOINTS.CX1_CX5_QR)
+      || "https://script.google.com/macros/s/AKfycbzk7afcuHDOTnL6QSIQ0ZgT-CSiIDNZ8h5S8_IkGXahc7PQRvqZKpLpjkBphioXAyzDKQ/exec";
+    const appToken = (window.APP_CONFIG && typeof window.APP_CONFIG.getAppToken === "function") ? window.APP_CONFIG.getAppToken() : "";
+    const nguoiThaoTac = (window.APP_CONFIG && typeof window.APP_CONFIG.getNguoiThaoTac === "function") ? window.APP_CONFIG.getNguoiThaoTac() : "Admin";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      json = JSON.parse(text);
+      const res = await fetch(URL_API, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "luuCX1", requestId: reqId, appToken: appToken, nguoiThaoTac: nguoiThaoTac, data: rows }),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (!res.ok) throw new Error("Lỗi kết nối server HTTP " + res.status);
+      const text = await res.text();
+      try {
+        json = JSON.parse(text);
+      } catch (err) {
+        throw new Error("Máy chủ phản hồi chậm hoặc gián đoạn (Timeout)");
+      }
     } catch (err) {
-      throw new Error("Máy chủ phản hồi chậm hoặc gián đoạn (Timeout)");
+      clearTimeout(timer);
+      if (err.name === "AbortError") {
+        throw new Error("Quá thời gian chờ máy chủ (Timeout 30s)");
+      }
+      throw err;
     }
-    if (json && json.error) throw new Error(json.error);
-  } catch (err) {
-    clearTimeout(timer);
-    if (err.name === "AbortError") {
-      throw new Error("Quá thời gian chờ máy chủ (Timeout 30s)");
-    }
-    throw err;
   }
+  if (!json || json.error || json.success === false) {
+    throw new Error((json && (json.error || json.message)) || "Máy chủ không xác nhận lưu CX1");
+  }
+  return json;
 }
 
 function ketThucCX1() {
@@ -560,15 +572,20 @@ async function taiDanhSachQCCX1(forceRefresh = false) {
   }
 
   try {
-    const URL_API = "https://script.google.com/macros/s/AKfycbzk7afcuHDOTnL6QSIQ0ZgT-CSiIDNZ8h5S8_IkGXahc7PQRvqZKpLpjkBphioXAyzDKQ/exec";
-    const res = await fetch(URL_API, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "layDanhSachQC" })
-    });
-    const text = await res.text();
-    let json;
-    try { json = JSON.parse(text); } catch (e) { }
+    let json = null;
+    if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
+      json = await window.APP_CONFIG.postGas("CX1_CX5_QR", { action: "layDanhSachQC" }, { timeoutMs: 20000 });
+    } else {
+      const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && window.APP_CONFIG.ENDPOINTS.CX1_CX5_QR)
+        || "https://script.google.com/macros/s/AKfycbzk7afcuHDOTnL6QSIQ0ZgT-CSiIDNZ8h5S8_IkGXahc7PQRvqZKpLpjkBphioXAyzDKQ/exec";
+      const res = await fetch(URL_API, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "layDanhSachQC" })
+      });
+      const text = await res.text();
+      try { json = JSON.parse(text); } catch (e) { }
+    }
 
     if (json && json.list && Array.isArray(json.list) && json.list.length > 0) {
       mspDataCX1 = json.list;
@@ -1042,6 +1059,17 @@ async function guiDuLieuCX1() {
     btnGui.innerHTML = '<i class="ti ti-loader spin"></i> Đang gửi ' + rows.length + ' dòng...';
   }
 
+  const batchReqId = (window.ScannerCore && typeof window.ScannerCore.taoRequestId === "function")
+    ? window.ScannerCore.taoRequestId("cx1")
+    : ("cx1_" + Date.now() + "_" + rows.length);
+  rows.forEach(r => {
+    r.requestId = batchReqId;
+    r._idPhien = idPhienHienTai || "";
+    r._srcIds = moiBoSung
+      .filter(it => (it.dotQuet || 1) === (r.dot || 1) && String(it.msp || "") === String(r.msp || ""))
+      .map(it => it.id);
+  });
+
   try {
     await guiLenSheetCX1(rows);
     moiBoSung.forEach(r => { r.daGui = true; r.daDongBo = true; });
@@ -1170,18 +1198,38 @@ function themKgVaoDotCX1() {
 
 function xoaMaCX1TrongSua(index, ev) {
   if (ev) ev.stopPropagation();
-  phienCX1.splice(index, 1);
-  const maxDot = phienCX1.length > 0 ? Math.max(0, ...phienCX1.map(r => r.dotQuet || 1)) : 0;
-  demSoDot = maxDot > 0 ? maxDot : 1;
-  luuPhienDoDangCX1();
-  hienKetQuaCX1();
-  renderSuaChiTietCX1();
-  capNhatLogCX1();
-  const demEl = document.getElementById("cx1-dem");
-  if (demEl) demEl.textContent = "Đã quét: " + phienCX1.length + " mã";
+  const target = phienCX1[index];
+  if (!target) return;
+  if (target.daGui || target.daDongBo) {
+    showCanhBaoCX1("Mã này đã gửi lên Sheet, không thể xóa khỏi phiên!", "warning");
+    return;
+  }
+  const doXoa = () => {
+    const idxNow = phienCX1.indexOf(target);
+    if (idxNow < 0) return;
+    phienCX1.splice(idxNow, 1);
+    const maxDot = phienCX1.length > 0 ? Math.max(0, ...phienCX1.map(r => r.dotQuet || 1)) : 0;
+    demSoDot = maxDot > 0 ? maxDot : 1;
+    luuPhienDoDangCX1();
+    hienKetQuaCX1();
+    renderSuaChiTietCX1();
+    capNhatLogCX1();
+    const demEl = document.getElementById("cx1-dem");
+    if (demEl) demEl.textContent = "Đã quét: " + phienCX1.length + " mã";
+  };
+  if (typeof moXacNhanApp === "function") {
+    moXacNhanApp("Xóa bao " + target.kg + " kg (" + (target.qc || target.msp || target.id) + ")?", doXoa, "Xóa", null, "Hủy", "Xóa mã Chỉ X1");
+  } else {
+    doXoa();
+  }
 }
 
 function xoaTongCX1() {
+  const matchRows = phienCX1.filter(r => r.dotQuet === cx1DangSuaDot && ((r.qc || r.msp || "KHAC") === cx1DangSuaQc || r.msp === cx1DangSuaMsp));
+  if (matchRows.some(r => r.daGui || r.daDongBo)) {
+    showCanhBaoCX1("Nhóm này có mã đã gửi lên Sheet, không thể xóa tổng!", "warning");
+    return;
+  }
   if (typeof moXacNhanApp === "function") {
     moXacNhanApp("Xóa tất cả mã của quy cách này trong đợt " + cx1DangSuaDot + "?", () => {
       phienCX1 = phienCX1.filter(r => !(r.dotQuet === cx1DangSuaDot && ((r.qc || r.msp || "KHAC") === cx1DangSuaQc || r.msp === cx1DangSuaMsp)));
@@ -2030,6 +2078,80 @@ function huyPhienChiFor() {
   if (typeof capNhatTrangChu === "function") capNhatTrangChu();
 }
 
+function capNhatNutGuiCX1_() {
+  const btnGui = document.getElementById("btn-gui-dulieu-cx1");
+  if (!btnGui) return;
+  soLuongDaGuiHienTai = phienCX1.filter(r => r.daGui || r.daDongBo).length;
+  const daGuiHet = phienCX1.length > 0 && phienCX1.every(r => r.daGui || r.daDongBo);
+  btnGui.disabled = false;
+  btnGui.classList.toggle("is-done", daGuiHet);
+  btnGui.classList.toggle("is-pending", !daGuiHet && phienCX1.length > 0);
+  if (daGuiHet) {
+    btnGui.innerHTML = '<i class="ti ti-circle-check"></i> Đã gửi đủ dữ liệu (' + soLuongDaGuiHienTai + '/' + phienCX1.length + ')';
+  } else {
+    btnGui.innerHTML = '<i class="ti ti-cloud-upload"></i> Gửi dữ liệu lên Sheet';
+  }
+}
+
+function danhDauDaGuiCX1TuPending_(sentRows) {
+  if (!Array.isArray(sentRows) || sentRows.length === 0) return;
+  const sentSrcIds = new Set();
+  const sentGroupKeys = new Set();
+  sentRows.forEach(p => {
+    if (Array.isArray(p._srcIds)) p._srcIds.forEach(id => sentSrcIds.add(id));
+    sentGroupKeys.add(String(p.dot || 1) + "|" + String(p.msp || "") + "|" + String(p.ngay || p.date || ""));
+  });
+
+  const matchItem = (r, sessionNgay) => {
+    if (r.id && sentSrcIds.has(r.id)) return true;
+    const gKey = String(r.dotQuet || 1) + "|" + String(r.msp || "") + "|" + String(sessionNgay || "");
+    return sentGroupKeys.has(gKey);
+  };
+
+  let changedActive = false;
+  phienCX1.forEach(r => {
+    if (!r.daGui && !r.daDongBo && matchItem(r, ngayCX1)) {
+      r.daGui = true;
+      r.daDongBo = true;
+      changedActive = true;
+    }
+  });
+  if (changedActive) {
+    soLuongDaGuiHienTai = phienCX1.filter(r => r.daGui || r.daDongBo).length;
+    if (phienCX1.length > 0 && phienCX1.every(r => r.daGui || r.daDongBo)) {
+      xoaPhienDoDangCX1();
+    } else {
+      luuPhienDoDangCX1();
+    }
+    luuVaoLichSuCX1();
+    capNhatNutGuiCX1_();
+  }
+
+  try {
+    const ls = docLichSuCX1();
+    let changedLs = false;
+    ls.forEach(s => {
+      if (!s || !Array.isArray(s.phienCX1)) return;
+      let sChanged = false;
+      s.phienCX1.forEach(r => {
+        if (!r.daGui && !r.daDongBo && matchItem(r, s.ngay)) {
+          r.daGui = true;
+          r.daDongBo = true;
+          sChanged = true;
+          changedLs = true;
+        }
+      });
+      if (sChanged) {
+        s.soLuongDaGui = s.phienCX1.filter(r => r.daGui || r.daDongBo).length;
+      }
+    });
+    if (changedLs) {
+      luuLichSuCX1(ls);
+      if (typeof renderLichSuCX1 === "function") renderLichSuCX1();
+    }
+  } catch (e) {}
+}
+
 let dangDongBoCX1Lock = false;
 async function dongBoOfflineCX1() {
   if (dangDongBoCX1Lock) return;
@@ -2040,9 +2162,10 @@ async function dongBoOfflineCX1() {
   try {
     await guiLenSheetCX1(pending);
     // Chỉ trừ những bản ghi vừa gửi thành công, không ghi đè xóa mất bản ghi mới
-    const sentIds = new Set(pending.map(p => p.id || (p.dot + "_" + p.msp + "_" + p.ngay + "_" + p.kg)));
+    const sentIds = new Set(pending.map(p => p.requestId ? (p.requestId + "_" + p.msp + "_" + p.dot) : (p.id || (p.dot + "_" + p.msp + "_" + p.ngay + "_" + p.kg))));
     const cur = docPendingCX1();
-    luuPendingCX1(cur.filter(p => !sentIds.has(p.id || (p.dot + "_" + p.msp + "_" + p.ngay + "_" + p.kg))));
+    luuPendingCX1(cur.filter(p => !sentIds.has(p.requestId ? (p.requestId + "_" + p.msp + "_" + p.dot) : (p.id || (p.dot + "_" + p.msp + "_" + p.ngay + "_" + p.kg)))));
+    danhDauDaGuiCX1TuPending_(pending);
   } catch (e) {
     // Vẫn còn lỗi mạng/timeout, giữ nguyên để thử lại lần tới
   } finally {
@@ -2059,17 +2182,22 @@ window.addEventListener("load", function () {
   })();
   const ngayInput = document.getElementById("cx1-ngay");
   if (ngayInput) ngayInput.value = today;
-  dongBoOfflineCX1();
 });
-
-window.addEventListener("online", function () {
-  dongBoOfflineCX1();
-});
+// Đồng bộ offline CX1 được điều phối duy nhất qua app.js (dongBoTatCaOfflineApp) để tránh chạy đúp.
 
 function xuatCSVCX1() {
   if (phienCX1.length === 0) { showCanhBaoCX1("Chưa có dữ liệu để xuất"); return; }
+  const safeExcel = (window.ScannerCore && typeof window.ScannerCore.anToanCongThucExcel === "function")
+    ? window.ScannerCore.anToanCongThucExcel
+    : (v => v);
   const header = ["Dot", "MSP", "QC", "KG", "ThoiGian"];
-  const rows = phienCX1.map(r => [r.dotQuet, r.msp, r.qc, r.kg, r.thoiGian.toISOString()]);
+  const rows = phienCX1.map(r => [
+    r.dotQuet,
+    safeExcel(r.msp),
+    safeExcel(r.qc),
+    r.kg,
+    r.thoiGian ? (typeof r.thoiGian.toISOString === "function" ? r.thoiGian.toISOString() : String(r.thoiGian)) : ""
+  ]);
   const escapeCSV = v => `"${String(v).replace(/"/g, '""')}"`;
   const csv = [header, ...rows].map(row => row.map(escapeCSV).join(",")).join("\r\n");
   const bom = "\uFEFF"; // giúp Excel đọc đúng tiếng Việt có dấu

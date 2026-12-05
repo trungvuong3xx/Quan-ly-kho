@@ -38,7 +38,7 @@ function layTonKhoCX5(payload) {
     const msps = (payload && payload.msps) || [];
     if (msps.length === 0) return { list: [] };
 
-    const date = new Date(dateStr);
+    const date = parseLocalDateStr_(dateStr);
     if (isNaN(date.getTime())) return { error: "Ngày không hợp lệ" };
 
     const sheetName = String(date.getMonth() + 1);
@@ -46,15 +46,16 @@ function layTonKhoCX5(payload) {
     const sheet = ss.getSheetByName(sheetName);
     if (!sheet) return { error: 'Chưa có sheet tháng "' + sheetName + '"' };
 
-    // TỐI ƯU HÓA: Đọc 1 lần duy nhất toàn bộ bảng (dòng 6-644, 639 dòng) từ Cột 7 (G: MSP) đến Cột 11 (K: KG Cuối)
-    // Thay thế vòng lặp gọi hàng trăm API thành đúng 1 lần đọc duy nhất
-    const data = sheet.getRange(6, 7, 639, 5).getValues();
+    // Đọc 1 lần duy nhất toàn bộ bảng (dòng 6-680, 675 dòng) từ Cột 7 (G: MSP) đến Cột 11 (K: KG Cuối)
+    const maxRowsToRead = Math.min(MONTH_SHEET_NUM_ROWS, Math.max(0, sheet.getMaxRows() - MONTH_SHEET_START_ROW + 1));
+    if (maxRowsToRead <= 0) return { list: [] };
+    const data = sheet.getRange(MONTH_SHEET_START_ROW, 7, maxRowsToRead, 5).getValues();
 
     const mspMapThuong = {};
     const mspMapFor = {};
 
     for (let i = 0; i < data.length; i++) {
-      const rowNum = 6 + i;
+      const rowNum = MONTH_SHEET_START_ROW + i;
       const m = String(data[i][0]).trim();
       if (!m) continue;
       const rowInfo = {
@@ -63,9 +64,9 @@ function layTonKhoCX5(payload) {
         baoCuoi: data[i][3] || 0,
         kgCuoi: data[i][4] || 0
       };
-      if ((rowNum >= 6 && rowNum <= 543) || (rowNum >= 637 && rowNum <= 644)) {
+      if (isRowInRanges_(rowNum, VUNG_THUONG_RANGES)) {
         if (!mspMapThuong[m]) mspMapThuong[m] = rowInfo;
-      } else if (rowNum >= 544 && rowNum <= 630) {
+      } else if (isRowInRanges_(rowNum, VUNG_FOR_RANGES)) {
         if (!mspMapFor[m]) mspMapFor[m] = rowInfo;
       }
     }

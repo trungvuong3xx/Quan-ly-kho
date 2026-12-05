@@ -29,13 +29,30 @@
       exposureMode: null,
       capabilities: null,
       decodeSamples: [],
+      decodeNormalSamples: [],
+      decodeGlareSamples: [],
       postSamples: [],
       interScanSamples: [],
       lastHitTs: 0,
       hits: 0,
       misses: 0,
+      activeMs: 0,
+      sessionOpenTs: 0,
+      lastDecodeTs: 0,
+      firstReadMs: null,
+      thermalThrottleCount: 0,
+      sameTagBackoffCount: 0,
+      idleSkipCount: 0,
       longTasks: []
     };
+  }
+
+  function flushActiveWindow() {
+    if (camState.sessionOpenTs > 0 && camState.lastDecodeTs > camState.sessionOpenTs) {
+      camState.activeMs += (camState.lastDecodeTs - camState.sessionOpenTs);
+    }
+    camState.sessionOpenTs = 0;
+    camState.lastDecodeTs = 0;
   }
 
   let camState = createEmptyCamState();
@@ -103,8 +120,11 @@
     },
     recordCameraOpen: function (videoId, meta) {
       if (!global.__PERF_LAB_ENABLED) return;
+      flushActiveWindow();
       camState.activeVideoId = videoId || camState.activeVideoId;
       camState.startedAt = Date.now();
+      camState.sessionOpenTs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      camState.lastDecodeTs = 0;
       if (meta) {
         if (typeof meta.openMs === 'number') camState.openMs = Math.round(meta.openMs * 10) / 10;
         if (typeof meta.afMs === 'number') camState.afMs = Math.round(meta.afMs * 10) / 10;
@@ -116,19 +136,39 @@
         if (meta.capabilities) camState.capabilities = meta.capabilities;
       }
     },
-    recordCameraDecode: function (videoId, decodeMs, isHit, decoder) {
+    recordCameraStop: function () {
       if (!global.__PERF_LAB_ENABLED) return;
+      flushActiveWindow();
+    },
+    recordCameraEvent: function (videoId, kind) {
+      if (!global.__PERF_LAB_ENABLED) return;
+      if (kind === 'thermal') camState.thermalThrottleCount++;
+      else if (kind === 'sameTag') camState.sameTagBackoffCount++;
+      else if (kind === 'idleWait') camState.idleSkipCount++;
+    },
+    recordCameraDecode: function (videoId, decodeMs, isHit, decoder, opts) {
+      if (!global.__PERF_LAB_ENABLED) return;
+      const nowPerf = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
       camState.activeVideoId = videoId || camState.activeVideoId;
+      if (camState.sessionOpenTs === 0) camState.sessionOpenTs = nowPerf;
+      camState.lastDecodeTs = nowPerf;
       if (decoder) camState.decoder = decoder;
       pushRing(camState.decodeSamples, decodeMs);
+      if (opts && opts.isGlare) {
+        pushRing(camState.decodeGlareSamples, decodeMs);
+      } else {
+        pushRing(camState.decodeNormalSamples, decodeMs);
+      }
       if (isHit) {
         camState.hits++;
-        const now = performance.now();
+        if (camState.firstReadMs === null && camState.sessionOpenTs > 0) {
+          camState.firstReadMs = Math.round(Math.max(0, nowPerf - camState.sessionOpenTs) * 10) / 10;
+        }
         if (camState.lastHitTs > 0) {
-          const gap = now - camState.lastHitTs;
+          const gap = nowPerf - camState.lastHitTs;
           if (gap > 80 && gap < 30000) pushRing(camState.interScanSamples, gap);
         }
-        camState.lastHitTs = now;
+        camState.lastHitTs = nowPerf;
       } else {
         camState.misses++;
       }
@@ -138,8 +178,15 @@
       pushRing(camState.postSamples, postMs);
     },
     getLiveCameraSnapshot: function () {
-      const elapsedSec = camState.startedAt ? Math.max(0.1, (Date.now() - camState.startedAt) / 1000) : 0;
+      const liveDelta = (camState.sessionOpenTs > 0 && camState.lastDecodeTs > camState.sessionOpenTs)
+        ? (camState.lastDecodeTs - camState.sessionOpenTs)
+        : 0;
+      const totalActiveMs = camState.activeMs + liveDelta;
+      const activeSec = totalActiveMs > 0 ? (totalActiveMs / 1000) : 0;
       const totalFrames = camState.hits + camState.misses;
+      const scanFps = (activeSec >= 0.1 && totalFrames > 0)
+        ? Math.round((totalFrames / activeSec) * 10) / 10
+        : 0;
       return {
         videoId: camState.activeVideoId,
         decoder: camState.decoder,
@@ -150,10 +197,17 @@
         capabilities: camState.capabilities,
         openMs: camState.openMs,
         afMs: camState.afMs,
+        firstReadMs: camState.firstReadMs,
         hits: camState.hits,
         misses: camState.misses,
-        scanFps: elapsedSec > 0 && totalFrames > 0 ? Math.round((totalFrames / elapsedSec) * 10) / 10 : 0,
+        activeSec: Math.round(activeSec * 10) / 10,
+        scanFps: scanFps,
+        thermalThrottleCount: camState.thermalThrottleCount,
+        sameTagBackoffCount: camState.sameTagBackoffCount,
+        idleSkipCount: camState.idleSkipCount,
         decode: calcStats(camState.decodeSamples),
+        decodeNormal: calcStats(camState.decodeNormalSamples),
+        decodeGlare: calcStats(camState.decodeGlareSamples),
         post: calcStats(camState.postSamples),
         interScan: calcStats(camState.interScanSamples),
         longTasks: calcStats(camState.longTasks)

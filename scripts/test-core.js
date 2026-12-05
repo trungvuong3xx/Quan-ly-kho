@@ -295,5 +295,215 @@ test('CX5 (v2.60): Xuất Chỉ X1, swipe icon-only, Xuất lưu 1 dòng bao/kg,
   assert.ok(gasBundle.includes('XUAT_VA:'), 'appscritp_cx5.txt chưa đồng bộ XUAT_VA (chạy npm run build:gas)');
 });
 
+// 12. Phase 1A: Kiểm thử thực thi GAS Concurrency, Idempotency trong Lock, CX1/CX5/BTP logic
+test('Phase 1A GAS: Lock bao ngoài CacheService, dopostbtp có Lock+Token, CX1 không hồi sinh ĐÃ XUẤT, CX5 đủ dòng 645-679 & lotId', () => {
+  const qrGasSrc = fs.readFileSync(path.join(ROOT, 'appscript_quetqr cx1.txt'), 'utf8');
+  const btpPostSrc = fs.readFileSync(path.join(ROOT, 'dopostbtp.txt'), 'utf8');
+  const cx5BundleSrc = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
+
+  // Bỏ backdoor ?key=admin
+  assert.ok(!qrGasSrc.includes('key === "admin"'), 'appscript_quetqr cx1.txt vẫn còn backdoor ?key=admin');
+  // dopostbtp.txt có LockService + CacheService + APP_API_TOKEN
+  assert.ok(btpPostSrc.includes('LockService.getDocumentLock()'), 'dopostbtp.txt thiếu LockService');
+  assert.ok(btpPostSrc.includes('CacheService.getScriptCache()'), 'dopostbtp.txt thiếu Idempotency CacheService');
+  assert.ok(btpPostSrc.includes('APP_API_TOKEN'), 'dopostbtp.txt thiếu kiểm tra APP_API_TOKEN');
+
+  // Chạy VM mock kiểm tra appscript_quetqr cx1.txt
+  let qrLockLog = [];
+  const writtenCX1 = [];
+  const mockSheetCX1 = {
+    rows: {
+      5: ['MSP01', 'QC1', 10, 250, '01/12/2026', 'ĐÃ XUẤT', '02/12/2026', 'Xuất SX', ''],
+      6: ['MSP02', 'QC2', 10, 250, '01/12/2026', 'CÒN', '', '', '125(5)']
+    },
+    getLastRow: () => 6,
+    getRange: (r, c, nr, nc) => ({
+      getValues: () => [mockSheetCX1.rows[r].slice(c - 2, c - 2 + nc)],
+      setValues: (vals) => writtenCX1.push({ r, c, vals })
+    })
+  };
+  const qrSandbox = {
+    LockService: { getDocumentLock: () => ({ waitLock: () => qrLockLog.push('lock'), releaseLock: () => qrLockLog.push('unlock') }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: n => n === 'CX1' ? mockSheetCX1 : null }), flush: () => qrLockLog.push('flush') },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => '' }) },
+    CacheService: { getScriptCache: () => ({ get: () => { qrLockLog.push('cache_get'); return null; }, put: () => qrLockLog.push('cache_put') }) },
+    ContentService: { MimeType: { JSON: 'json', TEXT: 'text' }, createTextOutput: t => ({ text: t, setMimeType: function () { return this; } }) },
+    Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' },
+    Utilities: { formatDate: () => '04/12/2026' },
+    Date, Math, Number, String, Array, Object, JSON, RegExp, Set, Map, isFinite, isNaN, parseFloat, parseInt
+  };
+  vm.runInNewContext(qrGasSrc, qrSandbox);
+
+  // Không hồi sinh dòng ĐÃ XUẤT & chặn lệch MSP
+  const r5 = qrSandbox.danhDauXuatCX1({ marks: [{ type: 'BAG', row: 5, msp: 'MSP01', bao: 1, kg: 25 }], dateStr: '2026-12-04' });
+  assert.strictEqual(writtenCX1.length, 0, 'Không được ghi đè dòng ĐÃ XUẤT');
+  assert.strictEqual(r5.skippedCount, 1);
+  const r6Bad = qrSandbox.danhDauXuatCX1({ marks: [{ type: 'BAG', row: 6, msp: 'WRONG', bao: 1, kg: 25 }], dateStr: '2026-12-04' });
+  assert.strictEqual(writtenCX1.length, 0, 'Không được đánh dấu sai MSP');
+  assert.strictEqual(r6Bad.skippedCount, 1);
+  const r6Ok = qrSandbox.danhDauXuatCX1({ marks: [{ type: 'BAG', row: 6, msp: 'MSP02', bao: 1, kg: 25 }], dateStr: '2026-12-04' });
+  assert.strictEqual(r6Ok.success, true);
+  assert.strictEqual(writtenCX1[0].vals[0][3], '100(4)');
+
+  // doPost phải lấy lock TRƯỚC cache_get
+  qrLockLog = [];
+  qrSandbox.doPost({ postData: { contents: JSON.stringify({ action: 'danhDauXuatCX1', requestId: 'req_lock_order', payload: { marks: [] } }) } });
+  assert.ok(qrLockLog.indexOf('lock') !== -1 && qrLockLog.indexOf('lock') < qrLockLog.indexOf('cache_get'), 'QR doPost phải lấy Lock trước CacheService.get');
+
+  // Chạy VM mock kiểm tra appscritp_cx5.txt
+  let cx5LockLog = [];
+  let lsc5Written = null;
+  const lsc5Notes = [];
+  const mockLSC5 = {
+    getLastRow: () => 2,
+    getRange: (r, c) => ({
+      getValues: () => [],
+      getNotes: () => [],
+      setValues: v => { lsc5Written = v; },
+      setNote: n => lsc5Notes.push({ r, c, n })
+    })
+  };
+  const cx5Sandbox = {
+    LockService: { getDocumentLock: () => ({ waitLock: () => cx5LockLog.push('lock'), releaseLock: () => cx5LockLog.push('unlock') }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: n => n === 'LSC5' ? mockLSC5 : null }), flush: () => cx5LockLog.push('flush') },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => '' }) },
+    CacheService: { getScriptCache: () => ({ get: () => { cx5LockLog.push('cache_get'); return null; }, put: () => cx5LockLog.push('cache_put') }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType: function () { return this; } }) },
+    Date, Math, Number, String, Array, Object, JSON, RegExp, Set, Map, isFinite, isNaN, parseFloat, parseInt
+  };
+  vm.runInNewContext(cx5BundleSrc, cx5Sandbox);
+  assert.strictEqual(vm.runInNewContext('isRowInRanges_(650, VUNG_THUONG_RANGES)', cx5Sandbox), true, 'Dòng 650 phải thuộc VUNG_THUONG_RANGES');
+  assert.strictEqual(vm.runInNewContext('isRowInRanges_(670, VUNG_THUONG_RANGES)', cx5Sandbox), true, 'Dòng 670 phải thuộc VUNG_THUONG_RANGES');
+  assert.strictEqual(vm.runInNewContext('isRowInRanges_(679, VUNG_THUONG_RANGES)', cx5Sandbox), true, 'Dòng 679 phải thuộc VUNG_THUONG_RANGES');
+  assert.strictEqual(vm.runInNewContext('isRowInRanges_(666, VUNG_THUONG_RANGES)', cx5Sandbox), false, 'Dòng tổng 666 không thuộc VUNG_THUONG_RANGES');
+
+  const ghepRes = cx5Sandbox.ghiGhepCX5({
+    dateStr: '2026-12-04',
+    sessionEntries: [{ dateStr: '2026-12-04', msp: 'M1', ten: 'QC1', lots: [{ lotId: 'P1_L1', kgList: [25, 25] }, { lotId: 'P1_L2', kgList: [25, 25] }] }],
+    groups: []
+  });
+  assert.strictEqual(ghepRes.success, true);
+  assert.strictEqual(lsc5Written.length, 2, '2 pallet giống số bao/kg nhưng khác lotId phải được ghi đủ');
+  assert.strictEqual(lsc5Notes.length, 2);
+
+  cx5LockLog = [];
+  cx5Sandbox.doPost({ postData: { contents: JSON.stringify({ action: 'ghiGhepCX5', requestId: 'cx5_lock_order', payload: { sessionEntries: [], groups: [] } }) } });
+  assert.ok(cx5LockLog.indexOf('lock') !== -1 && cx5LockLog.indexOf('lock') < cx5LockLog.indexOf('cache_get'), 'CX5 doPost phải lấy Lock trước CacheService.get');
+});
+
+// 13. Phase 1B & 1C: Kiểm tra ApiClient chung, Quét QR, Kiểm kê, Đối chiếu CX5
+test('Phase 1B/1C Frontend: postGas chuẩn, Quét QR batch + không báo thành công giả, Kiểm kê không lỗi ok/getInfo, khóa Đối chiếu CX5', () => {
+  const cfgSrc = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
+  const qrSrc = fs.readFileSync(path.join(ROOT, 'quetqr.js'), 'utf8');
+  const kkSrc = fs.readFileSync(path.join(ROOT, 'kiemke.js'), 'utf8');
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const cx1Src = fs.readFileSync(path.join(ROOT, 'cx1.js'), 'utf8');
+  const btpSrc = fs.readFileSync(path.join(ROOT, 'btp.js'), 'utf8');
+
+  assert.ok(cfgSrc.includes('postGas: async function'), 'config.js thiếu helper APP_CONFIG.postGas');
+  assert.ok(qrSrc.includes('luuGiaoDichBatch') && qrSrc.includes('dongBoOfflineQuetQR'), 'quetqr.js thiếu luuGiaoDichBatch hoặc dongBoOfflineQuetQR');
+  assert.ok(!kkSrc.includes('"ok", 400'), 'kiemke.js vẫn truyền nhầm "ok" thay vì "success"');
+  assert.ok(!kkSrc.includes('await callAPI({ action: "getInfo"'), 'kiemke.js vẫn await getInfo chặn luồng quét');
+  assert.ok(kkSrc.includes('KK_DODANG_KEY'), 'kiemke.js thiếu lưu phiên dở dang');
+  assert.ok(cx5Src.includes('function laQCBaoKhoaDoiChieuCX5_(') && cx5Src.includes('function moKhoaDoiChieuCX5ByB64('), 'cx5.js thiếu cơ chế tách Đồng bộ & Khóa đối chiếu');
+  assert.ok(cx5Src.includes('Đã đồng bộ nhưng ĐANG LỆCH'), 'cx5.js thiếu cảnh báo lệch khi đã đồng bộ');
+  assert.ok(cx5Src.includes('function laLuotDaDongBoCX5_('), 'cx5.js thiếu chặn sửa QC / thêm bao lượt đã đồng bộ');
+  assert.ok(cx5Src.includes('function danhDauDaDongBoCX5TuPending_('), 'cx5.js thiếu đồng bộ ngược cờ daDongBo từ pending');
+  assert.ok(cx1Src.includes('function danhDauDaGuiCX1TuPending_('), 'cx1.js thiếu đồng bộ ngược cờ daGui từ pending');
+  assert.ok(btpSrc.includes('function danhDauDaGuiBTPTuPending_('), 'btp.js thiếu đồng bộ ngược cờ daGui từ pending');
+});
+
+// 14. Phase 2: Bảo mật, Android Native, CI Release, UX Popup/Back/TP
+test('Phase 2 Security/Android/UX: MainActivity an toàn, allowBackup=false, CI Release, moXacNhanApp chống XSS, PTR & doiTenNhanVien đúng', () => {
+  const javaSrc = fs.readFileSync(path.join(ROOT, 'android', 'app', 'src', 'main', 'java', 'com', 'ntv', 'quanlykho', 'MainActivity.java'), 'utf8');
+  const manifestXml = fs.readFileSync(path.join(ROOT, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+  const gradleSrc = fs.readFileSync(path.join(ROOT, 'android', 'app', 'build.gradle'), 'utf8');
+  const ciSrc = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build-apk.yml'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const scSrc = fs.readFileSync(path.join(ROOT, 'scanner-core.js'), 'utf8');
+
+  assert.ok(!javaSrc.includes('setWebContentsDebuggingEnabled(true)'), 'MainActivity không được bật cứng WebViewDebugging trên Release');
+  assert.ok(javaSrc.includes('sanitizeFileName(') && javaSrc.includes('confirmExit()') && javaSrc.includes('cleanupOldSharedFiles('), 'MainActivity thiếu sanitizeFileName/confirmExit/cleanupOldSharedFiles');
+  assert.ok(manifestXml.includes('android:allowBackup="false"'), 'AndroidManifest phải đặt allowBackup="false"');
+  assert.ok(gradleSrc.includes('ANDROID_KEYSTORE_PATH'), 'build.gradle thiếu cấu hình signingConfigs.release');
+  assert.ok(ciSrc.includes("'config.js'") && ciSrc.includes("'themes.css'") && ciSrc.includes('npm test') && ciSrc.includes('assembleRelease'), 'build-apk.yml thiếu trigger paths / npm test / assembleRelease');
+  assert.ok(appSrc.includes('opts.allowHtml === true') && appSrc.includes('if (key === "app_api_token") return false'), 'app.js thiếu chặn XSS ở moXacNhanApp hoặc chặn khôi phục app_api_token');
+  assert.ok(appSrc.includes('String(res).startsWith("ERR:")'), 'thucHienAutoBackup chưa bắt lỗi chuỗi ERR:');
+  assert.ok(appSrc.includes('overlay-loading'), 'handlePopStateThoat chưa chặn nút Back khi đang loading API');
+  assert.ok(!htmlSrc.includes('window.thongBao'), 'index.html vẫn gọi hàm chết window.thongBao');
+  assert.ok(htmlSrc.includes('id="phien-dodang-card-tp"'), 'index.html thiếu thẻ phiên Thành Phẩm dở dang');
+  assert.ok(scSrc.includes('window.renderLichSuTP'), 'scanner-core.js thiếu renderLichSuTP trong _notifyHistoryChanged');
+});
+
+// 15. Camera & QR Đợt 1 (v2.66): Pin/Nhiệt, 1-nhịp chống chóa, tỷ lệ dọc/ngang, Post-Scan 5 module, PerfProbe chuẩn
+test('Camera & QR Đợt 1 (v2.66): không spin-wait rVFC, KeepScreenOn khi ngủ, chống chóa 1-nhịp, tỷ lệ dọc/ngang, Post-Scan & PerfProbe', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const scSrc = fs.readFileSync(path.join(ROOT, 'scanner-core.js'), 'utf8');
+  const kkSrc = fs.readFileSync(path.join(ROOT, 'kiemke.js'), 'utf8');
+  const qrSrc = fs.readFileSync(path.join(ROOT, 'quetqr.js'), 'utf8');
+  const cx1Src = fs.readFileSync(path.join(ROOT, 'cx1.js'), 'utf8');
+
+  // 1) app.js: helpers chuẩn, ngủ nhả KeepScreenOn, không spin-wait rVFC, EMA + Same-Tag, chống chóa 1-nhịp, cover offset
+  assert.ok(appSrc.includes('function tinhKichThuocCanvasQuet_('), 'Thiếu tinhKichThuocCanvasQuet_ giữ tỷ lệ dọc/ngang');
+  assert.ok(appSrc.includes('function kiemTraHoTroBarcodeDetectorQR_('), 'Thiếu kiểm tra BarcodeDetector.getSupportedFormats');
+  assert.ok(appSrc.includes('function goListenerTuongTacCamera_('), 'Thiếu dọn listener tương tác camera');
+  assert.ok(!appSrc.includes('waitFrame();'), 'Vẫn còn spin-wait waitFrame() trong rVFC');
+  const sleepBlock = appSrc.slice(appSrc.indexOf('function choCameraNgu('), appSrc.indexOf('async function danhThucCamera('));
+  assert.ok(sleepBlock.includes('setKeepScreenOn(false)'), 'choCameraNgu chưa nhả KeepScreenOn(false)');
+  assert.ok(sleepBlock.includes('cameraGenMap[videoId]'), 'choCameraNgu chưa tăng cameraGenMap');
+  assert.ok(appSrc.includes('let ranGlarePass = false;') && appSrc.includes('if (!ranGlarePass)'), 'Chưa tách chống chóa thành 1 detect()/nhịp');
+  assert.ok(appSrc.includes('let emaDecodeMs = 0;') && appSrc.includes('sameRawStreak >= 2'), 'Thiếu EMA Thermal Guard hoặc Same-Tag Backoff');
+  assert.ok(appSrc.includes("if (objectFit === 'cover')"), 'veKhungBoundingBoxQR chưa tính offset cho object-fit: cover');
+  assert.ok(appSrc.includes("e.target.closest('button, input, a, .cam-hud-top-left"), 'Tap-to-Focus chưa chặn nổi bọt từ nút HUD');
+
+  // Kiểm thử thực thi tinhKichThuocCanvasQuet_ với stream dọc 600x800 và ngang 800x600
+  const dimFnMatch = appSrc.match(/function tinhKichThuocCanvasQuet_\([\s\S]*?\n\}/);
+  assert.ok(dimFnMatch, 'Không trích xuất được tinhKichThuocCanvasQuet_');
+  const dimSandbox = { Math };
+  vm.runInNewContext(dimFnMatch[0], dimSandbox);
+  const dimP = dimSandbox.tinhKichThuocCanvasQuet_(600, 800, 480);
+  const dimL = dimSandbox.tinhKichThuocCanvasQuet_(800, 600, 480);
+  assert.strictEqual(dimP.w, 360, 'Stream dọc 600x800 phải cho width 360');
+  assert.strictEqual(dimP.h, 480, 'Stream dọc 600x800 phải cho height 480');
+  assert.strictEqual(dimL.w, 480, 'Stream ngang 800x600 phải cho width 480');
+  assert.strictEqual(dimL.h, 360, 'Stream ngang 800x600 phải cho height 360');
+
+  // 2) Post-Scan sạch: không còn void overlay.offsetWidth, không rung kép, kiemke.js có anti-bounce + Set + debounce
+  assert.ok(!scSrc.includes('void overlay.offsetWidth'), 'scanner-core.js vẫn còn forced reflow void overlay.offsetWidth');
+  assert.ok(kkSrc.includes('kiemTraKhoaMa(mapKhoaKK') && kkSrc.includes('khoaCanhBaoTrung(mapKhoaKK'), 'kiemke.js thiếu anti-bounce kiemTraKhoaMa/khoaCanhBaoTrung');
+  assert.ok(kkSrc.includes('tapMaDaQuetKK.has(id)') && kkSrc.includes('luuPhienDoDangKKDebounced_('), 'kiemke.js thiếu Set O(1) hoặc debounce localStorage');
+  assert.ok(!qrSrc.includes('phatTiengBip();\n  if (typeof phatVibrateSuccess'), 'quetqr.js vẫn còn gọi rung kép sau phatTiengBip');
+  assert.ok(!cx1Src.includes('phatTiengBip();\n  if (typeof phatVibrateSuccess'), 'cx1.js vẫn còn gọi rung kép sau phatTiengBip');
+
+  // 3) PerfProbe: scanFps không bị chia loãng sau khi dừng camera + tách mẫu thường vs chống chóa
+  let mockNow = 1000;
+  const sStore = {};
+  const probeSandbox = {
+    window: {},
+    document: { addEventListener: () => {} },
+    sessionStorage: { getItem: k => sStore[k] || null, setItem: (k, v) => { sStore[k] = String(v); }, removeItem: k => { delete sStore[k]; } },
+    performance: { now: () => mockNow },
+    Date, Math, Object, Array, String, Number, JSON, Set, Map, isFinite
+  };
+  probeSandbox.window = probeSandbox;
+  probeSandbox.globalThis = probeSandbox;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'perf-probe.js'), 'utf8'), probeSandbox);
+  probeSandbox.PerfProbe.setEnabled(true);
+  probeSandbox.PerfProbe.recordCameraOpen('btp-reader', { openMs: 140, afMs: 12, decoder: 'BarcodeDetector', resolution: '600x800', frameRate: 15, focusMode: 'continuous' });
+  for (let i = 1; i <= 10; i++) {
+    mockNow += 100; // 10 frame trong 1.0 giây => 10 nhịp/s
+    probeSandbox.PerfProbe.recordCameraDecode('btp-reader', i === 5 ? 50 : 30, i === 2, 'BarcodeDetector', { isGlare: i === 5 });
+  }
+  probeSandbox.PerfProbe.recordCameraStop('btp-reader');
+  mockNow += 120000; // Chờ thêm 2 phút mới bấm Chạy DEEP -> scanFps PHẢI giữ nguyên 10 nhịp/s!
+  const snap = probeSandbox.PerfProbe.getLiveCameraSnapshot();
+  assert.strictEqual(snap.scanFps, 10, 'scanFps bị chia loãng sau khi dừng camera: ' + snap.scanFps);
+  assert.strictEqual(snap.activeSec, 1, 'activeSec không đúng thời gian quét thật: ' + snap.activeSec);
+  assert.strictEqual(snap.decodeNormal.count, 9, 'Tách mẫu giải mã thường chưa đúng');
+  assert.strictEqual(snap.decodeGlare.count, 1, 'Tách mẫu chống chóa chưa đúng');
+  assert.strictEqual(snap.firstReadMs, 200, 'firstReadMs chưa đo đúng từ lúc mở cam đến hit đầu tiên');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

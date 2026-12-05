@@ -236,133 +236,226 @@ function ghiDong(sheet, id, msp, qc, bao, kg, loai, ngay, thoiGian) {
   ]);
 }
 
-function luuGiaoDich(id, msp, ten, mau, ngay, loai, kg, thoiGian) {
+function withDocLockQR_(fn, hasOuterLock) {
+  if (hasOuterLock) return fn();
   const lock = LockService.getDocumentLock();
+  lock.waitLock(30000);
   try {
-    lock.waitLock(30000);
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const tenSheet = layTenSheet(loai);
-    if (!tenSheet) return { error: "Không xác định loại" };
-
-    const sh = ss.getSheetByName(tenSheet);
-    if (!sh) return { error: "Không tìm thấy sheet '" + tenSheet + "'" };
-
-    const kgGoc = lamTronKg(parseKg(kg));
-    if (kgGoc <= 0) return { error: "Kg không hợp lệ" };
-
-    const tonInfo = thongTinTon(id);
-    const qc = ten; // Ráp biến ten truyền từ app (r.qc) làm cột QC
-
-    if (isNhap(loai)) {
-      ghiDong(sh, id, msp, qc, 1, kgGoc, loai, ngay, thoiGian);
-      return {
-        success: true,
-        cheDo: "nhapMoi",
-        kgLuu: kgGoc,
-        kgGoc: kgGoc,
-        tongNhap: lamTronKg(tonInfo.tongNhap + kgGoc),
-        tongXuat: tonInfo.tongXuat,
-        ton: lamTronKg(tonInfo.tongNhap + kgGoc - tonInfo.tongXuat)
-      };
-    }
-
-    if (isXuat(loai)) {
-      if (tonInfo.tongNhap <= 0) return { error: "Mã chưa tồn" };
-      if (tonInfo.ton <= 0) return { error: "Mã đã hết tồn" };
-      if (kgGoc > tonInfo.ton) return { error: "Không đủ tồn: " + tonInfo.ton + " kg" };
-
-      ghiDong(sh, id, msp, qc, 1, kgGoc, loai, ngay, thoiGian);
-      return {
-        success: true,
-        cheDo: "xuat",
-        kgLuu: kgGoc,
-        kgGoc: kgGoc,
-        tongNhap: tonInfo.tongNhap,
-        tongXuat: lamTronKg(tonInfo.tongXuat + kgGoc),
-        ton: lamTronKg(tonInfo.ton - kgGoc)
-      };
-    }
-
-    return { error: "Không xác định loại" };
-  } catch (e) {
-    return { error: e.message };
+    const res = fn();
+    SpreadsheetApp.flush();
+    return res;
   } finally {
     try { lock.releaseLock(); } catch (eLock) {}
   }
 }
 
-// ─── Lưu kiểm kê batch ─────────────────────────────────────
-function luuKiemKe(data) {
-  const lock = LockService.getDocumentLock();
-  try {
-    lock.waitLock(30000);
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sh = ss.getSheetByName("KIỂM KÊ");
-    if (!sh) return { error: "Không tìm thấy sheet 'KIỂM KÊ'" };
+function luuGiaoDich(id, msp, ten, mau, ngay, loai, kg, thoiGian, hasOuterLock) {
+  return withDocLockQR_(function () {
+    try {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      const tenSheet = layTenSheet(loai);
+      if (!tenSheet) return { error: "Không xác định loại" };
 
-    if (data && Array.isArray(data) && data.length > 0) {
-      const rowsToInsert = data.map(row => {
+      const sh = ss.getSheetByName(tenSheet);
+      if (!sh) return { error: "Không tìm thấy sheet '" + tenSheet + "'" };
+
+      const cleanId = String(id || "").trim();
+      if (!cleanId) return { error: "Thiếu mã ID bao" };
+
+      const kgGoc = lamTronKg(parseKg(kg));
+      if (!isFinite(kgGoc) || kgGoc <= 0) return { error: "Kg không hợp lệ" };
+
+      const tonInfo = thongTinTon(cleanId);
+      const qc = ten; // Ráp biến ten truyền từ app (r.qc) làm cột QC
+
+      if (isNhap(loai)) {
+        if (tonInfo.ton > 0) {
+          return { error: "Mã " + cleanId + " đang còn tồn (" + tonInfo.ton + " kg), không thể nhập trùng" };
+        }
+        ghiDong(sh, cleanId, msp, qc, 1, kgGoc, loai, ngay, thoiGian);
+        return {
+          success: true,
+          cheDo: "nhapMoi",
+          kgLuu: kgGoc,
+          kgGoc: kgGoc,
+          tongNhap: lamTronKg(tonInfo.tongNhap + kgGoc),
+          tongXuat: tonInfo.tongXuat,
+          ton: lamTronKg(tonInfo.tongNhap + kgGoc - tonInfo.tongXuat)
+        };
+      }
+
+      if (isXuat(loai)) {
+        if (tonInfo.tongNhap <= 0) return { error: "Mã chưa tồn" };
+        if (tonInfo.ton <= 0) return { error: "Mã đã hết tồn" };
+        if (kgGoc > tonInfo.ton) return { error: "Không đủ tồn: " + tonInfo.ton + " kg" };
+
+        ghiDong(sh, cleanId, msp, qc, 1, kgGoc, loai, ngay, thoiGian);
+        return {
+          success: true,
+          cheDo: "xuat",
+          kgLuu: kgGoc,
+          kgGoc: kgGoc,
+          tongNhap: tonInfo.tongNhap,
+          tongXuat: lamTronKg(tonInfo.tongXuat + kgGoc),
+          ton: lamTronKg(tonInfo.ton - kgGoc)
+        };
+      }
+
+      return { error: "Không xác định loại" };
+    } catch (e) {
+      return { error: e.message };
+    }
+  }, hasOuterLock);
+}
+
+// ─── Lưu batch giao dịch Quét QR trong 1 khóa duy nhất, trả kết quả chi tiết từng dòng ───
+function luuGiaoDichBatch(rows, hasOuterLock) {
+  return withDocLockQR_(function () {
+    try {
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return { success: true, okCount: 0, failCount: 0, results: [] };
+      }
+      const results = [];
+      let okCount = 0;
+      let failCount = 0;
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i] || {};
+        const res = luuGiaoDich(
+          r.id,
+          r.msp,
+          r.ten,
+          r.mau,
+          r.ngay,
+          r.loai,
+          r.kg,
+          r.thoiGian,
+          true // Đã giữ document lock bên ngoài
+        );
+        const ok = !!(res && res.success && !res.error);
+        if (ok) okCount++;
+        else failCount++;
+        results.push({
+          index: i,
+          uid: r.uid || "",
+          id: String(r.id || "").trim(),
+          success: ok,
+          error: ok ? "" : (res && res.error ? res.error : "Lỗi không xác định")
+        });
+      }
+      return {
+        success: failCount === 0,
+        partial: okCount > 0 && failCount > 0,
+        okCount: okCount,
+        failCount: failCount,
+        results: results,
+        error: failCount > 0 && okCount === 0 ? (results[0].error || "Không có dòng nào được lưu") : ""
+      };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }, hasOuterLock);
+}
+
+// ─── Lưu kiểm kê batch (có chống trùng đa người dùng theo ID + Ngày) ───
+function luuKiemKe(data, hasOuterLock) {
+  return withDocLockQR_(function () {
+    try {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      const sh = ss.getSheetByName("KIỂM KÊ");
+      if (!sh) return { error: "Không tìm thấy sheet 'KIỂM KÊ'" };
+
+      if (!data || !Array.isArray(data) || data.length === 0) {
+        return { success: true, insertedCount: 0, skippedCount: 0 };
+      }
+
+      const existingKeys = {};
+      const lastRow = sh.getLastRow();
+      if (lastRow >= DATA_START_ROW) {
+        const startCheck = Math.max(DATA_START_ROW, lastRow - 3000);
+        const existingVals = sh.getRange(startCheck, 1, lastRow - startCheck + 1, 7).getValues();
+        for (let i = 0; i < existingVals.length; i++) {
+          const exId = String(existingVals[i][0] || "").trim().toLowerCase();
+          if (!exId) continue;
+          const exNgay = existingVals[i][6] instanceof Date
+            ? Utilities.formatDate(existingVals[i][6], Session.getScriptTimeZone(), "dd/MM/yyyy")
+            : String(existingVals[i][6] || "").trim();
+          existingKeys[exId + "|" + exNgay] = true;
+        }
+      }
+
+      const rowsToInsert = [];
+      let skippedCount = 0;
+      for (let i = 0; i < data.length; i++) {
+        const row = data[i];
+        if (!row) continue;
+        const cleanId = String(row.id || "").trim();
+        if (!cleanId) continue;
         const dNgay = formatNgay(row.ngay);
         const dGio = formatGio(row.thoiGian ? row.thoiGian : new Date());
-        return [row.id, row.msp, row.ten, 1, "", "Kiểm Kê", dNgay, dGio];
-      });
-      const startRow = Math.max(sh.getLastRow() + 1, DATA_START_ROW);
-      sh.getRange(startRow, 1, rowsToInsert.length, 8).setValues(rowsToInsert);
+        const key = cleanId.toLowerCase() + "|" + dNgay;
+        if (existingKeys[key]) {
+          skippedCount++;
+          continue;
+        }
+        existingKeys[key] = true;
+        rowsToInsert.push([cleanId, row.msp || "", row.ten || "", 1, "", "Kiểm Kê", dNgay, dGio]);
+      }
+
+      if (rowsToInsert.length > 0) {
+        const startRow = Math.max(sh.getLastRow() + 1, DATA_START_ROW);
+        sh.getRange(startRow, 1, rowsToInsert.length, 8).setValues(rowsToInsert);
+      }
+      return { success: true, insertedCount: rowsToInsert.length, skippedCount: skippedCount };
+    } catch (e) {
+      return { error: e.message };
     }
-    return { success: true };
-  } catch(e) {
-    return { error: e.message };
-  } finally {
-    try { lock.releaseLock(); } catch (eLock) {}
-  }
+  }, hasOuterLock);
 }
 
-function luuCX1(data) {
-  const lock = LockService.getDocumentLock();
-  try {
-    lock.waitLock(30000);
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    let sh = ss.getSheetByName("CX1");
-    if (!sh) return { error: "Không tìm thấy sheet 'CX1'" };
+function luuCX1(data, hasOuterLock) {
+  return withDocLockQR_(function () {
+    try {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      let sh = ss.getSheetByName("CX1");
+      if (!sh) return { error: "Không tìm thấy sheet 'CX1'" };
 
-    if (data && Array.isArray(data) && data.length > 0) {
-      const lastRow = sh.getLastRow();
-      const startRow = Math.max(lastRow + 1, 5); // Đổ dữ liệu từ hàng 5 trở đi
+      if (data && Array.isArray(data) && data.length > 0) {
+        const lastRow = sh.getLastRow();
+        const startRow = Math.max(lastRow + 1, 5); // Đổ dữ liệu từ hàng 5 trở đi
 
-      const rowsToInsert = data.map(r => {
-        const msp = String(r.msp || r.MSP || "").trim();
-        const qc = String(r.qc || r.QC || "").trim();
-        // Lấy số bao an toàn từ bất kỳ biến nào truyền sang
-        const bao = r.bao || r.Bao || r.soLuong || r.SoLuong || r.soBao || r.sl || 1;
-        const kg = Math.round((parseFloat(r.kg || r.KG) || 0) * 10) / 10;
-        
-        let dNgay = "";
-        const rawDate = r.date || r.Date || r.ngay || r.Ngay;
-        if (rawDate) {
-          const s = String(rawDate).trim();
-          const parts = s.split("-");
-          if (parts.length === 3 && parts[0].length === 4) {
-            dNgay = parts[2] + "/" + parts[1] + "/" + parts[0];
+        const rowsToInsert = data.map(r => {
+          const msp = String(r.msp || r.MSP || "").trim();
+          const qc = String(r.qc || r.QC || "").trim();
+          // Lấy số bao an toàn từ bất kỳ biến nào truyền sang
+          const bao = r.bao || r.Bao || r.soLuong || r.SoLuong || r.soBao || r.sl || 1;
+          const kg = Math.round((parseFloat(r.kg || r.KG) || 0) * 10) / 10;
+          
+          let dNgay = "";
+          const rawDate = r.date || r.Date || r.ngay || r.Ngay;
+          if (rawDate) {
+            const s = String(rawDate).trim();
+            const parts = s.split("-");
+            if (parts.length === 3 && parts[0].length === 4) {
+              dNgay = parts[2] + "/" + parts[1] + "/" + parts[0];
+            } else {
+              dNgay = s;
+            }
           } else {
-            dNgay = s;
+            dNgay = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy");
           }
-        } else {
-          dNgay = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy");
-        }
 
-        return [msp, qc, bao, kg, dNgay];
-      });
+          return [msp, qc, bao, kg, dNgay];
+        });
 
-      // Đổ đúng từ Cột 2 (Cột B: MSP) đến Cột 6 (Cột F: Date)
-      sh.getRange(startRow, 2, rowsToInsert.length, 5).setValues(rowsToInsert);
+        // Đổ đúng từ Cột 2 (Cột B: MSP) đến Cột 6 (Cột F: Date)
+        sh.getRange(startRow, 2, rowsToInsert.length, 5).setValues(rowsToInsert);
+      }
+      
+      return { success: true };
+    } catch (e) {
+      return { error: "Lỗi ghi Sheet: " + e.message };
     }
-    
-    return { success: true };
-  } catch(e) {
-    return { error: "Lỗi ghi Sheet: " + e.message };
-  } finally {
-    try { lock.releaseLock(); } catch (eLock) {}
-  }
+  }, hasOuterLock);
 }
 
 function layDanhSachQC() {
@@ -484,64 +577,97 @@ function layTonChuaXuatCX1(payload) {
   }
 }
 
-function danhDauXuatCX1(payload) {
-  const lock = LockService.getDocumentLock();
-  try {
-    lock.waitLock(30000);
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sh = ss.getSheetByName("CX1");
-    if (!sh) return { success: false, message: "Không tìm thấy sheet CX1" };
+function danhDauXuatCX1(payload, hasOuterLock) {
+  return withDocLockQR_(function () {
+    try {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      const sh = ss.getSheetByName("CX1");
+      if (!sh) return { success: false, message: "Không tìm thấy sheet CX1" };
 
-    const marks = (payload && payload.marks) ? payload.marks : [];
-    if (!Array.isArray(marks) || marks.length === 0) {
-      return { success: true, count: 0 };
-    }
+      const marks = (payload && payload.marks) ? payload.marks : [];
+      if (!Array.isArray(marks) || marks.length === 0) {
+        return { success: true, count: 0, skippedCount: 0, errors: [] };
+      }
 
-    const defaultNgay = formatNgayDayDuCX1_(payload && payload.dateStr);
-    const defaultLoai = String((payload && payload.loaiText) || "Đã xuất").trim();
+      const defaultNgay = formatNgayDayDuCX1_(payload && payload.dateStr);
+      const defaultLoai = String((payload && payload.loaiText) || "Đã xuất").trim();
+      const lastRow = sh.getLastRow();
+      let updatedCount = 0;
+      let skippedCount = 0;
+      const errors = [];
 
-    for (let i = 0; i < marks.length; i++) {
-      const m = marks[i];
-      if (!m) continue;
-      const row = Number(m.row || m.lotRow);
-      if (!Number.isInteger(row) || row < 5) continue;
-
-      const mNgay = m.ngayXuat ? formatNgayDayDuCX1_(m.ngayXuat) : defaultNgay;
-      const mLoai = String(m.loaiText || defaultLoai).trim();
-
-      if (m.type === "LOT" && !m.isPartial) {
-        sh.getRange(row, 7, 1, 4).setValues([["ĐÃ XUẤT", mNgay, mLoai, ""]]);
-      } else {
-        const rowData = sh.getRange(row, 2, 1, 9).getValues()[0];
-        let conBao = Number(rowData[2]) || 0;
-        let conKg = Math.round((parseFloat(rowData[3]) || 0) * 100) / 100;
-        const trangThaiG = String(rowData[5] || "").trim().toUpperCase();
-        const tonJ = String(rowData[8] || "").trim();
-        if (trangThaiG === "CÒN" && tonJ) {
-          const match = tonJ.match(/^([\d.]+)\((\d+)\)$/);
-          if (match) {
-            conKg = Math.round((parseFloat(match[1]) || 0) * 100) / 100;
-            conBao = parseInt(match[2], 10) || 0;
-          }
+      for (let i = 0; i < marks.length; i++) {
+        const m = marks[i];
+        if (!m) continue;
+        const row = Number(m.row || m.lotRow);
+        if (!Number.isInteger(row) || row < 5 || row > lastRow) {
+          skippedCount++;
+          errors.push("Dòng CX1 không hợp lệ: " + row);
+          continue;
         }
-        const baoXuat = Number(m.bao) || 1;
-        const kgXuat = Math.round((parseFloat(m.kg) || 0) * 100) / 100;
-        const newBao = conBao - baoXuat;
-        const newKg = Math.round((conKg - kgXuat) * 100) / 100;
-        if (newBao <= 0 || newKg <= 0.05) {
+
+        const rowData = sh.getRange(row, 2, 1, 9).getValues()[0];
+        const rowMsp = String(rowData[0] || "").trim();
+        const reqMsp = String(m.msp || "").trim();
+        if (reqMsp && rowMsp && rowMsp !== reqMsp) {
+          skippedCount++;
+          errors.push("Dòng " + row + " lệch MSP (Sheet: " + rowMsp + ", yêu cầu: " + reqMsp + ")");
+          continue;
+        }
+
+        const trangThaiG = String(rowData[5] || "").trim().toUpperCase();
+        if (trangThaiG === "ĐÃ XUẤT" || trangThaiG === "DA XUAT") {
+          skippedCount++;
+          errors.push("Dòng " + row + " đã được đánh dấu ĐÃ XUẤT trước đó");
+          continue;
+        }
+
+        const mNgay = m.ngayXuat ? formatNgayDayDuCX1_(m.ngayXuat) : defaultNgay;
+        const mLoai = String(m.loaiText || defaultLoai).trim();
+
+        if (m.type === "LOT" && !m.isPartial) {
           sh.getRange(row, 7, 1, 4).setValues([["ĐÃ XUẤT", mNgay, mLoai, ""]]);
+          updatedCount++;
         } else {
-          sh.getRange(row, 7, 1, 4).setValues([["CÒN", mNgay, mLoai, newKg + "(" + newBao + ")"]]);
+          let conBao = Number(rowData[2]) || 0;
+          let conKg = Math.round((parseFloat(rowData[3]) || 0) * 100) / 100;
+          const tonJ = String(rowData[8] || "").trim();
+          if (trangThaiG === "CÒN" && tonJ) {
+            const match = tonJ.match(/^([\d.]+)\((\d+)\)$/);
+            if (match) {
+              conKg = Math.round((parseFloat(match[1]) || 0) * 100) / 100;
+              conBao = parseInt(match[2], 10) || 0;
+            }
+          }
+          const baoXuat = Number(m.bao);
+          const kgXuat = Math.round((parseFloat(m.kg) || 0) * 100) / 100;
+          if (!isFinite(baoXuat) || baoXuat <= 0 || !isFinite(kgXuat) || kgXuat < 0) {
+            skippedCount++;
+            errors.push("Dòng " + row + " số bao/kg xuất không hợp lệ");
+            continue;
+          }
+          const newBao = conBao - baoXuat;
+          const newKg = Math.round((conKg - kgXuat) * 100) / 100;
+          if (newBao <= 0 || newKg <= 0.05) {
+            sh.getRange(row, 7, 1, 4).setValues([["ĐÃ XUẤT", mNgay, mLoai, ""]]);
+          } else {
+            sh.getRange(row, 7, 1, 4).setValues([["CÒN", mNgay, mLoai, newKg + "(" + newBao + ")"]]);
+          }
+          updatedCount++;
         }
       }
-    }
 
-    return { success: true, count: marks.length };
-  } catch (err) {
-    return { success: false, message: "Lỗi đánh dấu CX1: " + err.message };
-  } finally {
-    try { lock.releaseLock(); } catch (eLock) {}
-  }
+      return {
+        success: updatedCount > 0 || errors.length === 0,
+        count: updatedCount,
+        skippedCount: skippedCount,
+        errors: errors,
+        message: (updatedCount === 0 && errors.length > 0) ? errors[0] : ""
+      };
+    } catch (err) {
+      return { success: false, message: "Lỗi đánh dấu CX1: " + err.message };
+    }
+  }, hasOuterLock);
 }
 
 function kiemTraTokenTuyChonQR_(body) {
@@ -565,48 +691,62 @@ function doPost(e) {
     }
     const action = body.action;
 
-    // Chống ghi trùng (Idempotency) trong 10 phút khi mạng 4G chập chờn gây gửi lại
-    const isMutating = action === "luuKiemKe" || action === "luuCX1" || action === "danhDauXuatCX1" || action === "luuGiaoDich";
-    const reqId = (isMutating && body.requestId) ? ("idem_qr_" + String(body.requestId).slice(0, 80)) : "";
-    let cache = null;
-    if (reqId) {
-      try {
-        cache = CacheService.getScriptCache();
-        const cached = cache.get(reqId);
-        if (cached) {
-          return ContentService.createTextOutput(cached).setMimeType(ContentService.MimeType.JSON);
-        }
-      } catch (eCache) { cache = null; }
-    }
-
-    let resObj = null;
+    // Các action chỉ đọc không cần document lock
     if (action === "layDanhSachQC") return reply(layDanhSachQC());
     if (action === "getInfo") return reply(getInfo(body.msp));
     if (action === "taoNhieuID") return reply(taoNhieuID(body.soLuong));
     if (action === "kiemTraQR") return reply(kiemTraQR(body.id, body.msp, body.loai));
-    if (action === "luuKiemKe") resObj = luuKiemKe(body.data);
-    else if (action === "luuCX1") resObj = luuCX1(body.data);
-    else if (action === "layTonChuaXuatCX1") return reply(layTonChuaXuatCX1(body.payload));
-    else if (action === "danhDauXuatCX1") resObj = danhDauXuatCX1(body.payload);
-    else if (action === "luuGiaoDich") {
-      resObj = luuGiaoDich(
-        body.id,
-        body.msp,
-        body.ten,
-        body.mau,
-        body.ngay,
-        body.loai,
-        body.kg,
-        body.thoiGian // Nhận thêm thời gian truyền từ app
-      );
-    } else {
+    if (action === "layTonChuaXuatCX1") return reply(layTonChuaXuatCX1(body.payload));
+
+    // Các action ghi dữ liệu: giữ LockService BAO NGOÀI cả kiểm tra CacheService Idempotency
+    const isMutating = action === "luuKiemKe" || action === "luuCX1" || action === "danhDauXuatCX1" || action === "luuGiaoDich" || action === "luuGiaoDichBatch";
+    if (!isMutating) {
       return reply({ error: "Không rõ action" });
     }
 
-    if (reqId && cache && resObj && !resObj.error) {
-      try { cache.put(reqId, JSON.stringify(resObj), 600); } catch (ePut) {}
+    const reqId = body.requestId ? ("idem_qr_" + String(body.requestId).slice(0, 80)) : "";
+    const out = withDocLockQR_(function () {
+      let cache = null;
+      if (reqId) {
+        try {
+          cache = CacheService.getScriptCache();
+          const cached = cache.get(reqId);
+          if (cached) {
+            return { _rawJson: cached };
+          }
+        } catch (eCache) { cache = null; }
+      }
+
+      let resObj = null;
+      if (action === "luuKiemKe") resObj = luuKiemKe(body.data, true);
+      else if (action === "luuCX1") resObj = luuCX1(body.data, true);
+      else if (action === "danhDauXuatCX1") resObj = danhDauXuatCX1(body.payload, true);
+      else if (action === "luuGiaoDichBatch") resObj = luuGiaoDichBatch(body.rows || body.data, true);
+      else if (action === "luuGiaoDich") {
+        resObj = luuGiaoDich(
+          body.id,
+          body.msp,
+          body.ten,
+          body.mau,
+          body.ngay,
+          body.loai,
+          body.kg,
+          body.thoiGian,
+          true
+        );
+      }
+
+      SpreadsheetApp.flush();
+      if (reqId && cache && resObj && !resObj.error && resObj.success !== false) {
+        try { cache.put(reqId, JSON.stringify(resObj), 600); } catch (ePut) {}
+      }
+      return resObj;
+    }, false);
+
+    if (out && out._rawJson) {
+      return ContentService.createTextOutput(out._rawJson).setMimeType(ContentService.MimeType.JSON);
     }
-    return reply(resObj);
+    return reply(out);
   } catch (err) {
     return reply({ error: "Lỗi xử lý request: " + err.message });
   }
@@ -624,10 +764,7 @@ function doOptions(e) {
 }
 
 function doGet(e) {
-  const key = e.parameter.key;
-  let role = "user";
-  if (key === "admin") role = "admin";
   const html = HtmlService.createTemplateFromFile("index");
-  html.role = role;
+  html.role = "user";
   return html.evaluate();
 }

@@ -1,12 +1,21 @@
 // ── Web App Core v20260809-ultra ──────────────────────────
-const API = "https://script.google.com/macros/s/AKfycbzXjzccld3X04iJgIpEvKm01in0QT0i7tkjar_oJ6K5-sBGdm9xibe7Mu4UB3mWtha5-w/exec";
+const API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && window.APP_CONFIG.ENDPOINTS.APP_QR)
+  || "https://script.google.com/macros/s/AKfycbzXjzccld3X04iJgIpEvKm01in0QT0i7tkjar_oJ6K5-sBGdm9xibe7Mu4UB3mWtha5-w/exec";
 
 async function callAPI(body, timeoutMs = 30000) {
+  if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
+    try {
+      return await window.APP_CONFIG.postGas("APP_QR", body, { timeoutMs });
+    } catch (err) {
+      return { error: (err && err.message) || "Mất kết nối mạng, vui lòng thử lại.", isNetwork: !!(err && err.isNetwork) };
+    }
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(API, {
       method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(body),
       redirect: "follow",
       signal: controller.signal
@@ -16,14 +25,14 @@ async function callAPI(body, timeoutMs = 30000) {
     try {
       return JSON.parse(text);
     } catch (parseErr) {
-      return { error: "Máy chủ phản hồi chậm hoặc gián đoạn (Timeout), vui lòng thử lại." };
+      return { error: "Máy chủ phản hồi chậm hoặc gián đoạn (Timeout), vui lòng thử lại.", isNetwork: true };
     }
   } catch (err) {
     clearTimeout(timer);
     if (err.name === "AbortError") {
-      return { error: "Quá thời gian chờ máy chủ (Timeout 30s), vui lòng thử lại." };
+      return { error: "Quá thời gian chờ máy chủ (Timeout 30s), vui lòng thử lại.", isNetwork: true };
     }
-    return { error: "Mất kết nối mạng, vui lòng thử lại." };
+    return { error: "Mất kết nối mạng, vui lòng thử lại.", isNetwork: true };
   }
 }
 
@@ -653,6 +662,14 @@ window.addEventListener("click", pushChanThoatState, { once: true });
 function handlePopStateThoat(e) {
   if (isExitingApp) return;
 
+  // 0. Nếu đang gửi dữ liệu API (#overlay-loading) -> CHẶN thoát để tránh gián đoạn giữa chừng
+  const loadingOverlay = document.getElementById("overlay-loading");
+  if (loadingOverlay && (loadingOverlay.classList.contains("show") || window.getComputedStyle(loadingOverlay).display === "flex")) {
+    if (typeof showCanhBao === "function") showCanhBao("Đang xử lý dữ liệu, vui lòng chờ hoàn tất...", "warning");
+    setTimeout(pushChanThoatState, 10);
+    return;
+  }
+
   // 1. Nếu đang mở bàn phím ảo custom -> đóng bàn phím trước
   const openBp = document.querySelector(".cx5-bp-panel.show");
   if (openBp) {
@@ -661,13 +678,56 @@ function handlePopStateThoat(e) {
     return;
   }
 
-  // 2. Nếu đang mở overlay / modal -> đóng overlay trước
-  const openOverlay = document.querySelector(".overlay.show, .cx5-xoay-overlay.show");
-  if (openOverlay) {
-    openOverlay.classList.remove("show");
-    if (typeof dongSuaLuotCX5 === "function") dongSuaLuotCX5();
-    if (typeof dongDcChiTietCX5 === "function") dongDcChiTietCX5();
-    if (typeof dongXoayCX5 === "function") dongXoayCX5();
+  // 2. Đóng đúng modal trên cùng theo thứ tự ưu tiên z-index (KHÔNG đóng nhầm modal bên dưới và gọi đúng callback hủy)
+  const elThoat = document.getElementById("overlay-thoat");
+  if (elThoat && elThoat.classList.contains("show")) {
+    khongThoatApp();
+    return;
+  }
+  const elPrompt = document.getElementById("app-overlay-prompt");
+  if (elPrompt && elPrompt.classList.contains("show")) {
+    dongPromptApp(false);
+    setTimeout(pushChanThoatState, 10);
+    return;
+  }
+  const elAppXacNhan = document.getElementById("app-overlay-xacnhan");
+  if (elAppXacNhan && elAppXacNhan.classList.contains("show")) {
+    dongXacNhanApp(false);
+    setTimeout(pushChanThoatState, 10);
+    return;
+  }
+  const elCx5XacNhan = document.getElementById("cx5-overlay-xacnhan");
+  if (elCx5XacNhan && elCx5XacNhan.classList.contains("show")) {
+    if (typeof dongXacNhanCX5 === "function") dongXacNhanCX5(false);
+    else elCx5XacNhan.classList.remove("show");
+    setTimeout(pushChanThoatState, 10);
+    return;
+  }
+  const elThemeModal = document.getElementById("modal-theme");
+  if (elThemeModal && elThemeModal.classList.contains("active")) {
+    if (typeof window.dongModalTheme === "function") window.dongModalTheme();
+    else { elThemeModal.classList.remove("active"); elThemeModal.style.display = "none"; }
+    setTimeout(pushChanThoatState, 10);
+    return;
+  }
+  const elSheetModal = document.getElementById("modal-overlay");
+  if (elSheetModal && elSheetModal.classList.contains("active")) {
+    elSheetModal.classList.remove("active");
+    setTimeout(pushChanThoatState, 10);
+    return;
+  }
+
+  const openOverlays = Array.from(document.querySelectorAll(".overlay.show, .cx5-xoay-overlay.show"))
+    .filter(el => el.id !== "overlay-loading");
+  if (openOverlays.length > 0) {
+    const topOverlay = openOverlays[openOverlays.length - 1];
+    if (topOverlay.id === "cx5-overlay-sualuot" && typeof dongSuaLuotCX5 === "function") dongSuaLuotCX5();
+    else if (topOverlay.id === "cx5-overlay-dc-chitiet" && typeof dongDcChiTietCX5 === "function") dongDcChiTietCX5();
+    else if (topOverlay.classList.contains("cx5-xoay-overlay") && typeof dongXoayCX5 === "function") dongXoayCX5();
+    else if (topOverlay.id === "cx5-overlay-nguongoc" && typeof dongNguonGocCX5 === "function") dongNguonGocCX5();
+    else if (topOverlay.id === "cx5-overlay-chitiet-lichsu" && typeof dongChiTietLichSuCX5 === "function") dongChiTietLichSuCX5();
+    else if (topOverlay.id === "cx1-nhap-tay-modal" && typeof window.dongNhapTayCX1 === "function") window.dongNhapTayCX1();
+    else topOverlay.classList.remove("show");
     setTimeout(pushChanThoatState, 10);
     return;
   }
@@ -927,6 +987,57 @@ const videoFrameCbMap = {};
 const boundingBoxTimerMap = {};
 const cameraGenMap = {};
 const lastTapFocusMap = {};
+let _qrBarcodeDetectorSupportCache = null;
+
+// Gỡ listener chạm khung ngắm sạch sẽ khi tắt/ngủ camera (chống rò rỉ closure và trùng listener)
+function goListenerTuongTacCamera_(videoEl) {
+  if (!videoEl) return;
+  try {
+    if (videoEl.__camTapHandler && videoEl.__camTapTarget) {
+      videoEl.__camTapTarget.removeEventListener(videoEl.__camTapEvent || 'pointerdown', videoEl.__camTapHandler);
+    }
+  } catch (e) { }
+  videoEl.__camTapHandler = null;
+  videoEl.__camTapTarget = null;
+  videoEl.__camTapEvent = null;
+  videoEl.onclick = null;
+  videoEl.ontouchstart = null;
+}
+
+// Tính kích thước canvas quét giữ ĐÚNG tỷ lệ thực dọc/ngang của videoEl (tránh méo QR khi cầm dọc 600x800)
+function tinhKichThuocCanvasQuet_(vw, vh, maxEdge) {
+  const edge = maxEdge || 480;
+  if (!vw || !vh) return { w: edge, h: Math.round(edge * 0.75) };
+  if (vw >= vh) {
+    const w = Math.min(vw, edge);
+    return { w: Math.max(160, Math.round(w)), h: Math.max(120, Math.round(w * (vh / vw))) };
+  }
+  const h = Math.min(vh, edge);
+  return { w: Math.max(120, Math.round(h * (vw / vh))), h: Math.max(160, Math.round(h)) };
+}
+
+// Kiểm tra chắc chắn BarcodeDetector có hỗ trợ định dạng 'qr_code' (cache kết quả 1 lần)
+async function kiemTraHoTroBarcodeDetectorQR_() {
+  if (_qrBarcodeDetectorSupportCache !== null) return _qrBarcodeDetectorSupportCache;
+  if (typeof window === 'undefined' || !('BarcodeDetector' in window)) {
+    _qrBarcodeDetectorSupportCache = false;
+    return false;
+  }
+  try {
+    if (typeof BarcodeDetector.getSupportedFormats === 'function') {
+      const fmts = await BarcodeDetector.getSupportedFormats();
+      if (Array.isArray(fmts)) {
+        _qrBarcodeDetectorSupportCache = fmts.includes('qr_code');
+        return _qrBarcodeDetectorSupportCache;
+      }
+    }
+    _qrBarcodeDetectorSupportCache = true;
+    return true;
+  } catch (e) {
+    _qrBarcodeDetectorSupportCache = false;
+    return false;
+  }
+}
 
 // Xóa cache kích thước khung video khi xoay màn hình / đổi kích thước cửa sổ
 window.addEventListener('resize', () => {
@@ -937,6 +1048,8 @@ function choCameraNgu(videoId) {
   const videoEl = document.getElementById(videoId);
   if (!videoEl || !videoEl.srcObject) return;
 
+  // Tăng mã thế hệ để chặn mọi vòng lặp / khởi tạo dở dang còn sót
+  cameraGenMap[videoId] = (cameraGenMap[videoId] || 0) + 1;
   cameraSleepingMap[videoId] = true;
 
   if (cameraSleepTimerMap[videoId]) {
@@ -954,11 +1067,29 @@ function choCameraNgu(videoId) {
     videoFrameCbMap[videoId] = null;
   }
 
+  if (window._torchSafetyTimers && window._torchSafetyTimers[videoId]) {
+    clearTimeout(window._torchSafetyTimers[videoId]);
+    window._torchSafetyTimers[videoId] = null;
+  }
+
+  goListenerTuongTacCamera_(videoEl);
+
   // Giải phóng phần cứng camera để máy mát và tiết kiệm pin
   try {
     videoEl.srcObject.getTracks().forEach(t => { try { t.stop(); } catch (e) { } });
     videoEl.srcObject = null;
   } catch (e) { }
+
+  // Đồng bộ tắt trạng thái đèn pin & nhả KeepScreenOn để màn hình có thể tắt tiết kiệm pin
+  if (window.denPinMap) window.denPinMap[videoId] = false;
+  if (window.denPinGiuMap) window.denPinGiuMap[videoId] = false;
+  if (typeof capNhatNutDenPin === "function") capNhatNutDenPin(videoId, false);
+  if (window.AndroidNative && typeof window.AndroidNative.setKeepScreenOn === "function") {
+    try { window.AndroidNative.setKeepScreenOn(false); } catch (e) { }
+  }
+  if (window.__PERF_LAB_ENABLED && window.PerfProbe && typeof window.PerfProbe.recordCameraStop === "function") {
+    try { window.PerfProbe.recordCameraStop(videoId); } catch (e) { }
+  }
 
   hienSleepOverlayCamera(videoId);
 }
@@ -1222,11 +1353,11 @@ async function moLuongCameraDungHuong() {
 }
 const layCameraStream = moLuongCameraDungHuong;
 
-// Kích tái lấy nét chủ động khi người dùng chạm khung ngắm (Tap-to-Focus có cooldown 2s, KHÔNG auto-pulse)
+// Kích tái lấy nét chủ động khi người dùng chạm khung ngắm (Tap-to-Focus có cooldown 2.5s, KHÔNG auto-pulse)
 async function kichTaiLayNetTap_(videoId, stream) {
   if (!stream) return;
   const now = Date.now();
-  if (lastTapFocusMap[videoId] && (now - lastTapFocusMap[videoId]) < 2000) return;
+  if (lastTapFocusMap[videoId] && (now - lastTapFocusMap[videoId]) < 2500) return;
   lastTapFocusMap[videoId] = now;
   try {
     const track = stream.getVideoTracks()[0];
@@ -1239,7 +1370,7 @@ async function kichTaiLayNetTap_(videoId, stream) {
         if (track.readyState === 'live') {
           track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         }
-      }, 300);
+      }, 650);
     } else if (caps.focusMode.includes('continuous')) {
       await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
     }
@@ -1334,15 +1465,19 @@ function veKhungBoundingBoxQR(videoId, codeObj, srcW, srcH) {
     canvas.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:4;';
     videoEl.parentElement.appendChild(canvas);
   }
-  let rw = 0, rh = 0;
+  let rw = 0, rh = 0, objectFit = 'cover';
   if (videoEl.__rectCache && videoEl.__rectCache.rw > 0 && videoEl.__rectCache.rh > 0) {
     rw = videoEl.__rectCache.rw;
     rh = videoEl.__rectCache.rh;
+    objectFit = videoEl.__rectCache.objectFit || 'cover';
   } else {
     const rect = videoEl.getBoundingClientRect();
     rw = Math.round(rect.width);
     rh = Math.round(rect.height);
-    if (rw > 0 && rh > 0) videoEl.__rectCache = { rw, rh };
+    try {
+      objectFit = (window.getComputedStyle && window.getComputedStyle(videoEl).objectFit) || 'cover';
+    } catch (e) { objectFit = 'cover'; }
+    if (rw > 0 && rh > 0) videoEl.__rectCache = { rw, rh, objectFit };
   }
   if (!rw || !rh) return;
 
@@ -1355,8 +1490,24 @@ function veKhungBoundingBoxQR(videoId, codeObj, srcW, srcH) {
 
   const vw = srcW || videoEl.videoWidth || 800;
   const vh = srcH || videoEl.videoHeight || 600;
-  const scaleX = rw / vw;
-  const scaleY = rh / vh;
+  // Tính chuẩn tọa độ khung xanh theo đúng chế độ object-fit (cover / contain / fill)
+  let scaleX = rw / vw;
+  let scaleY = rh / vh;
+  let offsetX = 0;
+  let offsetY = 0;
+  if (objectFit === 'cover') {
+    const coverScale = Math.max(scaleX, scaleY);
+    scaleX = coverScale;
+    scaleY = coverScale;
+    offsetX = (rw - vw * coverScale) * 0.5;
+    offsetY = (rh - vh * coverScale) * 0.5;
+  } else if (objectFit === 'contain') {
+    const containScale = Math.min(scaleX, scaleY);
+    scaleX = containScale;
+    scaleY = containScale;
+    offsetX = (rw - vw * containScale) * 0.5;
+    offsetY = (rh - vh * containScale) * 0.5;
+  }
 
   ctx.strokeStyle = '#22c55e';
   ctx.lineWidth = 3;
@@ -1364,17 +1515,17 @@ function veKhungBoundingBoxQR(videoId, codeObj, srcW, srcH) {
 
   if (codeObj.cornerPoints && codeObj.cornerPoints.length >= 4) {
     ctx.beginPath();
-    ctx.moveTo(codeObj.cornerPoints[0].x * scaleX, codeObj.cornerPoints[0].y * scaleY);
+    ctx.moveTo(codeObj.cornerPoints[0].x * scaleX + offsetX, codeObj.cornerPoints[0].y * scaleY + offsetY);
     for (let i = 1; i < codeObj.cornerPoints.length; i++) {
-      ctx.lineTo(codeObj.cornerPoints[i].x * scaleX, codeObj.cornerPoints[i].y * scaleY);
+      ctx.lineTo(codeObj.cornerPoints[i].x * scaleX + offsetX, codeObj.cornerPoints[i].y * scaleY + offsetY);
     }
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
   } else if (codeObj.boundingBox) {
     const b = codeObj.boundingBox;
-    const x = b.x * scaleX;
-    const y = b.y * scaleY;
+    const x = b.x * scaleX + offsetX;
+    const y = b.y * scaleY + offsetY;
     const w = b.width * scaleX;
     const h = b.height * scaleY;
     ctx.strokeRect(x, y, w, h);
@@ -1461,6 +1612,7 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
 
   let lastScanSuccessTime = Date.now();
   const huyStreamMoCoi_ = (st) => {
+    goListenerTuongTacCamera_(videoEl);
     if (st) {
       st.getTracks().forEach(t => { try { t.stop(); } catch (e) { } });
     }
@@ -1526,8 +1678,16 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
       try { window.AndroidNative.setKeepScreenOn(true); } catch (e) { }
     }
 
-    // Cơ chế chống kẹt khung play, Tap-to-Focus (cooldown 2s) & Reset Sleep Timer khi người dùng chạm vào màn hình
-    const onUserInteraction = () => {
+    // Cơ chế chống kẹt khung play, Tap-to-Focus (chỉ ăn trên vùng video thuần túy, không bị nút HUD kích nhầm) & Reset Sleep Timer
+    goListenerTuongTacCamera_(videoEl);
+    const tapTarget = videoEl.parentElement || videoEl;
+    const tapEvent = (typeof window !== 'undefined' && 'PointerEvent' in window) ? 'pointerdown' : 'click';
+    const onUserInteraction = (e) => {
+      if (e && e.target && typeof e.target.closest === 'function') {
+        if (e.target.closest('button, input, a, .cam-hud-top-left, .cam-hud-top-right, .cam-hud-bottom, .cam-sleep-overlay, .cam-pause-overlay, .cam-manual-bar')) {
+          return;
+        }
+      }
       if (cameraSleepingMap[videoId]) {
         danhThucCamera(videoId);
         return;
@@ -1541,37 +1701,38 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
       }
       resetSleepTimerCamera(videoId);
     };
-    videoEl.onclick = onUserInteraction;
-    videoEl.ontouchstart = onUserInteraction;
-    if (videoEl.parentElement) {
-      videoEl.parentElement.onclick = onUserInteraction;
-      videoEl.parentElement.ontouchstart = onUserInteraction;
-    }
+    tapTarget.addEventListener(tapEvent, onUserInteraction, { passive: true });
+    videoEl.__camTapHandler = onUserInteraction;
+    videoEl.__camTapTarget = tapTarget;
+    videoEl.__camTapEvent = tapEvent;
 
-    // Kích hoạt Continuous Autofocus
+    // Kích hoạt Continuous Autofocus & xác minh hỗ trợ BarcodeDetector ('qr_code')
     const _perfAfT0 = _perfT0 ? performance.now() : 0;
     await batContinuousAutofocus(stream);
     const _perfAfMs = _perfAfT0 ? (performance.now() - _perfAfT0) : null;
+    const hoTroNativeQR = await kiemTraHoTroBarcodeDetectorQR_();
 
     if (cameraGenMap[videoId] !== myGen) {
       huyStreamMoCoi_(stream);
       return null;
     }
 
+    const _trackInit = stream.getVideoTracks()[0];
+    const _settingsInit = (_trackInit && typeof _trackInit.getSettings === 'function') ? _trackInit.getSettings() : {};
+    const _capsInit = (_trackInit && typeof _trackInit.getCapabilities === 'function') ? _trackInit.getCapabilities() : {};
+    const streamFps = Math.max(10, Math.min(60, Number(_settingsInit.frameRate) || 15));
+
     if (_perfT0 && window.PerfProbe) {
       try {
-        const _tr = stream.getVideoTracks()[0];
-        const _st = (_tr && typeof _tr.getSettings === 'function') ? _tr.getSettings() : {};
-        const _cp = (_tr && typeof _tr.getCapabilities === 'function') ? _tr.getCapabilities() : {};
         window.PerfProbe.recordCameraOpen(videoId, {
           openMs: performance.now() - _perfT0,
           afMs: _perfAfMs,
-          decoder: ('BarcodeDetector' in window) ? 'BarcodeDetector' : 'ZXing',
-          resolution: (_st.width && _st.height) ? (_st.width + 'x' + _st.height) : ((videoEl.videoWidth || 0) + 'x' + (videoEl.videoHeight || 0)),
-          frameRate: _st.frameRate || null,
-          focusMode: _st.focusMode || null,
-          exposureMode: _st.exposureMode || null,
-          capabilities: { focusModes: _cp.focusMode || null, torch: !!_cp.torch }
+          decoder: hoTroNativeQR ? 'BarcodeDetector' : 'ZXing',
+          resolution: (_settingsInit.width && _settingsInit.height) ? (_settingsInit.width + 'x' + _settingsInit.height) : ((videoEl.videoWidth || 0) + 'x' + (videoEl.videoHeight || 0)),
+          frameRate: _settingsInit.frameRate || null,
+          focusMode: _settingsInit.focusMode || null,
+          exposureMode: _settingsInit.exposureMode || null,
+          capabilities: { focusModes: _capsInit.focusMode || null, torch: !!_capsInit.torch }
         });
       } catch (ePerf) {}
     }
@@ -1581,34 +1742,37 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
 
     // Hiển thị nút đèn pin nếu thiết bị hỗ trợ và khôi phục đèn nếu trước đó đang bật
     try {
-      const track = stream.getVideoTracks()[0];
-      const capabilities = (track && typeof track.getCapabilities === "function") ? track.getCapabilities() : {};
       const shortId = videoId.replace('-reader', '').replace('reader', 'qr');
       const btns = document.querySelectorAll(`[onclick*="${videoId}"][onclick*="toggleFlashlightHUD"], #btn-flash-${shortId}`);
       btns.forEach(btn => {
-        btn.style.display = capabilities.torch ? "inline-flex" : "none";
+        btn.style.display = _capsInit.torch ? "inline-flex" : "none";
       });
-      if (capabilities.torch && window.denPinMap && window.denPinMap[videoId]) {
-        await track.applyConstraints({ advanced: [{ torch: true }] });
+      if (_capsInit.torch && window.denPinMap && window.denPinMap[videoId] && _trackInit) {
+        await _trackInit.applyConstraints({ advanced: [{ torch: true }] });
         if (typeof capNhatNutDenPin === "function") capNhatNutDenPin(videoId, true);
       }
     } catch (eTorch) { }
+
+    // Lưu streamFps lên phần tử để vòng lặp bên dưới sử dụng khi thiếu rVFC
+    videoEl.__streamFps = streamFps;
+    videoEl.__hoTroNativeQR = hoTroNativeQR;
   } catch (e) {
     console.warn("getUserMedia camera stream notice:", e);
     throw e;
   }
 
-  // 2. Vòng lặp giải mã QR hiệu năng cao: Native BarcodeDetector (Ưu tiên số 1) + Fallback ZXing Canvas thu nhỏ
+  // 2. Vòng lặp giải mã QR hiệu năng cao: Native BarcodeDetector (Ưu tiên số 1) + Fallback ZXing Canvas giữ đúng tỷ lệ
   let nativeDetector = null;
-  if ('BarcodeDetector' in window) {
+  if (videoEl.__hoTroNativeQR && 'BarcodeDetector' in window) {
     try {
       nativeDetector = new BarcodeDetector({ formats: ['qr_code'] });
     } catch (e) {
       nativeDetector = null;
     }
   }
+  const streamFps = videoEl.__streamFps || 15;
 
-  // Khởi tạo lười (lazy) ZXing & Canvas thu nhỏ, chỉ tạo khi máy thực sự không hỗ trợ BarcodeDetector
+  // Khởi tạo lười (lazy) ZXing & Canvas thu nhỏ, chỉ tạo khi máy thực sự không hỗ trợ BarcodeDetector hoặc cần chống chóa
   let zxingReader = null;
   let zxCanvas = null;
   let zxCtx = null;
@@ -1635,6 +1799,17 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
   let lastDecodeMs = 0;
   let staticSkipCount = 0;
   let videoFrameCbId = null;
+
+  // Thermal Guard dựa trên EMA decodeMs (bỏ mẫu chống chóa) + Hysteresis & Same-Tag Backoff
+  let emaDecodeMs = 0;
+  let baseDecodeMs = 0;
+  let baseDecodeSum = 0;
+  let baseDecodeCount = 0;
+  let thermalCooldown = false;
+  let thermalHotSince = 0;
+  let lastRawQr = '';
+  let sameRawStreak = 0;
+  let lastRawAt = 0;
 
   const kiemTraKhungHinhTinh = () => {
     try {
@@ -1664,32 +1839,50 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
     }
   };
 
-  // 1 vòng requestVideoFrameCallback duy nhất: loại bỏ trễ chờ kép (setTimeout + rVFC) ở trạng thái Active,
-  // đồng thời giãn nhịp theo minGapMs ở trạng thái Idle / Deep Idle hoặc khi decodeMs tăng cao.
+  // Lập lịch khung hình KHÔNG spin-wait:
+  // - Active (minGapMs = 0): gắn thẳng 1 lần rVFC xử lý ngay frame camera mới nhất (0ms chờ phụ).
+  // - Idle / Deep Idle / Backoff / Thermal (minGapMs > 0): ngủ bằng setTimeout đủ thời gian còn lại trước,
+  //   rồi mới đăng ký 1 lần rVFC để lấy frame tươi (không đánh thức CPU 15-30 lần/giây).
   const lenLichQuetTiep = (minGapMs) => {
     if (!isScanning || !videoEl.srcObject || cameraGenMap[videoId] !== myGen) return;
-    if (typeof videoEl.requestVideoFrameCallback === 'function') {
-      const waitFrame = () => {
-        if (!isScanning || !videoEl.srcObject || cameraGenMap[videoId] !== myGen) return;
+    const attachSingleFrame = () => {
+      if (!isScanning || !videoEl.srcObject || cameraGenMap[videoId] !== myGen) return;
+      if (typeof videoEl.requestVideoFrameCallback === 'function') {
         videoFrameCbId = videoEl.requestVideoFrameCallback(() => {
           videoFrameCbId = null;
           videoFrameCbMap[videoId] = null;
           if (!isScanning || !videoEl.srcObject || cameraGenMap[videoId] !== myGen) return;
-          if (minGapMs > 0 && lastDecodeStartTs > 0 && (performance.now() - lastDecodeStartTs) < minGapMs) {
-            waitFrame();
-            return;
-          }
           quetKhungHinh();
         });
         videoFrameCbMap[videoId] = videoFrameCbId;
-      };
-      waitFrame();
+      } else {
+        quetKhungHinh();
+      }
+    };
+
+    const gap = minGapMs || 0;
+    if (typeof videoEl.requestVideoFrameCallback === 'function') {
+      if (gap > 0 && lastDecodeStartTs > 0) {
+        const remainMs = Math.ceil(gap - (performance.now() - lastDecodeStartTs));
+        if (remainMs > 12) {
+          if (window.__PERF_LAB_ENABLED && window.PerfProbe && typeof window.PerfProbe.recordCameraEvent === 'function') {
+            window.PerfProbe.recordCameraEvent(videoId, 'idleWait');
+          }
+          animFrameMap[videoId] = setTimeout(() => {
+            animFrameMap[videoId] = null;
+            attachSingleFrame();
+          }, remainMs);
+          return;
+        }
+      }
+      attachSingleFrame();
     } else {
+      const fallbackFrameMs = Math.max(33, Math.round(1000 / streamFps));
       animFrameMap[videoId] = setTimeout(() => {
         animFrameMap[videoId] = null;
         if (!isScanning || !videoEl.srcObject || cameraGenMap[videoId] !== myGen) return;
         quetKhungHinh();
-      }, Math.max(16, minGapMs || 0));
+      }, Math.max(fallbackFrameMs, gap));
     }
   };
 
@@ -1710,7 +1903,7 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
     if (!isDecoding && hasNewFrame && videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
       lastVideoTime = curVidTime;
 
-      // CHỈ lọc khung hình tĩnh (getImageData) trên nhánh ZXing CPU để tránh GPU->CPU readback và độ trễ ở nhánh BarcodeDetector phần cứng
+      // CHỈ lọc khung hình tĩnh (getImageData) trên nhánh ZXing CPU để tránh GPU->CPU readback ở nhánh BarcodeDetector
       if (!nativeDetector) {
         const isStaticFrame = kiemTraKhungHinhTinh();
         if (isStaticFrame) {
@@ -1726,83 +1919,102 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
 
       isDecoding = true;
       let qrText = null;
+      let isGlareFrame = false;
       const nowPerf = performance.now();
       lastDecodeStartTs = nowPerf;
       const nowMs = Date.now();
 
-      // ── ƯU TIÊN 1: Native BarcodeDetector (Phần cứng GPU/NPU) ──
+      // ── ƯU TIÊN 1: Native BarcodeDetector (tối đa ĐÚNG 1 lần detect() mỗi nhịp, xóa đỉnh lag 148ms) ──
       if (nativeDetector) {
-        try {
-          const codes = await nativeDetector.detect(videoEl);
-          const bestCode = chonMaGanTamKhungHinh_(codes, videoEl.videoWidth, videoEl.videoHeight);
-          if (bestCode && bestCode.rawValue) {
-            qrText = bestCode.rawValue;
-            veKhungBoundingBoxQR(videoId, bestCode);
-          }
-        } catch (eNative) {
-          nativeDetector = null; // Nếu phần cứng gặp lỗi thì mới cho fallback sang ZXing
-        }
+        const glareGapMs = thermalCooldown ? 1800 : 950;
+        const shouldTryGlare = firstMissAt > 0 && (nowMs - firstMissAt) >= 700 && (nowMs - lastGlareAt) >= glareGapMs;
+        let ranGlarePass = false;
 
-        // Chống chóa tính theo THỜI GIAN (ms): chỉ chạy khi miss >= 700ms và giãn cách tối thiểu 900ms/lần
-        if (!qrText && nativeDetector && firstMissAt > 0 && (nowMs - firstMissAt) >= 700 && (nowMs - lastGlareAt) >= 900) {
+        if (shouldTryGlare) {
           lastGlareAt = nowMs;
           try {
+            const dim = tinhKichThuocCanvasQuet_(videoEl.videoWidth, videoEl.videoHeight, 480);
             if (!zxCanvas) {
               zxCanvas = document.createElement('canvas');
-              zxCanvas.width = 480;
-              zxCanvas.height = 360;
               zxCtx = zxCanvas.getContext('2d');
             }
-            if (typeof zxCtx.filter === 'string') {
+            if (zxCanvas.width !== dim.w || zxCanvas.height !== dim.h) {
+              zxCanvas.width = dim.w;
+              zxCanvas.height = dim.h;
+            }
+            if (zxCtx && typeof zxCtx.filter === 'string') {
+              ranGlarePass = true;
+              isGlareFrame = true;
               zxCtx.filter = 'contrast(1.25) brightness(0.92)';
-              zxCtx.drawImage(videoEl, 0, 0, 480, 360);
+              zxCtx.drawImage(videoEl, 0, 0, dim.w, dim.h);
               zxCtx.filter = 'none';
-            } else {
-              zxCtx.drawImage(videoEl, 0, 0, 480, 360);
-              locChongChoaCanvas(zxCtx, 480, 360);
+              const codesCanvas = await nativeDetector.detect(zxCanvas);
+              const bestCanvasCode = chonMaGanTamKhungHinh_(codesCanvas, dim.w, dim.h);
+              if (bestCanvasCode && bestCanvasCode.rawValue) {
+                qrText = bestCanvasCode.rawValue;
+                veKhungBoundingBoxQR(videoId, bestCanvasCode, dim.w, dim.h);
+              }
             }
-            const codesCanvas = await nativeDetector.detect(zxCanvas);
-            const bestCanvasCode = chonMaGanTamKhungHinh_(codesCanvas, 480, 360);
-            if (bestCanvasCode && bestCanvasCode.rawValue) {
-              qrText = bestCanvasCode.rawValue;
-              veKhungBoundingBoxQR(videoId, bestCanvasCode, 480, 360);
+          } catch (eGlare) {
+            ranGlarePass = false;
+            isGlareFrame = false;
+          }
+        }
+
+        if (!ranGlarePass) {
+          try {
+            const codes = await nativeDetector.detect(videoEl);
+            const bestCode = chonMaGanTamKhungHinh_(codes, videoEl.videoWidth, videoEl.videoHeight);
+            if (bestCode && bestCode.rawValue) {
+              qrText = bestCode.rawValue;
+              veKhungBoundingBoxQR(videoId, bestCode);
             }
-          } catch (eGlare) {}
+          } catch (eNative) {
+            nativeDetector = null; // Nếu phần cứng gặp lỗi thì mới cho fallback sang ZXing
+          }
         }
       }
 
-      // ── ƯU TIÊN 2: CHỈ CHẠY ZXING KHI MÁY HOÀN TOÀN KHÔNG CÓ BarcodeDetector (APK WebView / iOS) ──
+      // ── ƯU TIÊN 2: CHỈ CHẠY ZXING KHI MÁY HOÀN TOÀN KHÔNG CÓ BarcodeDetector (WebView cũ / iOS) ──
       if (!qrText && !nativeDetector && videoEl.readyState >= 2) {
         try {
           if (!zxingReader) {
             zxingReader = new ZXing.BrowserQRCodeReader();
           }
-          if (!zxCanvas) {
-            zxCanvas = document.createElement('canvas');
-            zxCanvas.width = 480;
-            zxCanvas.height = 360;
-            zxCtx = zxCanvas.getContext('2d', { willReadFrequently: true });
-          }
           const vw = videoEl.videoWidth;
           const vh = videoEl.videoHeight;
-          // Xen kẽ cắt vùng trung tâm khung ngắm (ROI 75%) và toàn khung để giảm tải điểm ảnh & tăng tốc giải mã
+          // Xen kẽ cắt vùng trung tâm khung ngắm (ROI 75%) và toàn khung, giữ ĐÚNG tỷ lệ dọc/ngang
           const useRoi = (consecutiveMisses % 3 !== 2) && vw > 0 && vh > 0;
           const sx = useRoi ? Math.floor(vw * 0.125) : 0;
           const sy = useRoi ? Math.floor(vh * 0.125) : 0;
           const sw = useRoi ? Math.floor(vw * 0.75) : vw;
           const sh = useRoi ? Math.floor(vh * 0.75) : vh;
+          const dim = tinhKichThuocCanvasQuet_(sw, sh, 480);
 
-          // Chống chóa ZXing tính theo THỜI GIAN (ms): chỉ chạy khi miss >= 600ms và giãn cách tối thiểu 850ms/lần
-          const applyGlareFilter = firstMissAt > 0 && (nowMs - firstMissAt) >= 600 && (nowMs - lastGlareAt) >= 850;
-          if (applyGlareFilter) lastGlareAt = nowMs;
+          if (!zxCanvas) {
+            zxCanvas = document.createElement('canvas');
+            zxCtx = zxCanvas.getContext('2d', { willReadFrequently: true });
+          }
+          if (zxCanvas.width !== dim.w || zxCanvas.height !== dim.h) {
+            zxCanvas.width = dim.w;
+            zxCanvas.height = dim.h;
+          }
+
+          // Chống chóa ZXing tính theo THỜI GIAN (ms)
+          const zxGlareGapMs = thermalCooldown ? 1800 : 850;
+          const applyGlareFilter = firstMissAt > 0 && (nowMs - firstMissAt) >= 600 && (nowMs - lastGlareAt) >= zxGlareGapMs;
+          if (applyGlareFilter) {
+            lastGlareAt = nowMs;
+            isGlareFrame = true;
+          }
           if (applyGlareFilter && typeof zxCtx.filter === 'string') {
             zxCtx.filter = 'contrast(1.25) brightness(0.92)';
-            zxCtx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, 480, 360);
+            zxCtx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, dim.w, dim.h);
             zxCtx.filter = 'none';
           } else {
-            zxCtx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, 480, 360);
+            zxCtx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, dim.w, dim.h);
             if (applyGlareFilter) {
-              locChongChoaCanvas(zxCtx, 480, 360);
+              locChongChoaCanvas(zxCtx, dim.w, dim.h);
             }
           }
           const res = zxingReader.decodeFromCanvas(zxCanvas);
@@ -1813,13 +2025,48 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
       }
 
       lastDecodeMs = performance.now() - nowPerf;
+      // Cập nhật EMA Thermal Guard trên các nhịp thường (loại mẫu chống chóa để tránh phanh nhầm)
+      if (!isGlareFrame) {
+        if (baseDecodeCount < 8) {
+          baseDecodeSum += lastDecodeMs;
+          baseDecodeCount++;
+          baseDecodeMs = baseDecodeSum / baseDecodeCount;
+        }
+        emaDecodeMs = emaDecodeMs > 0 ? (emaDecodeMs * 0.8 + lastDecodeMs * 0.2) : lastDecodeMs;
+        const hotThreshold = Math.max(52, (baseDecodeMs || 35) * 1.45);
+        const coolThreshold = Math.max(40, (baseDecodeMs || 35) * 1.2);
+        if (!thermalCooldown) {
+          if (emaDecodeMs > hotThreshold) {
+            if (thermalHotSince === 0) thermalHotSince = nowMs;
+            else if ((nowMs - thermalHotSince) >= 3000) {
+              thermalCooldown = true;
+              if (window.__PERF_LAB_ENABLED && window.PerfProbe && typeof window.PerfProbe.recordCameraEvent === 'function') {
+                window.PerfProbe.recordCameraEvent(videoId, 'thermal');
+              }
+            }
+          } else {
+            thermalHotSince = 0;
+          }
+        } else if (emaDecodeMs < coolThreshold) {
+          thermalCooldown = false;
+          thermalHotSince = 0;
+        }
+      }
+
       if (window.__PERF_LAB_ENABLED && window.PerfProbe) {
-        window.PerfProbe.recordCameraDecode(videoId, lastDecodeMs, !!qrText, nativeDetector ? 'BarcodeDetector' : 'ZXing');
+        window.PerfProbe.recordCameraDecode(videoId, lastDecodeMs, !!qrText, nativeDetector ? 'BarcodeDetector' : 'ZXing', { isGlare: isGlareFrame });
       }
 
       if (qrText) {
         consecutiveMisses = 0;
         firstMissAt = 0;
+        if (qrText === lastRawQr && (nowMs - lastRawAt) < 1500) {
+          sameRawStreak++;
+        } else {
+          lastRawQr = qrText;
+          sameRawStreak = 1;
+        }
+        lastRawAt = nowMs;
         try {
           lastScanSuccessTime = Date.now();
           resetSleepTimerCamera(videoId); // Reset timer 18s khi quét thành công
@@ -1833,6 +2080,8 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
         }
       } else {
         consecutiveMisses++;
+        sameRawStreak = 0;
+        lastRawQr = '';
         if (firstMissAt === 0) firstMissAt = nowMs;
       }
 
@@ -1846,9 +2095,15 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
         nextGap = nativeDetector ? 240 : 260;
       } else if (idleElapsed >= 4000) {
         nextGap = nativeDetector ? 140 : 160;
-      } else if (lastDecodeMs > 45) {
-        // Tự điều tiết nhẹ khi máy nóng / decode chậm bất thường
-        nextGap = Math.round(lastDecodeMs * 1.4);
+      } else if (sameRawStreak >= 2) {
+        // Đang giữ nguyên trên cùng 1 mã vừa quét -> hạ nhịp nhẹ tiết kiệm pin, nhả 0ms ngay khi chuyển sang mã khác
+        nextGap = 110;
+        if (window.__PERF_LAB_ENABLED && window.PerfProbe && typeof window.PerfProbe.recordCameraEvent === 'function') {
+          window.PerfProbe.recordCameraEvent(videoId, 'sameTag');
+        }
+      }
+      if (thermalCooldown) {
+        nextGap = Math.max(nextGap, Math.min(180, Math.max(70, Math.round(emaDecodeMs * 1.4))));
       }
       lenLichQuetTiep(nextGap);
     }
@@ -1861,6 +2116,7 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
     reset: () => {
       isScanning = false;
       videoEl.onpause = null;
+      goListenerTuongTacCamera_(videoEl);
       if (animFrameMap[videoId]) {
         clearTimeout(animFrameMap[videoId]);
         animFrameMap[videoId] = null;
@@ -1872,6 +2128,9 @@ async function khoiTaoCameraFast(videoId, onDecodedCallback) {
       if (cameraSleepTimerMap[videoId]) {
         clearTimeout(cameraSleepTimerMap[videoId]);
         cameraSleepTimerMap[videoId] = null;
+      }
+      if (window.__PERF_LAB_ENABLED && window.PerfProbe && typeof window.PerfProbe.recordCameraStop === 'function') {
+        try { window.PerfProbe.recordCameraStop(videoId); } catch (e) { }
       }
       anSleepOverlayCamera(videoId);
       if (zxingReader) {
@@ -1905,9 +2164,13 @@ function dungCameraFast(videoId, zxingReaderObj) {
     zxingReaderObj.reset();
   }
   const videoEl = document.getElementById(videoId);
+  goListenerTuongTacCamera_(videoEl);
   if (videoEl && videoFrameCbMap[videoId] != null && typeof videoEl.cancelVideoFrameCallback === 'function') {
     try { videoEl.cancelVideoFrameCallback(videoFrameCbMap[videoId]); } catch (e) { }
     videoFrameCbMap[videoId] = null;
+  }
+  if (window.__PERF_LAB_ENABLED && window.PerfProbe && typeof window.PerfProbe.recordCameraStop === 'function') {
+    try { window.PerfProbe.recordCameraStop(videoId); } catch (e) { }
   }
 
   const config = (typeof CAMERA_CONFIG_MAP !== 'undefined') ? CAMERA_CONFIG_MAP[videoId] : null;
@@ -1917,10 +2180,26 @@ function dungCameraFast(videoId, zxingReaderObj) {
   if (window.denPinMap && window.denPinMap[videoId] && coTheGiuDen && trackDen && trackDen.readyState === 'live') {
     window.denPinGiuMap = window.denPinGiuMap || {};
     window.denPinGiuMap[videoId] = true;
+    // Hẹn giờ an toàn 180s tự tắt đèn pin + màn hình nếu người dùng bỏ quên khi tạm dừng (chống nóng máy/hao pin)
+    window._torchSafetyTimers = window._torchSafetyTimers || {};
+    if (window._torchSafetyTimers[videoId]) clearTimeout(window._torchSafetyTimers[videoId]);
+    window._torchSafetyTimers[videoId] = setTimeout(() => {
+      window._torchSafetyTimers[videoId] = null;
+      if (window.denPinGiuMap && window.denPinGiuMap[videoId]) {
+        if (typeof window.tatDenPinHoanToan === "function") window.tatDenPinHoanToan(videoId);
+        if (window.AndroidNative && typeof window.AndroidNative.setKeepScreenOn === "function") {
+          try { window.AndroidNative.setKeepScreenOn(false); } catch (e) { }
+        }
+      }
+    }, 180000);
     return; // Giữ lại stream để đèn pin tiếp tục sáng khi tạm dừng
   }
 
   // Nhánh dừng thật (tắt track camera)
+  if (window._torchSafetyTimers && window._torchSafetyTimers[videoId]) {
+    clearTimeout(window._torchSafetyTimers[videoId]);
+    window._torchSafetyTimers[videoId] = null;
+  }
   if (videoEl && videoEl.srcObject) {
     videoEl.srcObject.getTracks().forEach(t => t.stop());
     videoEl.srcObject = null;
@@ -1961,17 +2240,7 @@ function luuPendingApp(list) {
 async function guiPendingApp() {
   await dongBoTatCaOfflineApp();
 }
-
-window.addEventListener("online", () => {
-  dongBoTatCaOfflineApp();
-});
-window.addEventListener("offline", () => {
-  capNhatTrangThaiMang();
-});
-window.addEventListener("load", () => {
-  capNhatTrangThaiMang();
-  guiPendingApp();
-});
+// Listener online/offline/load tập trung được đăng ký duy nhất tại khối theo dõi mạng phía dưới để tránh gọi đúp.
 
 
 
@@ -2091,6 +2360,31 @@ function capNhatTrangChu() {
       cardQR.style.display = "none";
     }
   }
+
+  const cardTP = document.getElementById("phien-dodang-card-tp");
+  const noidungTP = document.getElementById("phien-dodang-noidung-tp");
+  if (cardTP && noidungTP) {
+    let stateTP = null;
+    try { stateTP = JSON.parse(localStorage.getItem("tp_phien_dodang")); } catch (e) { }
+
+    if (stateTP && Array.isArray(stateTP.phienTP) && stateTP.phienTP.length > 0) {
+      const gioCapNhatTP = stateTP.capNhatLuc
+        ? new Date(stateTP.capNhatLuc).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+        : "—";
+      noidungTP.innerHTML = `
+        <div class="ps-compact-row">
+          <div class="ps-compact-left">
+            <div class="ps-compact-title"><span class="tk-badge tk-badge-thuong">Dở dang</span> <b>Thành Phẩm (TP)</b></div>
+            <div class="ps-compact-meta">Ngày: <b>${safeEsc(stateTP.ngay || "—")}</b> • Lúc ${safeEsc(gioCapNhatTP)}</div>
+          </div>
+          <div class="ps-compact-count">${Number(stateTP.phienTP.length) || 0} <small>bao</small></div>
+        </div>
+      `;
+      cardTP.style.display = "block";
+    } else {
+      cardTP.style.display = "none";
+    }
+  }
 }
 window.capNhatTrangChu = capNhatTrangChu;
 
@@ -2181,14 +2475,15 @@ async function dongBoTatCaOfflineApp() {
   capNhatTrangThaiMang();
 
   try {
-    // 1. Đồng bộ App QR (Xóa từng item theo ID sau khi gửi thành công)
+    // 1. Đồng bộ App QR legacy (gắn requestId cố định + chỉ xóa khi server trả success && !error)
     try {
       const appPending = [...docPendingApp(), ...(function () { try { return JSON.parse(localStorage.getItem("qr_pending_saves") || "[]"); } catch (e) { return []; } })()];
       if (appPending.length > 0) {
         for (const item of appPending) {
           try {
-            const r = await callAPI({ action: "luuGiaoDich", ...item });
-            if (r && !r.error) {
+            const reqId = item.requestId || ("qr_app_" + String(item.id || "").replace(/\s+/g, "") + "_" + String(item.thoiGian || item.ngay || ""));
+            const r = await callAPI({ action: "luuGiaoDich", requestId: reqId, ...item });
+            if (r && r.success && !r.error) {
               const itemId = item.id || (item.msp + "_" + item.ngay + "_" + item.kg);
               const curPending = docPendingApp();
               luuPendingApp(curPending.filter(p => (p.id || (p.msp + "_" + p.ngay + "_" + p.kg)) !== itemId));
@@ -2258,45 +2553,57 @@ async function dongBoTatCaOfflineApp() {
       }
     } catch (e) { }
 
-    // 5. Đồng bộ Kiểm kê - trừ chính xác danh sách đã gửi thành công
+    // 5. Đồng bộ Kiểm kê qua hàm tập trung có khóa Mutex dangDongBoKK
     try {
-      const pendingKK = JSON.parse(localStorage.getItem("kk_pending_saves") || "[]");
-      if (pendingKK.length > 0 && typeof callAPI === "function") {
-        const r = await callAPI({ action: "luuKiemKe", data: pendingKK });
-        if (r && !r.error) {
-          const sentIds = new Set(pendingKK.map(p => p.id || (p.msp + "_" + p.ngay + "_" + p.viTri)));
-          const curKK = JSON.parse(localStorage.getItem("kk_pending_saves") || "[]");
-          localStorage.setItem("kk_pending_saves", JSON.stringify(
-            curKK.filter(p => !sentIds.has(p.id || (p.msp + "_" + p.ngay + "_" + p.viTri)))
-          ));
+      if (typeof window.thuLaiPendingKK === "function") {
+        await window.thuLaiPendingKK();
+      } else {
+        const pendingKK = JSON.parse(localStorage.getItem("kk_pending_saves") || "[]");
+        if (pendingKK.length > 0 && typeof callAPI === "function") {
+          const reqId = (pendingKK[0] && pendingKK[0].requestId) || ("kk_" + (pendingKK[0] && pendingKK[0].id || "") + "_" + pendingKK.length);
+          const r = await callAPI({ action: "luuKiemKe", requestId: reqId, data: pendingKK });
+          if (r && r.success && !r.error) {
+            const sentIds = new Set(pendingKK.map(p => p.id || (p.msp + "_" + p.ngay + "_" + p.viTri)));
+            const curKK = JSON.parse(localStorage.getItem("kk_pending_saves") || "[]");
+            localStorage.setItem("kk_pending_saves", JSON.stringify(
+              curKK.filter(p => !sentIds.has(p.id || (p.msp + "_" + p.ngay + "_" + p.viTri)))
+            ));
+          }
         }
       }
     } catch (e) { }
 
-    // 6. Đồng bộ Quét QR (quetqr.js) - trừ từng item theo ID
+    // 6. Đồng bộ Quét QR (quetqr.js) qua hàm tập trung có khóa Mutex & cập nhật ngược UI
     try {
-      const pendingQQR = JSON.parse(localStorage.getItem("quetqr_pending_saves") || "[]");
-      if (pendingQQR.length > 0 && typeof callAPI === "function") {
-        for (const item of pendingQQR) {
-          try {
-            const r = await callAPI({
-              action: "luuGiaoDich",
-              id: item.id,
-              msp: item.msp,
-              ten: item.qc || item.msp,
-              mau: item.qc || "—",
-              ngay: item.ngay,
-              loai: item.loai,
-              kg: item.kg
-            });
-            if (r && !r.error) {
-              const itemId = item.id || (item.msp + "_" + item.ngay + "_" + item.kg);
-              const curQQR = JSON.parse(localStorage.getItem("quetqr_pending_saves") || "[]");
-              localStorage.setItem("quetqr_pending_saves", JSON.stringify(
-                curQQR.filter(p => (p.id || (p.msp + "_" + p.ngay + "_" + p.kg)) !== itemId)
-              ));
-            }
-          } catch (e) { }
+      if (typeof window.dongBoOfflineQuetQR === "function") {
+        await window.dongBoOfflineQuetQR(true);
+      } else {
+        const pendingQQR = JSON.parse(localStorage.getItem("quetqr_pending_saves") || "[]");
+        if (pendingQQR.length > 0 && typeof callAPI === "function") {
+          for (const item of pendingQQR) {
+            try {
+              const reqId = item.requestId || ("qr_" + String(item.id || "").replace(/\s+/g, "") + "_" + String(item.thoiGian || ""));
+              const r = await callAPI({
+                action: "luuGiaoDich",
+                requestId: reqId,
+                id: item.id,
+                msp: item.msp,
+                ten: item.qc || item.msp,
+                mau: item.qc || "—",
+                ngay: item.ngay,
+                loai: item.loai,
+                kg: item.kg,
+                thoiGian: item.thoiGian
+              });
+              if (r && r.success && !r.error) {
+                const itemKey = item.requestId || (item.id + "_" + item.thoiGian);
+                const curQQR = JSON.parse(localStorage.getItem("quetqr_pending_saves") || "[]");
+                localStorage.setItem("quetqr_pending_saves", JSON.stringify(
+                  curQQR.filter(p => (p.requestId || (p.id + "_" + p.thoiGian)) !== itemKey)
+                ));
+              }
+            } catch (e) { }
+          }
         }
       }
     } catch (e) { }
@@ -2362,7 +2669,8 @@ function toggleHopThoaiDongBoMang() {
       "⚡ Thử đồng bộ ngay",
       null,
       "Đóng",
-      "Hàng chờ đồng bộ"
+      "Hàng chờ đồng bộ",
+      { allowHtml: true }
     );
   }
 }
@@ -2434,7 +2742,8 @@ window.capNhatTrangThaiMang = capNhatTrangThaiMang;
 let _appXacNhanCallbackOk = null;
 let _appXacNhanCallbackHuy = null;
 
-function moXacNhanApp(noiDung, callbackOk, nhanNutOk, callbackHuy, nhanNutHuy, tieuDe) {
+function moXacNhanApp(noiDung, callbackOk, nhanNutOk, callbackHuy, nhanNutHuy, tieuDe, options) {
+  const opts = options || {};
   const elTieude = document.getElementById("app-xacnhan-tieude");
   const elNoidung = document.getElementById("app-xacnhan-noidung");
   const elNutOk = document.getElementById("app-xacnhan-nut-ok");
@@ -2442,8 +2751,9 @@ function moXacNhanApp(noiDung, callbackOk, nhanNutOk, callbackHuy, nhanNutHuy, t
 
   if (elTieude) elTieude.textContent = tieuDe || "Xác nhận";
   if (elNoidung) {
-    if (typeof noiDung === "string" && /<[a-z][\s\S]*>/i.test(noiDung)) {
+    if (opts.allowHtml === true && typeof noiDung === "string") {
       elNoidung.innerHTML = noiDung;
+      elNoidung.style.whiteSpace = "";
     } else {
       elNoidung.textContent = noiDung || "";
       elNoidung.style.whiteSpace = "pre-line";
@@ -2574,7 +2884,15 @@ function triggerResumeCamera() {
 
       if (isPageActive && isBoxVisible && videoEl && !isPausedByUser && !cameraSleepingMap[vid]) {
         // Luôn khôi phục lại luồng camera mới tinh để không bao giờ bị đứng hình sau khi ẩn app
-        await khoiPhucCamera(vid, cfg.resumeFallback);
+        try {
+          if (window._torchSafetyTimers && window._torchSafetyTimers[vid]) {
+            clearTimeout(window._torchSafetyTimers[vid]);
+            window._torchSafetyTimers[vid] = null;
+          }
+          await khoiPhucCamera(vid, cfg.resumeFallback);
+        } catch (errResume) {
+          console.warn("Lỗi khôi phục camera (" + vid + "):", errResume);
+        }
       }
     }
 
@@ -2640,14 +2958,16 @@ const BACKUP_KEYS = [
   "cx1_lich_su",
   "cx5_phien_dodang",
   "cx5_pending_saves",
+  "cx5_pending_marks",
   "cx5_lich_su",
   "btp_phien_dodang",
   "btp_pending_saves",
   "btp_lich_su",
   "tp_phien_dodang",
   "tp_lich_su",
+  "kk_phien_dodang",
   "kk_pending_saves",
-  "tk_freq",
+  "tk_search_freq",
   "camera_uu_tien",
   "user_theme",
   "user_skin"
@@ -2807,13 +3127,14 @@ function xuLyFilePhucHoiDuLieu(event) {
         return;
       }
 
-      // Danh sách key được phép khôi phục (Whitelist an toàn tuyệt đối)
+      // Danh sách key được phép khôi phục (Whitelist an toàn tuyệt đối — KHÔNG cho khôi phục app_api_token)
       const isAllowedKey = (key) => {
         if (!key || typeof key !== "string") return false;
+        if (key === "app_api_token") return false;
         if (/^(cx1|cx5|btp|tp|qr|quetqr|kk|app)_/.test(key)) return true;
         const validExactKeys = [
           "user_theme", "user_skin", "tenNhanVien", "ten_nguoi_dung", "camera_uu_tien",
-          "kho_tong_hop", "last_auto_backup_hash", "last_auto_backup_time"
+          "tk_search_freq", "kho_tong_hop", "last_auto_backup_hash", "last_auto_backup_time"
         ];
         return validExactKeys.includes(key);
       };
@@ -2836,7 +3157,7 @@ function xuLyFilePhucHoiDuLieu(event) {
           try {
             let restoredCount = 0;
             const pendingKeys = [
-              "app_pending_saves", "cx1_pending_saves", "cx5_pending_saves",
+              "app_pending_saves", "cx1_pending_saves", "cx5_pending_saves", "cx5_pending_marks",
               "btp_pending_saves", "qr_pending_saves", "quetqr_pending_saves", "kk_pending_saves"
             ];
 
@@ -2906,7 +3227,8 @@ function xuLyFilePhucHoiDuLieu(event) {
           if (typeof showCanhBao === "function") showCanhBao("Đã hủy thao tác khôi phục", "info");
         },
         "Hủy",
-        "Xác nhận Khôi phục Dữ liệu"
+        "Xác nhận Khôi phục Dữ liệu",
+        { allowHtml: true }
       );
     } catch (err) {
       console.error("Lỗi phục hồi:", err);
@@ -3087,15 +3409,7 @@ let soLanBoQuaSaoLuuGiam = 0; // số lần liên tiếp bỏ qua sao lưu vì l
     return { duLieu, count };
   }
 
-  // Hàm tính mã băm chuỗi đơn giản để làm Delta Check
-  function tinhMaBam(str) {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      hash = ((hash << 5) - hash) + str.charCodeAt(i);
-      hash |= 0;
-    }
-    return String(hash);
-  }
+  // Tái sử dụng hàm tinhMaBam đã định nghĩa ở phạm vi ngoài (tránh trùng lặp)
 
   // Hàm chính: Thực hiện Auto-Backup thông minh ghi đè máy (chỉ khi không quét camera)
   async function thucHienAutoBackup(lyDo = "auto") {
@@ -3177,8 +3491,8 @@ let soLanBoQuaSaoLuuGiam = 0; // số lần liên tiếp bỏ qua sao lưu vì l
         };
         const base64Data = chuoiSangBase64Utf8(JSON.stringify(backupData, null, 2));
         const res = window.AndroidNative.saveFileToDownload("QuanLyKho_AutoBackup.json", base64Data, "application/json");
-        if (res === false || res === "false") {
-          throw new Error("Không thể ghi file sao lưu vào thư mục Download");
+        if (!res || res === false || res === "false" || String(res).startsWith("ERR:")) {
+          throw new Error(typeof res === "string" && res.startsWith("ERR:") ? res.slice(4) : "Không thể ghi file sao lưu vào thư mục Download");
         }
         localStorage.setItem("last_auto_backup_hash", currentHash);
         localStorage.setItem("last_auto_backup_time", thoiGianHienThi);
@@ -3194,7 +3508,9 @@ let soLanBoQuaSaoLuuGiam = 0; // số lần liên tiếp bỏ qua sao lưu vì l
             const ngayLocal = Math.floor((nowTs - now.getTimezoneOffset() * 60000) / 86400000);
             const slot = (ngayLocal % 2) + 1;
             const r2 = window.AndroidNative.saveFileToDownload(`QuanLyKho_AutoBackup_Ngay${slot}.json`, base64Data, "application/json");
-            if (!(r2 === false || r2 === "false")) localStorage.setItem("last_parity_backup_ts", String(nowTs));
+            if (r2 && r2 !== false && r2 !== "false" && !String(r2).startsWith("ERR:")) {
+              localStorage.setItem("last_parity_backup_ts", String(nowTs));
+            }
           }
         } catch (e2) { }
 
