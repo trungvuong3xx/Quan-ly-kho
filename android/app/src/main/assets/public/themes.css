@@ -499,6 +499,141 @@ html[data-theme="light"][data-skin="pa12"] .nav-item.active .text-icon {
   color: #ffffff;
 }
 
+/* ── ĐỒNG BỘ BÀN PHÍM ẢO VỚI 8 PHONG CÁCH SÁNG (P2) ────────── */
+/* PA5: Sunset Coral — nút Enter & 1 Tay đồng bộ gradient hoàng hôn */
+html[data-theme="light"][data-skin="pa5"] .cx5-bp-key-enter,
+html[data-theme="light"][data-skin="pa5"] .cx5-bp-abc-enter,
+html[data-theme="light"][data-skin="pa5"] .cx5-bp-onehand-btn.active {
+  background: linear-gradient(135deg, #ea580c 0%, #db2777 100%);
+  color: #ffffff;
+  border-color: #c2410c;
+}
+
+/* PA7: Neo-Brutalism — viền đen đậm 2px + bóng cứng sắc nét */
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-panel {
+  background: #fffdf0;
+  border-top: 2px solid #111827;
+  box-shadow: 0 -4px 0 #111827;
+}
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-key,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-letter-key,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-key {
+  background: #ffffff;
+  color: #111827;
+  border: 2px solid #111827;
+  box-shadow: 2px 2px 0 #111827;
+}
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-key-fn,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-fn {
+  background: #fef08a;
+}
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-key-enter,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-enter,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-onehand-btn.active {
+  background: #fde047;
+  color: #111827;
+  border: 2px solid #111827;
+}
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-key:active,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-key.is-pressed,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-letter-key:active,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-letter-key.is-pressed,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-key:active,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-key.is-pressed {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 #111827;
+}
+
+/* PA8: Liquid Glass — nền kính mờ rõ chữ (94% đục) tránh bị chữ nền xuyên gây rối */
+html[data-theme="light"][data-skin="pa8"] .cx5-bp-panel {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1.5px solid rgba(255, 255, 255, 0.92);
+}
+html[data-theme="light"][data-skin="pa8"] .cx5-bp-key,
+html[data-theme="light"][data-skin="pa8"] .cx5-bp-abc-key {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(148, 163, 184, 0.42);
+}
+html[data-theme="light"][data-skin="pa8"] .cx5-bp-key-enter,
+html[data-theme="light"][data-skin="pa8"] .cx5-bp-abc-enter {
+  background: linear-gradient(135deg, #0284c7 0%, #7c3aed 55%, #db2777 100%);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+/* PA9: Industrial Neon Xưởng — tương phản phím trắng/xanh chanh sắc gọn */
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-panel {
+  background: #f3f3ee;
+  border-top: 2px solid #171717;
+}
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-key,
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-key {
+  background: #ffffff;
+  border-color: #d4d4d4;
+}
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-fn,
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-letter-key {
+  background: #ecfccb;
+  color: #171717;
+}
+
+/* PA10: Holographic Foil — phím trắng sạch + Enter lăng kính sắc nét (không animation nặng) */
+html[data-theme="light"][data-skin="pa10"] .cx5-bp-panel {
+  border-top: 2px solid #a5b4fc;
+}
+html[data-theme="light"][data-skin="pa10"] .cx5-bp-key,
+html[data-theme="light"][data-skin="pa10"] .cx5-bp-abc-key {
+  background: #ffffff;
+}
+html[data-theme="light"][data-skin="pa10"] .cx5-bp-key-enter,
+html[data-theme="light"][data-skin="pa10"] .cx5-bp-abc-enter {
+  background: linear-gradient(125deg, #4f46e5 0%, #7c3aed 55%, #0284c7 100%);
+  color: #ffffff;
+  border-color: #4f46e5;
+}
+
+/* PA11: Claymorphism 3D — phím bo tròn mềm nổi khối nhẹ */
+html[data-theme="light"][data-skin="pa11"] .cx5-bp-panel {
+  background: #eef4ff;
+  border-top: 1.5px solid rgba(255, 255, 255, 0.95);
+}
+html[data-theme="light"][data-skin="pa11"] .cx5-bp-key,
+html[data-theme="light"][data-skin="pa11"] .cx5-bp-letter-key,
+html[data-theme="light"][data-skin="pa11"] .cx5-bp-abc-key {
+  background: #ffffff;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 3px 6px rgba(148, 163, 184, 0.28), inset 0 2px 3px rgba(255, 255, 255, 0.95);
+}
+html[data-theme="light"][data-skin="pa11"] .cx5-bp-key-enter,
+html[data-theme="light"][data-skin="pa11"] .cx5-bp-abc-enter {
+  background: linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+/* PA12: Mecha Sci-Fi — góc cạnh kỹ thuật 4px + viền cyan HUD */
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-panel {
+  border-radius: 6px 6px 0 0;
+  border-top: 2px solid #00b4d8;
+}
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-key,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-letter-key,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-key,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-sys-btn,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-flip-btn,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-onehand-btn,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-close {
+  border-radius: 4px;
+}
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-key,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-key {
+  background: #ffffff;
+  border-color: #bae6fd;
+}
+
 /* ── BẢO VỆ HIỆU NĂNG K20 PRO KHI ĐANG QUÉT CAMERA ────────── */
 /* Chỉ tạm dừng hiệu ứng nền trang trí của PA10; KHÔNG dùng `body.cam-active *` vì sẽ làm đứng popup xóa (.overlay-card slideUp) */
 html[data-theme="light"][data-skin="pa10"] body.cam-active .kq-btn--primary,
@@ -514,7 +649,8 @@ html[data-theme="light"][data-skin="pa8"] body.cam-active .grid-card,
 html[data-theme="light"][data-skin="pa8"] body.cam-active .btp-log-card,
 html[data-theme="light"][data-skin="pa8"] body.cam-active .tp-log-card,
 html[data-theme="light"][data-skin="pa8"] body.cam-active .kq-card-wrap,
-html[data-theme="light"][data-skin="pa8"] body.cam-active .pending-session-card {
+html[data-theme="light"][data-skin="pa8"] body.cam-active .pending-session-card,
+html[data-theme="light"][data-skin="pa8"] body.cam-active .cx5-bp-panel {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   background: #ffffff;
@@ -532,7 +668,8 @@ html[data-theme="light"][data-skin="pa8"] body.cam-active .pending-session-card 
   html[data-theme="light"][data-skin="pa8"] .tp-log-card,
   html[data-theme="light"][data-skin="pa8"] .kq-card-wrap,
   html[data-theme="light"][data-skin="pa8"] .pending-session-card,
-  html[data-theme="light"][data-skin="pa8"] .tk-card {
+  html[data-theme="light"][data-skin="pa8"] .tk-card,
+  html[data-theme="light"][data-skin="pa8"] .cx5-bp-panel {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background: #ffffff;

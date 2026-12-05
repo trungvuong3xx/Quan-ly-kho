@@ -1,9 +1,10 @@
 /* ============================================================================
-   VIRTUAL-KEYBOARD.JS — BÀN PHÍM ẢO CHUYÊN DỤNG CHO KHO PWA (P0 + P1)
+   VIRTUAL-KEYBOARD.JS — BÀN PHÍM ẢO CHUYÊN DỤNG CHO KHO PWA (P0 + P1 + P2)
    - 3 chế độ chuyên biệt: decimal (Kg) | integer (Bao, không dấu .) | qc (+ ABC QWERTY + nút ⌨ hệ thống)
    - Hỗ trợ đầy đủ vị trí con trỏ (selectionStart/selectionEnd), bôi đen thay thế, giữ xóa liên tục (Hold-to-Delete)
    - Phát chuẩn Event('input'), bảo vệ Detached DOM, nút chuyển trường theo ngữ cảnh (không phá trang nền trong popup)
    - Chống chồng 2 bàn phím trên Android & iOS (focusin + visualViewport guard), tương thích ngược moBanPhimCX5/dongBanPhimCX5
+   - P2: 1 Tay Trái/Phải (lưu localStorage), cache chiều cao panel chống reflow, cuộn thông minh giữ nút xác nhận
    ============================================================================ */
 (function (global) {
   'use strict';
@@ -31,6 +32,9 @@
   let abcUpper = true;
   let isOpenState = false;
   let initialized = false;
+  let oneHandSide = 'right'; // 'right' | 'left'
+  const panelHeightCache = { num: 0, qc_fast: 0, qc_abc: 0 };
+  let lastAppliedPaddingH = 0;
 
   let numPanel = null;
   let qcPanel = null;
@@ -483,21 +487,51 @@
     return activeMode === 'qc' ? qcPanel : numPanel;
   }
 
-  function syncLayoutPadding() {
+  function getLayoutCacheKey() {
+    if (activeMode === 'qc') return qcSubMode === 'abc' ? 'qc_abc' : 'qc_fast';
+    return 'num';
+  }
+
+  function invalidateHeightCache() {
+    panelHeightCache.num = 0;
+    panelHeightCache.qc_fast = 0;
+    panelHeightCache.qc_abc = 0;
+  }
+
+  function getPanelHeight(panel) {
+    if (!panel) return 260;
+    const key = getLayoutCacheKey();
+    if (panelHeightCache[key] > 0) return panelHeightCache[key];
+    const measured = panel.offsetHeight || (panel.getBoundingClientRect ? Math.round(panel.getBoundingClientRect().height) : 0) || 0;
+    if (measured > 0) {
+      panelHeightCache[key] = measured;
+      return measured;
+    }
+    return 260;
+  }
+
+  function syncLayoutPadding(force) {
     const panel = getActivePanel();
     if (!panel || typeof document === 'undefined') return;
-    const h = panel.offsetHeight || (panel.getBoundingClientRect ? panel.getBoundingClientRect().height : 0) || 260;
-    if (document.body) document.body.style.paddingBottom = h + 'px';
+    const h = getPanelHeight(panel);
+    const px = h + 'px';
+    if ((force || lastAppliedPaddingH !== h) && document.body && document.body.style.paddingBottom !== px) {
+      document.body.style.paddingBottom = px;
+    }
     document.querySelectorAll('.overlay.show').forEach(ol => {
-      ol.style.paddingBottom = h + 'px';
+      if (ol.style.paddingBottom !== px) ol.style.paddingBottom = px;
     });
+    lastAppliedPaddingH = h;
   }
 
   function clearLayoutPadding() {
+    lastAppliedPaddingH = 0;
     if (typeof document === 'undefined') return;
-    if (document.body) document.body.style.paddingBottom = '';
+    if (document.body && document.body.style.paddingBottom !== '') {
+      document.body.style.paddingBottom = '';
+    }
     document.querySelectorAll('.overlay').forEach(ol => {
-      ol.style.paddingBottom = '';
+      if (ol.style.paddingBottom !== '') ol.style.paddingBottom = '';
     });
   }
 
@@ -524,6 +558,36 @@
     }
   }
 
+  function updateFlipButtonsUI() {
+    const isLeft = oneHandSide === 'left';
+    const iconHtml = isLeft
+      ? '<i class="ti ti-arrow-bar-to-right"></i>'
+      : '<i class="ti ti-arrow-bar-to-left"></i>';
+    const tip = isLeft ? 'Đẩy bàn phím sang phải' : 'Đẩy bàn phím sang trái';
+    [numPanel, qcPanel].forEach(p => {
+      if (!p || !p.querySelector) return;
+      const btn = p.querySelector('.cx5-bp-flip-btn');
+      if (!btn) return;
+      btn.innerHTML = iconHtml;
+      btn.setAttribute('title', tip);
+      btn.setAttribute('aria-label', tip);
+    });
+  }
+
+  function setOneHandSide(side) {
+    ensureInit();
+    oneHandSide = (side === 'left') ? 'left' : 'right';
+    const isLeft = oneHandSide === 'left';
+    if (numPanel) numPanel.classList.toggle('one-hand-left', isLeft);
+    if (qcPanel) qcPanel.classList.toggle('one-hand-left', isLeft);
+    updateFlipButtonsUI();
+    try { localStorage.setItem('cx5_bp_onehand_side', oneHandSide); } catch (e) {}
+  }
+
+  function flipOneHandSide() {
+    setOneHandSide(oneHandSide === 'left' ? 'right' : 'left');
+  }
+
   function setOneHand(enable) {
     ensureInit();
     const isOn = !!enable;
@@ -533,8 +597,9 @@
     const btnQc = typeof document !== 'undefined' ? document.getElementById('cx5-onehand-qc-btn') : null;
     if (btnNum) btnNum.classList.toggle('active', isOn);
     if (btnQc) btnQc.classList.toggle('active', isOn);
+    invalidateHeightCache();
     try { localStorage.setItem('cx5_bp_onehand', isOn ? '1' : '0'); } catch (e) {}
-    if (isOpenState) syncLayoutPadding();
+    if (isOpenState) syncLayoutPadding(true);
   }
 
   function toggleOneHand() {
@@ -588,10 +653,11 @@
       if (!isOpenState || activeEl !== el || !el.isConnected) return;
       const panel = getActivePanel();
       if (!panel || !el.getBoundingClientRect) return;
-      const panelH = panel.offsetHeight || 260;
+      const panelH = getPanelHeight(panel);
       const rect = el.getBoundingClientRect();
-      const viewportH = (global.innerHeight || 700) - panelH - 16;
-      if (rect.bottom > viewportH || rect.top < 12) {
+      // Dự phòng 56px bên dưới ô nhập để nút xác nhận / '+' nằm liền kề không bị bàn phím che khuất
+      const safeBottom = (global.innerHeight || 700) - panelH - 56;
+      if (rect.bottom > safeBottom || rect.top < 12) {
         if (typeof el.scrollIntoView === 'function') {
           try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); }
         }
@@ -647,6 +713,7 @@
       '<div class="cx5-bp-header">' +
         '<span class="vk-field-label">Số kg</span>' +
         '<div class="vk-header-actions">' +
+          '<button type="button" class="cx5-bp-flip-btn" data-action="flip-hand" title="Đẩy bàn phím sang trái" aria-label="Đẩy bàn phím sang trái"><i class="ti ti-arrow-bar-to-left"></i></button>' +
           '<button type="button" id="cx5-onehand-btn" class="cx5-bp-onehand-btn" data-action="onehand"><i class="ti ti-hand-stop"></i> 1 Tay</button>' +
           '<button type="button" class="cx5-bp-close" data-action="close"><i class="ti ti-chevron-down"></i> Đóng</button>' +
         '</div>' +
@@ -692,6 +759,7 @@
         '<span class="vk-field-label">Quy cách (QC)</span>' +
         '<div class="vk-header-actions">' +
           '<button type="button" class="cx5-bp-sys-btn" data-action="syskb" title="Dùng bàn phím điện thoại"><i class="ti ti-keyboard"></i></button>' +
+          '<button type="button" class="cx5-bp-flip-btn" data-action="flip-hand" title="Đẩy bàn phím sang trái" aria-label="Đẩy bàn phím sang trái"><i class="ti ti-arrow-bar-to-left"></i></button>' +
           '<button type="button" id="cx5-onehand-qc-btn" class="cx5-bp-onehand-btn" data-action="onehand"><i class="ti ti-hand-stop"></i> 1 Tay</button>' +
           '<button type="button" class="cx5-bp-close" data-action="close"><i class="ti ti-chevron-down"></i> Đóng</button>' +
         '</div>' +
@@ -742,6 +810,10 @@
       if (localStorage.getItem('cx5_bp_onehand') === '1') {
         setOneHand(true);
       }
+      const savedSide = localStorage.getItem('cx5_bp_onehand_side');
+      if (savedSide === 'left' || savedSide === 'right') {
+        setOneHandSide(savedSide);
+      }
     } catch (e) {}
   }
 
@@ -766,6 +838,10 @@
       }
       if (act === 'onehand') {
         toggleOneHand();
+        return;
+      }
+      if (act === 'flip-hand') {
+        flipOneHandSide();
         return;
       }
       if (act === 'syskb') {
@@ -880,9 +956,12 @@
     }
 
     if (typeof global.addEventListener === 'function') {
-      global.addEventListener('resize', function () {
-        if (isOpenState) syncLayoutPadding();
-      }, { passive: true });
+      const handleViewportResize = () => {
+        invalidateHeightCache();
+        if (isOpenState) syncLayoutPadding(true);
+      };
+      global.addEventListener('resize', handleViewportResize, { passive: true });
+      global.addEventListener('orientationchange', handleViewportResize, { passive: true });
       global.addEventListener('blur', stopPointerInteractions);
     }
 
@@ -924,6 +1003,11 @@
     clearValue: clearValue,
     toggleOneHand: toggleOneHand,
     setOneHand: setOneHand,
+    setOneHandSide: setOneHandSide,
+    flipOneHandSide: flipOneHandSide,
+    getOneHandSide: () => oneHandSide,
+    invalidateHeightCache: invalidateHeightCache,
+    getPanelHeightCache: () => ({ ...panelHeightCache }),
     setQcSubMode: setQcSubMode,
     toggleAbcCase: toggleAbcCase,
     switchToSystemKeyboard: switchToSystemKeyboard

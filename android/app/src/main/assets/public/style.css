@@ -1558,11 +1558,12 @@ table thead th,
    ============================================================ */
 .vk-active-input {
   border-color: var(--primary-solid) !important;
-  box-shadow: 0 0 0 3px var(--glow-color) !important;
+  box-shadow: 0 0 0 3px var(--primary-soft) !important;
 }
 
 .cx5-bp-panel {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10500;
+  contain: layout style;
   background: var(--surface);
   border-top: 1px solid var(--border-card);
   border-radius: 18px 18px 0 0;
@@ -1593,6 +1594,7 @@ table thead th,
 }
 
 .vk-field-label {
+  min-width: 0;
   font-size: 12px;
   font-weight: 700;
   font-family: var(--font-sans);
@@ -1614,6 +1616,7 @@ table thead th,
 }
 
 .cx5-bp-sys-btn,
+.cx5-bp-flip-btn,
 .cx5-bp-onehand-btn,
 .cx5-bp-close {
   background: var(--surface-2);
@@ -1638,6 +1641,17 @@ table thead th,
   font-size: 15px;
   color: var(--text-main);
 }
+.cx5-bp-flip-btn {
+  display: none;
+  padding: 4px 7px;
+  font-size: 14px;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  border-color: var(--border-strong);
+}
+.cx5-bp-panel.one-handed .cx5-bp-flip-btn {
+  display: inline-flex;
+}
 .cx5-bp-onehand-btn.active {
   background: var(--primary-solid);
   color: var(--on-primary);
@@ -1645,19 +1659,34 @@ table thead th,
   font-weight: 700;
 }
 .cx5-bp-sys-btn.is-pressed,
+.cx5-bp-flip-btn.is-pressed,
 .cx5-bp-onehand-btn.is-pressed,
 .cx5-bp-close.is-pressed {
   transform: scale(0.95);
 }
 
-/* Chế độ 1 tay phải: co lại 85% (tối thiểu 280px) ép sát lề phải màn hình */
+/* Chế độ 1 tay phải (mặc định) & 1 tay trái (.one-hand-left): co gọn an toàn tối thiểu 272px */
 .cx5-bp-panel.one-handed .cx5-bp-grid,
 .cx5-bp-panel.one-handed .cx5-bp-letter-bar,
 .cx5-bp-panel.one-handed .vk-qc-abc,
 .cx5-bp-panel.one-handed .cx5-bp-header {
-  max-width: max(280px, 85%);
+  max-width: max(272px, 84%);
   margin-left: auto;
   margin-right: 2px;
+}
+.cx5-bp-panel.one-handed.one-hand-left .cx5-bp-grid,
+.cx5-bp-panel.one-handed.one-hand-left .cx5-bp-letter-bar,
+.cx5-bp-panel.one-handed.one-hand-left .vk-qc-abc,
+.cx5-bp-panel.one-handed.one-hand-left .cx5-bp-header {
+  margin-left: 2px;
+  margin-right: auto;
+}
+.cx5-bp-panel.one-handed .vk-header-actions {
+  gap: 4px;
+}
+.cx5-bp-panel.one-handed .cx5-bp-onehand-btn,
+.cx5-bp-panel.one-handed .cx5-bp-close {
+  padding: 4px 7px;
 }
 
 .cx5-bp-letter-bar {
@@ -1844,6 +1873,100 @@ table thead th,
   color: var(--on-primary);
   border-color: var(--primary-solid);
   font-weight: 800;
+}
+
+/* Dark Theme: tăng độ nổi phím bấm (top-lip highlight + viền rõ nét) */
+[data-theme="dark"] .cx5-bp-panel {
+  border-top-color: rgba(94, 234, 212, 0.22);
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.52);
+}
+[data-theme="dark"] .cx5-bp-key,
+[data-theme="dark"] .cx5-bp-letter-key,
+[data-theme="dark"] .cx5-bp-abc-key {
+  border-color: rgba(159, 198, 199, 0.20);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+[data-theme="dark"] .cx5-bp-key:active,
+[data-theme="dark"] .cx5-bp-key.is-pressed,
+[data-theme="dark"] .cx5-bp-letter-key:active,
+[data-theme="dark"] .cx5-bp-letter-key.is-pressed,
+[data-theme="dark"] .cx5-bp-abc-key:active,
+[data-theme="dark"] .cx5-bp-abc-key.is-pressed {
+  box-shadow: 0 0 0 transparent;
+}
+
+/* Responsive màn hình hẹp (<= 360px) & màn hình thấp (<= 660px) */
+@media (max-width: 360px) {
+  .cx5-bp-panel {
+    padding: 6px 6px calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .cx5-bp-grid {
+    gap: 5px;
+  }
+  .cx5-bp-key {
+    min-height: 42px;
+    font-size: 17px;
+    border-radius: 9px;
+  }
+  .cx5-bp-letter-bar {
+    gap: 4px;
+    margin-bottom: 5px;
+  }
+  .cx5-bp-letter-key {
+    min-height: 32px;
+    font-size: 13px;
+    border-radius: 7px;
+  }
+  .cx5-bp-abc-key {
+    min-height: 36px;
+    font-size: 13px;
+    border-radius: 7px;
+  }
+  .vk-abc-row {
+    gap: 3px;
+  }
+  .vk-abc-row--pad {
+    padding: 0 8px;
+  }
+}
+
+@media (max-height: 660px) {
+  .cx5-bp-panel {
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  .cx5-bp-header {
+    padding-bottom: 4px;
+  }
+  .cx5-bp-grid {
+    gap: 5px;
+  }
+  .cx5-bp-key {
+    min-height: 40px;
+    font-size: 17px;
+  }
+  .cx5-bp-letter-bar {
+    margin-bottom: 4px;
+  }
+  .cx5-bp-letter-key {
+    min-height: 30px;
+    font-size: 13px;
+  }
+  .cx5-bp-abc-key {
+    min-height: 34px;
+    font-size: 13px;
+  }
+  .vk-qc-abc {
+    gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx5-bp-panel,
+  .cx5-bp-key,
+  .cx5-bp-letter-key,
+  .cx5-bp-abc-key {
+    transition: none;
+  }
 }
 
 /* ============================================================

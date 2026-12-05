@@ -662,5 +662,150 @@ test('VirtualKeyboard (P0+P1, v2.67): caret/selection, integer chặn dấu ch�
   assert.strictEqual(freshPopupKg.value, '9', 'Phải tự gắn lại vào ô mới sau khi popup re-render');
 });
 
+// 17. Virtual Keyboard P2: 1 Tay Trái/Phải, Height Cache zero-reflow, CSS containment, Responsive & 9 Themes
+test('Virtual Keyboard P2: 1 Tay Trái/Phải, cache chiều cao panel, CSS containment & đồng bộ 9 theme', () => {
+  const vkSrc = fs.readFileSync(path.join(ROOT, 'virtual-keyboard.js'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const themesCss = fs.readFileSync(path.join(ROOT, 'themes.css'), 'utf8');
+
+  // a) Kiểm tra CSS P2 trong style.css & themes.css
+  assert.ok(styleCss.includes('contain: layout style;'), 'Thiếu CSS containment trên .cx5-bp-panel');
+  assert.ok(styleCss.includes('.cx5-bp-panel.one-handed.one-hand-left'), 'Thiếu CSS chế độ 1 tay trái');
+  assert.ok(styleCss.includes('.cx5-bp-flip-btn'), 'Thiếu CSS nút đổi bên 1 tay');
+  assert.ok(styleCss.includes('@media (max-height: 660px)'), 'Thiếu responsive cho màn hình thấp <= 660px');
+  assert.ok(styleCss.includes('@media (prefers-reduced-motion: reduce)'), 'Thiếu guard prefers-reduced-motion cho bàn phím');
+  for (const skin of ['pa5', 'pa7', 'pa8', 'pa9', 'pa10', 'pa11', 'pa12']) {
+    assert.ok(
+      themesCss.includes(`html[data-theme="light"][data-skin="${skin}"] .cx5-bp-`),
+      `Thiếu đồng bộ bàn phím ảo cho skin ${skin}`
+    );
+  }
+  assert.ok(themesCss.includes('body.cam-active .cx5-bp-panel'), 'PA8 thiếu tắt backdrop-filter bàn phím khi bật camera');
+
+  // b) Kiểm tra logic JS P2 trong VM sandbox (1 tay trái/phải + localStorage + height cache)
+  const store = { cx5_bp_onehand: '1', cx5_bp_onehand_side: 'left' };
+  const resizeListeners = [];
+  let offsetReadCount = 0;
+  let mockPanelHeight = 278;
+  const createdPanels = [];
+
+  function makeClassList() {
+    const set = new Set();
+    return {
+      add: c => set.add(c),
+      remove: c => set.delete(c),
+      contains: c => set.has(c),
+      toggle: (c, force) => {
+        if (typeof force === 'boolean') {
+          if (force) set.add(c); else set.delete(c);
+          return force;
+        }
+        if (set.has(c)) { set.delete(c); return false; }
+        set.add(c); return true;
+      }
+    };
+  }
+
+  function makeP2PanelStub() {
+    const flipBtn = {
+      innerHTML: '',
+      attrs: {},
+      setAttribute(k, v) { this.attrs[k] = v; }
+    };
+    const p = {
+      id: '',
+      innerHTML: '',
+      style: {},
+      classList: makeClassList(),
+      get offsetHeight() { offsetReadCount++; return mockPanelHeight; },
+      setAttribute() {},
+      addEventListener() {},
+      querySelector(sel) {
+        if (sel === '.cx5-bp-flip-btn') return flipBtn;
+        return { style: {}, textContent: '', setAttribute() {}, classList: makeClassList() };
+      },
+      querySelectorAll() { return []; },
+      _flipBtn: flipBtn
+    };
+    createdPanels.push(p);
+    return p;
+  }
+
+  const bodyStub = { style: { paddingBottom: '' }, offsetHeight: 0, appendChild: () => {} };
+  const sb = {
+    window: {},
+    innerHeight: 740,
+    document: {
+      readyState: 'complete',
+      visibilityState: 'visible',
+      body: bodyStub,
+      getElementById: () => null,
+      createElement: () => makeP2PanelStub(),
+      querySelectorAll: () => [],
+      addEventListener: () => {}
+    },
+    addEventListener: (ev, fn) => { if (ev === 'resize') resizeListeners.push(fn); },
+    localStorage: {
+      getItem: k => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); }
+    },
+    Event: function (t) { this.type = t; },
+    KeyboardEvent: function (t, o) { this.type = t; this.key = o && o.key; },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, Object, Array, String, Number, Set, Map, RegExp, parseInt, isNaN
+  };
+  sb.window = sb;
+  sb.globalThis = sb;
+  vm.runInNewContext(vkSrc, sb);
+
+  const vk = sb.VirtualKeyboard;
+  // Khôi phục 1 tay + phía trái từ localStorage
+  assert.strictEqual(vk.getOneHandSide(), 'left', 'Phải khôi phục phía trái từ localStorage');
+  assert.strictEqual(createdPanels[0].classList.contains('one-handed'), true);
+  assert.strictEqual(createdPanels[0].classList.contains('one-hand-left'), true);
+  assert.ok(createdPanels[0]._flipBtn.innerHTML.includes('ti-arrow-bar-to-right'), 'Đang bên trái phải hiện mũi tên đẩy sang phải');
+
+  // Lật sang phải & lưu localStorage
+  vk.flipOneHandSide();
+  assert.strictEqual(vk.getOneHandSide(), 'right');
+  assert.strictEqual(store.cx5_bp_onehand_side, 'right');
+  assert.strictEqual(createdPanels[0].classList.contains('one-hand-left'), false);
+  assert.ok(createdPanels[0]._flipBtn.innerHTML.includes('ti-arrow-bar-to-left'), 'Đang bên phải phải hiện mũi tên đẩy sang trái');
+
+  // Cache chiều cao panel: đo 1 lần rồi tái sử dụng, xóa cache khi resize
+  const el = {
+    id: 'cx5-kg',
+    tagName: 'INPUT',
+    value: '',
+    isConnected: true,
+    disabled: false,
+    readOnly: false,
+    dataset: {},
+    classList: makeClassList(),
+    getAttribute: k => (k === 'data-vk' ? 'decimal' : null),
+    setAttribute() {},
+    closest: () => null,
+    dispatchEvent() {},
+    blur() {}
+  };
+  offsetReadCount = 0;
+  vk.open(el);
+  assert.strictEqual(offsetReadCount, 1, 'Lần mở đầu chỉ đọc offsetHeight 1 lần');
+  assert.strictEqual(bodyStub.style.paddingBottom, '278px');
+  assert.strictEqual(vk.getPanelHeightCache().num, 278);
+
+  // Đóng rồi mở lại: dùng cache, KHÔNG đo lại offsetHeight (0 reflow)
+  vk.close({ skipBlur: true });
+  vk.open(el);
+  assert.strictEqual(offsetReadCount, 1, 'Mở lại cùng layout phải dùng cache, không đọc offsetHeight lần 2');
+
+  // Resize cửa sổ -> tự xóa cache & đo lại kích thước mới
+  mockPanelHeight = 244;
+  resizeListeners.forEach(fn => fn());
+  assert.strictEqual(offsetReadCount, 2, 'Sau resize phải xóa cache và đo lại chiều cao mới');
+  assert.strictEqual(bodyStub.style.paddingBottom, '244px');
+  assert.strictEqual(vk.getPanelHeightCache().num, 244);
+  vk.close({ skipBlur: true });
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);
