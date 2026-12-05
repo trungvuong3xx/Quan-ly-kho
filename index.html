@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" crossorigin="anonymous" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="style.css?v=20261204-v188">
+  <link rel="stylesheet" href="style.css?v=20261205-v191">
   <link rel="stylesheet" href="themes.css?v=20261126-v176">
   <link rel="stylesheet" href="lib/tabler-icons.min.css">
   <script src="lib/qrcode.min.js" defer></script>
@@ -732,7 +732,7 @@
         <div style="position:relative; margin-bottom:8px;">
           <label style="font-size:12px; font-weight:700; color:var(--text-muted, #475569); margin-bottom:4px; display:block;">Quy cách (QC)</label>
           <div class="cx5-ten-wrap" id="qr-qc-tim-wrap" style="position:relative;">
-            <input type="text" id="qr-ten" inputmode="none" placeholder="Tìm hoặc chọn QC..." autocomplete="off" onfocus="hienGoiYQCQR()" onclick="hienGoiYQCQR()" oninput="onInputQR()" style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 40px 0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);">
+            <input type="text" id="qr-ten" inputmode="none" data-vk="qc" data-vk-label="Quy cách (QR)" placeholder="Tìm hoặc chọn QC..." autocomplete="off" onfocus="hienGoiYQCQR()" onclick="hienGoiYQCQR()" oninput="onInputQR()" style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 40px 0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);">
             <i class="ti ti-refresh" onclick="taiDanhSachQCQR(true)" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted, #64748b); cursor: pointer; font-size: 18px; z-index: 2; padding: 6px;" title="Tải lại danh sách QC"></i>
             <div id="qr-dropdown" class="cx5-dropdown" style="position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:90; border:1px solid var(--border-main, #cbd5e1); border-radius:10px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a); max-height:190px; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; overscroll-behavior:contain; box-shadow:0 8px 24px rgba(0,0,0,0.18); display:none;"></div>
           </div>
@@ -747,15 +747,15 @@
           <div style="display: flex; gap: 8px; margin-bottom: 10px;">
             <div style="flex: 1;">
               <label style="font-size:12px; font-weight:700; color:var(--text-muted, #475569); margin-bottom:4px; display:block;">Bao</label>
-              <input type="text" id="qr-bao" inputmode="none" value="1" min="1" style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('qr-kg').focus()}">
+              <input type="text" id="qr-bao" inputmode="none" data-vk="integer" data-vk-label="Số bao" data-vk-next="#qr-kg" value="1" min="1" style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('qr-kg').focus()}">
             </div>
             <div style="flex: 1;">
               <label style="font-size:12px; font-weight:700; color:var(--text-muted, #475569); margin-bottom:4px; display:block;">Kg</label>
-              <input type="text" id="qr-kg" inputmode="none" placeholder="Nhập kg..." style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);" onkeydown="if(event.key==='Enter'){event.preventDefault();themMaNhapTayQR()}">
+              <input type="text" id="qr-kg" inputmode="none" data-vk="decimal" data-vk-label="Số kg" data-vk-next="qc" placeholder="Nhập kg..." style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);" onkeydown="if(event.key==='Enter'){event.preventDefault();themMaNhapTayQR()}">
             </div>
           </div>
 
-          <button type="button" class="btn-submit-manual" onclick="themMaNhapTayQR()">
+          <button type="button" class="btn-submit-manual" data-vk-keep onclick="themMaNhapTayQR()">
             <i class="ti ti-plus"></i> THÊM VÀO ĐỢT
           </button>
         </div>
@@ -1044,7 +1044,7 @@
         <div style="position:relative; margin-bottom:8px;">
           <label style="font-size:12px; font-weight:700; color:var(--text-muted, #475569); margin-bottom:4px; display:block;">Quy cách (QC)</label>
           <div class="cx5-ten-wrap" id="cx1-qc-tim-wrap" style="position:relative;">
-            <input type="text" id="cx1-ten" inputmode="none" placeholder="Tìm hoặc chọn QC..." autocomplete="off" onfocus="hienGoiYQCCX1()" onclick="hienGoiYQCCX1()" oninput="onInputCX1()" style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 40px 0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);">
+            <input type="text" id="cx1-ten" inputmode="none" data-vk="qc" data-vk-label="Quy cách (X1)" placeholder="Tìm hoặc chọn QC..." autocomplete="off" onfocus="hienGoiYQCCX1()" onclick="hienGoiYQCCX1()" oninput="onInputCX1()" style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 40px 0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);">
             <i class="ti ti-refresh" onclick="taiDanhSachQCCX1(true)" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted, #64748b); cursor: pointer; font-size: 18px; z-index: 2; padding: 6px;" title="Tải lại danh sách QC"></i>
             <div id="cx1-dropdown" class="cx5-dropdown" style="position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:90; border:1px solid var(--border-main, #cbd5e1); border-radius:10px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a); max-height:190px; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y; overscroll-behavior:contain; box-shadow:0 8px 24px rgba(0,0,0,0.18); display:none;"></div>
           </div>
@@ -1059,15 +1059,15 @@
           <div style="display: flex; gap: 8px; margin-bottom: 10px;">
             <div style="flex: 1;">
               <label style="font-size:12px; font-weight:700; color:var(--text-muted, #475569); margin-bottom:4px; display:block;">Bao</label>
-              <input type="text" id="cx1-bao" inputmode="none" value="1" min="1" style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cx1-kg').focus()}">
+              <input type="text" id="cx1-bao" inputmode="none" data-vk="integer" data-vk-label="Số bao" data-vk-next="#cx1-kg" value="1" min="1" style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cx1-kg').focus()}">
             </div>
             <div style="flex: 1;">
               <label style="font-size:12px; font-weight:700; color:var(--text-muted, #475569); margin-bottom:4px; display:block;">Kg</label>
-              <input type="text" id="cx1-kg" inputmode="none" placeholder="Nhập kg..." style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);" onkeydown="if(event.key==='Enter'){event.preventDefault();themDongNhapTayCX1()}">
+              <input type="text" id="cx1-kg" inputmode="none" data-vk="decimal" data-vk-label="Số kg" data-vk-next="qc" placeholder="Nhập kg..." style="width:100%; height:38px; box-sizing:border-box; border-radius:9px; border:1px solid var(--border-main, #cbd5e1); padding:0 12px; font-size:13.5px; line-height:36px; background:var(--bg-card, #ffffff); color:var(--text-main, #0f172a);" onkeydown="if(event.key==='Enter'){event.preventDefault();themDongNhapTayCX1()}">
             </div>
           </div>
 
-          <button type="button" class="btn-submit-manual" onclick="themDongNhapTayCX1()">
+          <button type="button" class="btn-submit-manual" data-vk-keep onclick="themDongNhapTayCX1()">
             <i class="ti ti-plus"></i> THÊM VÀO ĐỢT
           </button>
         </div>
@@ -1709,7 +1709,7 @@
 
     <label>QC</label>
     <div class="cx5-ten-wrap" id="cx5-qc-tim-wrap">
-      <input type="text" id="cx5-ten" placeholder="Tìm QC..." autocomplete="off" inputmode="none" oninput="onInputCX5()" style="padding-right: 40px;">
+      <input type="text" id="cx5-ten" placeholder="Tìm QC..." autocomplete="off" inputmode="none" data-vk="qc" data-vk-label="Quy cách (X5)" oninput="onInputCX5()" style="padding-right: 40px;">
       <i class="ti ti-refresh" onclick="taiDanhSachQCX5(ngayCX5, true)" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--cream-soft); cursor: pointer; font-size: 18px;" title="Tải lại danh sách QC"></i>
       <div id="cx5-dropdown" class="cx5-dropdown"></div>
     </div>
@@ -1724,21 +1724,21 @@
     <div style="display: flex; gap: 10px; margin-bottom: 10px;">
       <div style="flex: 1;">
         <label>Bao</label>
-        <input type="text" id="cx5-bao" value="1" inputmode="none" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cx5-kg').focus()}">
+        <input type="text" id="cx5-bao" value="1" inputmode="none" data-vk="integer" data-vk-label="Số bao" data-vk-next="#cx5-kg" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cx5-kg').focus()}">
       </div>
       <div style="flex: 1; position: relative;" id="cx5-kg-wrap">
         <label>Kg</label>
-        <input type="text" id="cx5-kg" inputmode="none" autocomplete="off" oninput="onInputKgCX5()" onfocus="hienGoiYKgCX5()" onclick="hienGoiYKgCX5()" onkeydown="if(event.key==='Enter'){event.preventDefault();themDongCX5()}">
+        <input type="text" id="cx5-kg" inputmode="none" data-vk="decimal" data-vk-label="Số kg" data-vk-next="qc" autocomplete="off" oninput="onInputKgCX5()" onfocus="hienGoiYKgCX5()" onclick="hienGoiYKgCX5()" onkeydown="if(event.key==='Enter'){event.preventDefault();themDongCX5()}">
         <div id="cx5-kg-dropdown" class="cx5-dropdown"></div>
       </div>
     </div>
 
     <div id="cx5-ghichu-wrap" style="display:none; margin-bottom:10px;">
       <label>Ghi chú (tùy chọn)</label>
-      <input type="text" id="cx5-ghichu" placeholder="Nhập ghi chú..." autocomplete="off" onfocus="if(typeof dongBanPhimCX5==='function') dongBanPhimCX5()">
+      <input type="text" id="cx5-ghichu" placeholder="Nhập ghi chú..." autocomplete="off" onfocus="if(typeof dongBanPhimCX5==='function') dongBanPhimCX5({ skipBlur: true })">
     </div>
 
-    <button class="kq-btn kq-btn--primary" style="width:100%; margin-bottom:14px;" onclick="themDongCX5()"><i class="ti ti-plus"></i> Thêm vào đợt</button>
+    <button class="kq-btn kq-btn--primary" data-vk-keep style="width:100%; margin-bottom:14px;" onclick="themDongCX5()"><i class="ti ti-plus"></i> Thêm vào đợt</button>
 
     <div style="display:flex; background:var(--surface-2); border:1px solid var(--border-card); border-radius:10px; padding:3px; gap:4px; margin-bottom:10px;">
       <button id="cx5-tab-chitiet" class="btn" style="flex:1; border-radius:8px; margin:0; padding:7px 12px; font-size:13px; font-weight:700; background:var(--surface); color:var(--row-text); border:none; box-shadow:0 2px 6px rgba(0,0,0,0.06);" onclick="toggleCX5NhapView('chitiet')">Chi Tiết</button>
@@ -1804,14 +1804,14 @@
 
       <label>Quy cách SX</label>
       <div class="cx5-ten-wrap" id="cx5-sx-qc-wrap">
-        <input type="text" id="cx5-sx-ten" placeholder="Gõ tên hoặc MSP bên SX..." autocomplete="off" inputmode="none" oninput="onInputSXCX5()">
+        <input type="text" id="cx5-sx-ten" placeholder="Gõ tên hoặc MSP bên SX..." autocomplete="off" inputmode="none" data-vk="qc" data-vk-label="Quy cách SX" oninput="onInputSXCX5()">
         <div id="cx5-sx-dropdown" class="cx5-dropdown"></div>
       </div>
       <input type="hidden" id="cx5-sx-msp">
 
       <div style="display:flex; gap:8px; margin-top:10px; align-items:stretch;">
-        <input type="text" id="cx5-sx-kg" placeholder="Số kg SX..." inputmode="none" style="margin:0; flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();themDongSXCX5()}">
-        <button class="kq-btn kq-btn--primary" style="flex-shrink:0; width:96px; min-height:42px;" onclick="themDongSXCX5()"><i class="ti ti-plus"></i> Thêm</button>
+        <input type="text" id="cx5-sx-kg" placeholder="Số kg SX..." inputmode="none" data-vk="decimal" data-vk-label="Số kg SX" data-vk-next="qc" style="margin:0; flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();themDongSXCX5()}">
+        <button class="kq-btn kq-btn--primary" data-vk-keep style="flex-shrink:0; width:96px; min-height:42px;" onclick="themDongSXCX5()"><i class="ti ti-plus"></i> Thêm</button>
       </div>
     </div>
 
@@ -1897,7 +1897,7 @@
     <div id="cx5-sl-doi-qc-wrap" style="display:none;margin:8px 0;">
       <div id="cx5-sl-doi-qc-hint" style="display:none;font-size:11.5px;font-weight:700;color:var(--primary-text);margin-bottom:4px;"></div>
       <div class="cx5-ten-wrap">
-        <input type="text" id="cx5-sl-ten-tim" placeholder="Đổi thành quy cách..." autocomplete="off" inputmode="none" oninput="onInputSLLuotCX5()">
+        <input type="text" id="cx5-sl-ten-tim" placeholder="Đổi thành quy cách..." autocomplete="off" inputmode="none" data-vk="qc" data-vk-label="Đổi quy cách" oninput="onInputSLLuotCX5()">
         <div id="cx5-sl-dropdown" class="cx5-dropdown"></div>
       </div>
     </div>
@@ -1905,19 +1905,19 @@
       <div id="cx5-sl-chitiet" class="cx5-sl-lots-wrap" style="margin-top:8px"></div>
       <div id="cx5-sl-lot-picker" class="cx5-sl-lot-picker" style="display:none;"></div>
       <div style="display:flex;gap:8px;margin-top:10px;align-items:stretch;">
-        <input type="text" id="cx5-sl-them-kg" inputmode="none" placeholder="Thêm số kg..." style="margin:0;flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();themKgVaoLuotCX5()}">
-        <button class="kq-btn kq-btn--primary" style="width:54px;flex-shrink:0" onclick="themKgVaoLuotCX5()" aria-label="Thêm số kg"><i class="ti ti-plus"></i></button>
+        <input type="text" id="cx5-sl-them-kg" inputmode="none" data-vk="decimal" data-vk-label="Thêm số kg" data-vk-next="close" placeholder="Thêm số kg..." style="margin:0;flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();themKgVaoLuotCX5()}">
+        <button class="kq-btn kq-btn--primary" data-vk-keep style="width:54px;flex-shrink:0" onclick="themKgVaoLuotCX5()" aria-label="Thêm số kg"><i class="ti ti-plus"></i></button>
       </div>
     </div>
     <div id="cx5-sl-xuat-wrap" style="display:none;margin-top:12px;">
       <div style="display:flex;gap:10px;margin-bottom:10px;">
         <div style="flex:1;">
           <label>Bao</label>
-          <input type="text" id="cx5-sl-xuat-bao" inputmode="none" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cx5-sl-xuat-kg').focus()}">
+          <input type="text" id="cx5-sl-xuat-bao" inputmode="none" data-vk="integer" data-vk-label="Số bao xuất" data-vk-next="#cx5-sl-xuat-kg" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cx5-sl-xuat-kg').focus()}">
         </div>
         <div style="flex:1;">
           <label>Kg</label>
-          <input type="text" id="cx5-sl-xuat-kg" inputmode="none" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();luuSuaLuotXuatCX5()}">
+          <input type="text" id="cx5-sl-xuat-kg" inputmode="none" data-vk="decimal" data-vk-label="Số kg xuất" data-vk-next="#cx5-sl-xuat-bao" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();luuSuaLuotXuatCX5()}">
         </div>
       </div>
       <button type="button" class="kq-btn kq-btn--primary" style="width:100%;" onclick="luuSuaLuotXuatCX5()"><i class="ti ti-check"></i> Lưu thay đổi</button>
@@ -2040,16 +2040,17 @@
 
 <script src="config.js?v=20261201-v180" defer></script>
 <script src="perf-probe.js?v=20261205-v190" defer></script>
-<script src="app.js?v=20261205-v190" defer></script>
+<script src="app.js?v=20261205-v191" defer></script>
 <script src="scanner-core.js?v=20261205-v190" defer></script>
-<script src="quetqr.js?v=20261205-v190" defer></script>
+<script src="virtual-keyboard.js?v=20261205-v191" defer></script>
+<script src="quetqr.js?v=20261205-v191" defer></script>
 <script src="kiemke.js?v=20261205-v190" defer></script>
-<script src="cx1.js?v=20261205-v190" defer></script>
-<script src="cx5.js?v=20261204-v188" defer></script>
+<script src="cx1.js?v=20261205-v191" defer></script>
+<script src="cx5.js?v=20261205-v191" defer></script>
 <script src="btp.js?v=20261126-v178" defer></script>
 <script src="tp.js?v=20261126-v178" defer></script>
 <script src="tonkho.js?v=20261125-v169" defer></script>
-<script src="perf-lab.js?v=20261205-v190" defer></script>
+<script src="perf-lab.js?v=20261205-v191" defer></script>
 
 <!-- BOTTOM SHEET MODAL LỊCH SỬ -->
 <div class="modal-overlay" id="modal-overlay" onclick="closeLichSuModal(event)">

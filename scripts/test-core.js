@@ -25,10 +25,10 @@ console.log('=== KIỂM THỬ TỰ ĐỘNG DỰ ÁN QUẢN LÝ KHO ===');
 
 // 1. Syntax check all frontend & build JS files
 const jsFiles = [
-  'config.js', 'perf-probe.js', 'perf-lab.js', 'app.js', 'scanner-core.js', 'quetqr.js', 'cx1.js',
+  'config.js', 'perf-probe.js', 'perf-lab.js', 'app.js', 'scanner-core.js', 'virtual-keyboard.js', 'quetqr.js', 'cx1.js',
   'cx5.js', 'btp.js', 'tp.js', 'kiemke.js', 'tonkho.js', 'sw.js', 'build-web.js'
 ];
-test('Cú pháp 14 file JS lõi hợp lệ', () => {
+test('Cú pháp 15 file JS lõi hợp lệ', () => {
   for (const f of jsFiles) {
     const code = fs.readFileSync(path.join(ROOT, f), 'utf8');
     new vm.Script(code, { filename: f });
@@ -503,6 +503,163 @@ test('Camera & QR Đợt 1 (v2.66): không spin-wait rVFC, KeepScreenOn khi ng�
   assert.strictEqual(snap.decodeNormal.count, 9, 'Tách mẫu giải mã thường chưa đúng');
   assert.strictEqual(snap.decodeGlare.count, 1, 'Tách mẫu chống chóa chưa đúng');
   assert.strictEqual(snap.firstReadMs, 200, 'firstReadMs chưa đo đúng từ lúc mở cam đến hit đầu tiên');
+});
+
+// 16. Virtual Keyboard (P0 + P1, v2.67): con trỏ/bôi đen, decimal vs integer, Detached DOM, ngữ cảnh popup, ABC + hệ thống
+test('VirtualKeyboard (P0+P1, v2.67): caret/selection, integer chặn dấu chấm, Detached DOM, nút ngữ cảnh popup, ABC & modal sync', () => {
+  const vkSrc = fs.readFileSync(path.join(ROOT, 'virtual-keyboard.js'), 'utf8');
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+
+  // 1) Kiểm tra tách module & dọn sạch code cũ/dead code khỏi cx5.js
+  assert.ok(!cx5Src.includes('CX5_BP_QC_MAP'), 'cx5.js vẫn còn dead code CX5_BP_QC_MAP');
+  assert.ok(!cx5Src.includes('function themBanPhimCX5('), 'cx5.js chưa gỡ bàn phím nhúng cũ');
+  assert.ok(cx5Src.includes('function chonQCActiveTrongCX5_('), 'cx5.js thiếu helper chonQCActiveTrongCX5_');
+  assert.ok(appSrc.includes('cx5-overlay-luot'), 'app.js chưa sửa ID cx5-overlay-luot trong handlePopStateThoat');
+  const dongSuaBlock = cx5Src.slice(cx5Src.indexOf('function dongSuaLuotCX5('), cx5Src.indexOf('function dongSuaLuotCX5(') + 250);
+  const dongDcBlock = cx5Src.slice(cx5Src.indexOf('function dongDcChiTietCX5('), cx5Src.indexOf('function dongDcChiTietCX5(') + 200);
+  const moXnBlock = cx5Src.slice(cx5Src.indexOf('function moXacNhanCX5('), cx5Src.indexOf('function moXacNhanCX5(') + 200);
+  assert.ok(dongSuaBlock.includes('dongBanPhimCX5'), 'dongSuaLuotCX5 chưa đóng bàn phím');
+  assert.ok(dongDcBlock.includes('dongBanPhimCX5'), 'dongDcChiTietCX5 chưa đóng bàn phím');
+  assert.ok(moXnBlock.includes('dongBanPhimCX5'), 'moXacNhanCX5 chưa đóng bàn phím');
+  assert.ok(htmlSrc.includes('data-vk="integer"') && htmlSrc.includes('data-vk="decimal"') && htmlSrc.includes('data-vk="qc"') && htmlSrc.includes('data-vk-keep'), 'index.html thiếu khai báo data-vk hoặc data-vk-keep');
+
+  // 2) Kiểm thử thực thi VM cho lõi nhập liệu con trỏ / bôi đen / integer / decimal / detached DOM / ngữ cảnh popup
+  function makeMockInput(id, attrs, inOverlay) {
+    let val = '';
+    let selStart = 0;
+    let selEnd = 0;
+    let inputEvents = 0;
+    const cls = new Set();
+    const el = {
+      tagName: 'INPUT',
+      id,
+      isConnected: true,
+      disabled: false,
+      readOnly: false,
+      dataset: {},
+      _attrs: Object.assign({}, attrs),
+      classList: {
+        add: c => cls.add(c),
+        remove: c => cls.delete(c),
+        contains: c => cls.has(c),
+        toggle: (c, f) => (f ? cls.add(c) : cls.delete(c))
+      },
+      getAttribute: k => (k in el._attrs ? el._attrs[k] : null),
+      setAttribute: (k, v) => { el._attrs[k] = String(v); },
+      get value() { return val; },
+      set value(v) { val = String(v); },
+      get selectionStart() { return selStart; },
+      set selectionStart(n) { selStart = n; },
+      get selectionEnd() { return selEnd; },
+      set selectionEnd(n) { selEnd = n; },
+      setSelectionRange: (s, e) => { selStart = s; selEnd = e; },
+      focus: () => {},
+      blur: () => {},
+      closest: sel => (inOverlay && sel === '.overlay' ? { classList: { contains: () => true } } : null),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: (ev) => { if (ev && ev.type === 'input') inputEvents++; return true; },
+      getInputEventCount: () => inputEvents
+    };
+    return el;
+  }
+
+  const fakeEls = {};
+  const makePanelStub = () => ({
+    id: '', className: '', style: {},
+    classList: { add: () => {}, remove: () => {}, contains: () => false, toggle: () => {} },
+    setAttribute: () => {},
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    offsetHeight: 260
+  });
+  const vkSandbox = {
+    window: {},
+    document: {
+      readyState: 'complete',
+      visibilityState: 'visible',
+      body: { style: {}, offsetHeight: 0, appendChild: () => {} },
+      getElementById: id => fakeEls[id] || null,
+      createElement: () => makePanelStub(),
+      querySelectorAll: () => [],
+      addEventListener: () => {}
+    },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    Event: function (type) { this.type = type; },
+    KeyboardEvent: function (type, opts) { this.type = type; this.key = opts && opts.key; },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, Object, Array, String, Number, Set, Map, RegExp, parseInt, isNaN
+  };
+  vkSandbox.window = vkSandbox;
+  vkSandbox.globalThis = vkSandbox;
+  vm.runInNewContext(vkSrc, vkSandbox);
+
+  const vk = vkSandbox.VirtualKeyboard;
+  assert.ok(vk, 'Thiếu window.VirtualKeyboard');
+
+  // a) Chèn giữa chuỗi + giữ vị trí con trỏ + bôi đen thay thế + xóa lùi tại con trỏ (decimal)
+  const kgEl = makeMockInput('cx5-kg', { 'data-vk': 'decimal', 'data-vk-next': 'qc' }, false);
+  fakeEls['cx5-kg'] = kgEl;
+  vk.open(kgEl);
+  // Gõ "." khi rỗng -> "0."
+  assert.strictEqual(vk.insertText('.'), true);
+  assert.strictEqual(kgEl.value, '0.');
+  assert.strictEqual(kgEl.selectionStart, 2);
+  // Chặn dấu "." thứ 2
+  assert.strictEqual(vk.insertText('.'), false);
+  assert.strictEqual(kgEl.value, '0.');
+  // Chèn giữa chuỗi: "545" tại vị trí 2 gõ "." -> "54.5" và con trỏ = 3
+  kgEl.value = '545';
+  kgEl.setSelectionRange(2, 2);
+  assert.strictEqual(vk.insertText('.'), true);
+  assert.strictEqual(kgEl.value, '54.5');
+  assert.strictEqual(kgEl.selectionStart, 3);
+  // Bôi đen thay thế: "548.5" chọn [2, 3] ("8"), gõ "2" -> "542.5", con trỏ = 3
+  kgEl.value = '548.5';
+  kgEl.setSelectionRange(2, 3);
+  assert.strictEqual(vk.insertText('2'), true);
+  assert.strictEqual(kgEl.value, '542.5');
+  assert.strictEqual(kgEl.selectionStart, 3);
+  // Xóa lùi tại con trỏ (vị trí 2 trong "54.5" -> "5.5", con trỏ = 1)
+  kgEl.value = '54.5';
+  kgEl.setSelectionRange(2, 2);
+  assert.strictEqual(vk.deleteBackward(), true);
+  assert.strictEqual(kgEl.value, '5.5');
+  assert.strictEqual(kgEl.selectionStart, 1);
+  // Xóa vùng bôi đen ("548.5" chọn [1, 3] -> "5.5", con trỏ = 1)
+  kgEl.value = '548.5';
+  kgEl.setSelectionRange(1, 3);
+  assert.strictEqual(vk.deleteBackward(), true);
+  assert.strictEqual(kgEl.value, '5.5');
+  assert.strictEqual(kgEl.selectionStart, 1);
+  assert.ok(kgEl.getInputEventCount() >= 5, 'Phải phát chuẩn Event("input") sau mỗi thay đổi');
+
+  // b) Chế độ integer (Số Bao): chặn hoàn toàn dấu ".", hỗ trợ +1
+  const baoEl = makeMockInput('cx5-bao', { 'data-vk': 'integer', 'data-vk-next': '#cx5-kg' }, false);
+  baoEl.value = '1';
+  baoEl.setSelectionRange(0, 1); // Bôi đen "1"
+  vk.open(baoEl);
+  assert.strictEqual(vk.insertText('.'), false, 'Ô integer không được cho nhập dấu chấm');
+  assert.strictEqual(vk.insertText('5'), true);
+  assert.strictEqual(baoEl.value, '5', 'Bôi đen "1" rồi gõ "5" phải thành "5" chứ không phải "15"');
+  assert.strictEqual(vk.incrementInteger(1), true);
+  assert.strictEqual(baoEl.value, '6');
+
+  // c) Ngữ cảnh nút Next trong popup: không bao giờ chuyển sang QC nền
+  const popupKg = makeMockInput('cx5-dcc-add-sx', { 'data-vk': 'decimal', 'data-vk-next': 'close' }, true);
+  fakeEls['cx5-dcc-add-sx'] = popupKg;
+  assert.strictEqual(vk.resolveNextSpec(popupKg, 'decimal').type, 'close');
+  assert.strictEqual(vk.resolveNextSpec(baoEl, 'integer').targetId, 'cx5-kg');
+
+  // d) Bảo vệ Detached DOM: popup re-render tạo thẻ mới cùng ID -> tự gắn lại và gõ tiếp bình thường
+  vk.open(popupKg);
+  popupKg.isConnected = false; // Thẻ cũ bị innerHTML xóa mất
+  const freshPopupKg = makeMockInput('cx5-dcc-add-sx', { 'data-vk': 'decimal', 'data-vk-next': 'close' }, true);
+  fakeEls['cx5-dcc-add-sx'] = freshPopupKg;
+  assert.strictEqual(vk.insertText('9'), true);
+  assert.strictEqual(freshPopupKg.value, '9', 'Phải tự gắn lại vào ô mới sau khi popup re-render');
 });
 
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);

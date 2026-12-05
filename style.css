@@ -1556,220 +1556,294 @@ table thead th,
 /* ============================================================
    B�N PH�M ?O CH? X5 (Quy c�ch / Kg)
    ============================================================ */
+.vk-active-input {
+  border-color: var(--primary-solid) !important;
+  box-shadow: 0 0 0 3px var(--glow-color) !important;
+}
+
 .cx5-bp-panel {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10500;
-  background: var(--card);
-  border-top: 1px solid var(--line);
-  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border-card);
+  border-radius: 18px 18px 0 0;
   padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
   transform: translateY(100%);
-  transition: transform .2s ease;
-  box-shadow: 0 -8px 30px rgba(0, 0, 0, .35);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.16s cubic-bezier(0.2, 0, 0, 1), visibility 0.16s linear;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.22);
   touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.cx5-bp-panel.show { transform: translateY(0); }
+.cx5-bp-panel.show {
+  transform: translateY(0);
+  visibility: visible;
+  pointer-events: auto;
+}
 
 .cx5-bp-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   padding-bottom: 6px;
   max-width: 420px;
   margin: 0 auto;
 }
 
-.cx5-bp-close {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--cream-soft);
+.vk-field-label {
   font-size: 12px;
-  font-family: 'IBM Plex Sans', sans-serif;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 4px 6px;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  font-weight: 700;
+  font-family: var(--font-sans);
+  color: var(--primary-text);
+  background: var(--primary-soft);
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 46%;
 }
 
-.cx5-bp-onehand-btn {
-  background: var(--card-raised);
-  border: 1px solid var(--line);
-  color: var(--cream-soft);
+.vk-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cx5-bp-sys-btn,
+.cx5-bp-onehand-btn,
+.cx5-bp-close {
+  background: var(--surface-2);
+  border: 1px solid var(--border-card);
+  color: var(--text-muted);
   font-size: 12px;
-  font-family: 'IBM Plex Sans', sans-serif;
+  font-family: var(--font-sans);
   font-weight: 600;
   border-radius: 8px;
-  padding: 4px 10px;
+  padding: 4px 9px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+}
+.cx5-bp-sys-btn {
+  padding: 4px 8px;
+  font-size: 15px;
+  color: var(--text-main);
 }
 .cx5-bp-onehand-btn.active {
-  background: var(--brass);
-  color: var(--bg-deep);
-  border-color: var(--brass);
+  background: var(--primary-solid);
+  color: var(--on-primary);
+  border-color: var(--primary-solid);
   font-weight: 700;
-  box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
+}
+.cx5-bp-sys-btn.is-pressed,
+.cx5-bp-onehand-btn.is-pressed,
+.cx5-bp-close.is-pressed {
+  transform: scale(0.95);
 }
 
-/* Chế độ 1 tay phải: co lại ~83% chiều rộng và ép sát lề phải màn hình */
+/* Chế độ 1 tay phải: co lại 85% (tối thiểu 280px) ép sát lề phải màn hình */
 .cx5-bp-panel.one-handed .cx5-bp-grid,
 .cx5-bp-panel.one-handed .cx5-bp-letter-bar,
+.cx5-bp-panel.one-handed .vk-qc-abc,
 .cx5-bp-panel.one-handed .cx5-bp-header {
-  max-width: 83%;
+  max-width: max(280px, 85%);
   margin-left: auto;
   margin-right: 2px;
 }
 
 .cx5-bp-letter-bar {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   max-width: 420px;
-  margin: 0 auto 8px;
+  margin: 0 auto 6px;
   justify-content: space-between;
   touch-action: manipulation;
 }
 .cx5-bp-letter-key {
   flex: 1;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: var(--neutral-solid);
-  border: 1px solid var(--line);
-  color: var(--cream);
-  border-radius: 8px;
+  border: 1px solid var(--border-card);
+  color: var(--text-main);
+  border-radius: 9px;
   font-size: 14px;
   font-weight: 700;
-  font-family: 'Space Grotesk', sans-serif;
-  padding: 8px 0;
-  text-align: center;
+  font-family: var(--font-display);
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
-  transition: transform 0.05s ease, box-shadow 0.05s ease;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.16);
+  transition: transform 0.05s ease, box-shadow 0.05s ease, background-color 0.08s ease;
 }
-.cx5-bp-letter-key:active {
-  background: var(--brass);
-  color: var(--bg-deep);
-  transform: translateY(2px) scale(0.97);
+.cx5-bp-letter-key:active,
+.cx5-bp-letter-key.is-pressed {
+  background: var(--primary-solid);
+  color: var(--on-primary);
+  border-color: var(--primary-solid);
+  transform: translateY(2px) scale(0.96);
   box-shadow: 0 0 0 transparent;
 }
 
 .cx5-bp-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: 7px;
   max-width: 420px;
   margin: 0 auto;
   touch-action: manipulation;
 }
 
 .cx5-bp-key {
-  background: var(--card-raised);
-  border: 1px solid var(--line);
-  color: var(--cream);
-  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-card);
+  color: var(--text-main);
+  border-radius: 11px;
   font-size: 19px;
   font-weight: 700;
-  font-family: 'IBM Plex Mono', monospace;
-  padding: 13px 0;
-  text-align: center;
+  font-family: var(--font-mono);
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   user-select: none;
   position: relative;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
-  transition: transform 0.05s ease, box-shadow 0.05s ease, border-color 0.05s ease;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+  transition: transform 0.05s ease, box-shadow 0.05s ease, border-color 0.05s ease, background-color 0.08s ease;
 }
-.cx5-bp-key:active {
+.cx5-bp-key:active,
+.cx5-bp-key.is-pressed {
   background: var(--neutral-hover);
-  transform: translateY(3px) scale(0.97);
+  transform: translateY(2px) scale(0.96);
   box-shadow: 0 0 0 transparent;
-  border-color: var(--brass);
+  border-color: var(--primary-solid);
 }
 
-.cx5-bp-key-sub {
-  position: absolute;
-  top: 3px; right: 6px;
-  font-size: 10px;
-  font-weight: 700;
-  font-family: 'IBM Plex Sans', sans-serif;
-  color: var(--brass);
-  opacity: .85;
-}
-
-.cx5-bp-key-fn { background: var(--neutral-solid); }
-.cx5-bp-key-enter {
-  background: var(--brass);
-  color: var(--bg-deep);
-  grid-row: span 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 3px 0 rgba(180, 115, 0, 0.5);
-}
-.cx5-bp-key-enter:active {
-  background: var(--brass);
-  color: var(--bg-deep);
-  transform: translateY(3px) scale(0.97);
-  box-shadow: 0 0 0 transparent;
-}
-.cx5-bp-key-next {
+.cx5-bp-key-fn {
   background: var(--neutral-solid);
-  color: var(--brass);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: 16px;
+}
+.vk-mode-key {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--primary-text);
+}
+
+.cx5-bp-key-enter {
+  background: var(--primary-solid);
+  color: var(--on-primary);
+  border-color: var(--primary-solid);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 800;
+  grid-row: span 2;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22);
+}
+.cx5-bp-key-enter:active,
+.cx5-bp-key-enter.is-pressed {
+  background: var(--primary-solid-press);
+  color: var(--on-primary);
+  border-color: var(--primary-solid-press);
+  transform: translateY(2px) scale(0.96);
+  box-shadow: 0 0 0 transparent;
+}
+
+.cx5-bp-key-next {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  border-color: var(--border-strong);
+  font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
-.cx5-bp-key-next:active {
-  background: var(--neutral-hover);
-  color: var(--cream);
-  transform: translateY(3px) scale(0.97);
+.cx5-bp-key-next:active,
+.cx5-bp-key-next.is-pressed {
+  background: var(--primary-solid);
+  color: var(--on-primary);
+  transform: translateY(2px) scale(0.96);
   box-shadow: 0 0 0 transparent;
-  border-color: var(--brass);
 }
+
 .cx5-bp-key-zero { grid-column: span 3; }
 .cx5-bp-key-zero-kg { grid-column: span 1; }
 
-/* Bong bóng phóng to khi chạm phím (Key Preview Bubble) */
-.cx5-bp-bubble {
-  position: fixed;
-  pointer-events: none;
-  z-index: 10700;
-  width: 52px;
-  height: 56px;
-  background: var(--card-raised);
-  border: 2px solid var(--brass);
-  border-radius: 12px;
-  display: none;
+/* Chế độ QWERTY gọn (ABC) trong bàn phím QC */
+.vk-qc-abc {
+  max-width: 420px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vk-abc-row {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+.vk-abc-row--pad {
+  padding: 0 12px;
+  box-sizing: border-box;
+}
+.cx5-bp-abc-key {
+  flex: 1;
+  min-height: 40px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--brass);
-  font-size: 26px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-card);
+  color: var(--text-main);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.16);
+  transition: transform 0.05s ease, box-shadow 0.05s ease, background-color 0.08s ease;
+}
+.cx5-bp-abc-key:active,
+.cx5-bp-abc-key.is-pressed {
+  background: var(--primary-solid);
+  color: var(--on-primary);
+  transform: translateY(2px) scale(0.95);
+  box-shadow: 0 0 0 transparent;
+}
+.cx5-bp-abc-fn {
+  flex: 1.35;
+  background: var(--neutral-solid);
+  color: var(--primary-text);
+  font-size: 13px;
+}
+.cx5-bp-abc-fn.active {
+  background: var(--primary-solid);
+  color: var(--on-primary);
+  border-color: var(--primary-solid);
+}
+.cx5-bp-abc-enter {
+  background: var(--primary-solid);
+  color: var(--on-primary);
+  border-color: var(--primary-solid);
   font-weight: 800;
-  font-family: 'IBM Plex Mono', monospace;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-  transform: translate(-50%, -100%);
-}
-.cx5-bp-bubble.show {
-  display: flex;
-}
-.cx5-bp-bubble::after {
-  content: '';
-  position: absolute;
-  bottom: -6px;
-  left: 50%;
-  transform: translateX(-50%);
-  border-width: 6px 6px 0;
-  border-style: solid;
-  border-color: var(--brass) transparent transparent;
 }
 
 /* ============================================================

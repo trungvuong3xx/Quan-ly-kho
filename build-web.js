@@ -9,6 +9,7 @@ const filesToCopy = [
   'perf-probe.js',
   'app.js',
   'scanner-core.js',
+  'virtual-keyboard.js',
   'quetqr.js',
   'kiemke.js',
   'cx1.js',

@@ -721,12 +721,13 @@ function handlePopStateThoat(e) {
     .filter(el => el.id !== "overlay-loading");
   if (openOverlays.length > 0) {
     const topOverlay = openOverlays[openOverlays.length - 1];
-    if (topOverlay.id === "cx5-overlay-sualuot" && typeof dongSuaLuotCX5 === "function") dongSuaLuotCX5();
+    if ((topOverlay.id === "cx5-overlay-luot" || topOverlay.id === "cx5-overlay-sualuot") && typeof dongSuaLuotCX5 === "function") dongSuaLuotCX5();
     else if (topOverlay.id === "cx5-overlay-dc-chitiet" && typeof dongDcChiTietCX5 === "function") dongDcChiTietCX5();
     else if (topOverlay.classList.contains("cx5-xoay-overlay") && typeof dongXoayCX5 === "function") dongXoayCX5();
     else if (topOverlay.id === "cx5-overlay-nguongoc" && typeof dongNguonGocCX5 === "function") dongNguonGocCX5();
     else if (topOverlay.id === "cx5-overlay-chitiet-lichsu" && typeof dongChiTietLichSuCX5 === "function") dongChiTietLichSuCX5();
     else if (topOverlay.id === "cx1-nhap-tay-modal" && typeof window.dongNhapTayCX1 === "function") window.dongNhapTayCX1();
+    else if (topOverlay.id === "qr-nhap-tay-modal" && typeof window.dongModalSuaKGQR === "function") window.dongModalSuaKGQR();
     else topOverlay.classList.remove("show");
     setTimeout(pushChanThoatState, 10);
     return;
@@ -2743,6 +2744,7 @@ let _appXacNhanCallbackOk = null;
 let _appXacNhanCallbackHuy = null;
 
 function moXacNhanApp(noiDung, callbackOk, nhanNutOk, callbackHuy, nhanNutHuy, tieuDe, options) {
+  if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
   const opts = options || {};
   const elTieude = document.getElementById("app-xacnhan-tieude");
   const elNoidung = document.getElementById("app-xacnhan-noidung");
@@ -2786,6 +2788,7 @@ window.dongXacNhanApp = dongXacNhanApp;
 // ── Modal Nhập Liệu App (thay thế window.prompt 100%) ───────────────
 let _appPromptCallbackOk = null;
 function moPromptApp(tieuDe, noiDung, giaTriMacDinh, callbackOk, placeholder) {
+  if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5({ skipBlur: true });
   const overlay = document.getElementById("app-overlay-prompt");
   if (!overlay) return;
   const elTieude = document.getElementById("app-prompt-tieude");

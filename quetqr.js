@@ -193,6 +193,9 @@ function chonQCQR(item) {
   }
 }
 window.chonQCQR = chonQCQR;
+window.chonQCActiveTrongQR_ = function () {
+  if (filteredQR.length) chonQCQR(filteredQR[activeIndexQR >= 0 ? activeIndexQR : 0]);
+};
 
 function khoaQCQR(msp, ten) {
   qcKhoaQR = ten;
@@ -1300,8 +1303,8 @@ function nhapTayKGQR(dot, qc) {
         <div class="cx5-chitiet-kg" id="qr-sua-chitiet-container" style="margin-top:10px">
         </div>
         <div style="display:flex;gap:8px;margin-top:14px">
-          <input type="text" id="qr-them-kg" inputmode="none" placeholder="Nhập tổng số kg..." onkeydown="if(event.key==='Enter'){event.preventDefault();themKgVaoDotQR()}">
-          <button class="btn btn-green" style="width:56px;flex-shrink:0" onclick="themKgVaoDotQR()"><i class="ti ti-check"></i></button>
+          <input type="text" id="qr-them-kg" inputmode="none" data-vk="decimal" data-vk-label="Tổng số kg" data-vk-next="close" placeholder="Nhập tổng số kg..." onkeydown="if(event.key==='Enter'){event.preventDefault();themKgVaoDotQR()}">
+          <button class="btn btn-green" data-vk-keep style="width:56px;flex-shrink:0" onclick="themKgVaoDotQR()"><i class="ti ti-check"></i></button>
         </div>
         <button class="btn btn-full" style="background:var(--neutral-solid);color:var(--cream);margin-top:12px" onclick="dongModalSuaKGQR()">Đóng</button>
       </div>

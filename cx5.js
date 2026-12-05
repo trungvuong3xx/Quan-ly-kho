@@ -1468,6 +1468,8 @@ function moSuaLuotCX5(luotId) {
 }
 
 function dongSuaLuotCX5() {
+  if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
+  if (typeof closeDropdownSLLuotCX5 === "function") closeDropdownSLLuotCX5();
   document.getElementById("cx5-overlay-luot").classList.remove("show");
   luotDangSuaCX5 = null;
   suaNhieuLuotKeyCX5 = null;
@@ -2446,8 +2448,8 @@ function moDcChiTietCX5(key) {
 
     actionsHtml =
       '<div class="cx5-dc-add-row">' +
-        '<input type="text" id="cx5-dcc-add-sx" inputmode="none" autocomplete="off" placeholder="Thêm số kg SX..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();themSoSXTrongPopupCX5(\'' + keyB64 + '\')}">' +
-        '<button type="button" class="kq-btn kq-btn--primary" style="width:52px;flex-shrink:0" onclick="themSoSXTrongPopupCX5(\'' + keyB64 + '\')" title="Thêm số SX"><i class="ti ti-plus"></i></button>' +
+        '<input type="text" id="cx5-dcc-add-sx" inputmode="none" data-vk="decimal" data-vk-label="Số kg SX" data-vk-next="close" autocomplete="off" placeholder="Thêm số kg SX..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();themSoSXTrongPopupCX5(\'' + keyB64 + '\')}">' +
+        '<button type="button" class="kq-btn kq-btn--primary" data-vk-keep style="width:52px;flex-shrink:0" onclick="themSoSXTrongPopupCX5(\'' + keyB64 + '\')" title="Thêm số SX"><i class="ti ti-plus"></i></button>' +
       '</div>' +
       '<div class="kq-actions" style="margin-top:0">' + footerBtns + '</div>';
   }
@@ -2478,6 +2480,7 @@ function moDcChiTietCX5(key) {
 window.moDcChiTietCX5 = moDcChiTietCX5;
 
 function dongDcChiTietCX5() {
+  if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
   document.getElementById("cx5-overlay-dc-chitiet").classList.remove("show");
   dcChiTietKeyHienTaiCX5 = null;
 }
@@ -4139,6 +4142,7 @@ let _cx5XacNhanCallback = null;
 let _cx5XacNhanCallbackHuy = null;
 
 function moXacNhanCX5(noiDung, callback, nhanNutOk, callbackHuy, nhanNutHuy) {
+  if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
   document.getElementById("cx5-xacnhan-noidung").textContent = noiDung;
   document.getElementById("cx5-xacnhan-nut-ok").textContent = nhanNutOk || "Xóa";
   document.getElementById("cx5-xacnhan-nut-huy").textContent = nhanNutHuy || "Hủy";
@@ -4595,9 +4599,7 @@ window.addEventListener("load", function () {
   donDepLichSuCX5();
 
   const tenInput = document.getElementById("cx5-ten");
-  const sxKgInput = document.getElementById("cx5-sx-kg");
   if (tenInput) {
-    tenInput.addEventListener("input", onInputCX5);
     tenInput.addEventListener("keydown", onKeydownCX5);
     tenInput.addEventListener("focus", hienGoiYQCCX5);
   }
@@ -4615,240 +4617,20 @@ window.addEventListener("load", function () {
       if (typeof closeDropdownCX1 === "function") closeDropdownCX1();
       if (typeof closeDropdownQR === "function") closeDropdownQR();
     }
-    if (banPhimActiveElCX5 && !trongOTimKiem && !trongBanPhim && e.target !== banPhimActiveElCX5) {
-      dongBanPhimCX5();
-    }
   });
 });
 
-const CX5_BP_QC_MAP = { "7": "A", "8": "B", "9": "D", "4": "E", "5": "R", "6": "X", "1": "/", "2": "-", "3": "M" };
-const CX5_BP_DOUBLE_TAP_MS = 300;
-
-let banPhimActiveElCX5 = null;
-let banPhimLoaiCX5 = null;
-let banPhimQCPendingCX5 = null;
-
-function toggleOneHandCX5() {
-  const kg = document.getElementById("cx5-bp-kg");
-  const isOneHand = kg && kg.classList.contains("one-handed");
-  setOneHandCX5(!isOneHand);
-}
-window.toggleOneHandCX5 = toggleOneHandCX5;
-
-function setOneHandCX5(enable) {
-  const kg = document.getElementById("cx5-bp-kg");
-  const qc = document.getElementById("cx5-bp-qc");
-  const btnKg = document.getElementById("cx5-onehand-btn");
-  const btnQc = document.getElementById("cx5-onehand-qc-btn");
-  if (kg) kg.classList.toggle("one-handed", enable);
-  if (qc) qc.classList.toggle("one-handed", enable);
-  if (btnKg) btnKg.classList.toggle("active", enable);
-  if (btnQc) btnQc.classList.toggle("active", enable);
-  try { localStorage.setItem("cx5_bp_onehand", enable ? "1" : "0"); } catch (e) {}
-}
-window.setOneHandCX5 = setOneHandCX5;
-
-(function themBanPhimCX5() {
-  const kgPanel = document.createElement("div");
-  kgPanel.id = "cx5-bp-kg";
-  kgPanel.className = "cx5-bp-panel";
-  kgPanel.innerHTML =
-    '<div class="cx5-bp-header">' +
-    '<span class="cx5-bp-close" onclick="dongBanPhimCX5()"><i class="ti ti-chevron-down"></i> Đóng</span>' +
-    '<button id="cx5-onehand-btn" class="cx5-bp-onehand-btn" onclick="toggleOneHandCX5()"><i class="ti ti-hand-stop"></i> 1 Tay</button>' +
-    '</div>' +
-    '<div class="cx5-bp-grid">' +
-    '<div class="cx5-bp-key" data-action="so" data-val="7">7</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="8">8</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="9">9</div>' +
-    '<div class="cx5-bp-key cx5-bp-key-fn" data-action="del">⌫</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="4">4</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="5">5</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="6">6</div>' +
-    '<div class="cx5-bp-key cx5-bp-key-fn" data-action="clear">C</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="1">1</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="2">2</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="3">3</div>' +
-    '<div class="cx5-bp-key cx5-bp-key-enter" data-action="enter">Enter</div>' +
-    '<div class="cx5-bp-key cx5-bp-key-zero-kg" data-action="so" data-val="0">0</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val=".">.</div>' +
-    '<div class="cx5-bp-key cx5-bp-key-next" data-action="next">QC ⇦</div>' +
-    '</div>';
-  document.body.appendChild(kgPanel);
-
-  const qcPanel = document.createElement("div");
-  qcPanel.id = "cx5-bp-qc";
-  qcPanel.className = "cx5-bp-panel";
-  const letters = ["A", "B", "D", "E", "R", "X", "/", ".", "P", "M"];
-  const letterBarHtml = '<div class="cx5-bp-letter-bar">' +
-    letters.map(l => '<div class="cx5-bp-letter-key" data-action="letter" data-val="' + l + '">' + l + '</div>').join("") +
-    '</div>';
-  qcPanel.innerHTML =
-    '<div class="cx5-bp-header">' +
-    '<span class="cx5-bp-close" onclick="dongBanPhimCX5()"><i class="ti ti-chevron-down"></i> Đóng</span>' +
-    '<button id="cx5-onehand-qc-btn" class="cx5-bp-onehand-btn" onclick="toggleOneHandCX5()"><i class="ti ti-hand-stop"></i> 1 Tay</button>' +
-    '</div>' +
-    letterBarHtml +
-    '<div class="cx5-bp-grid">' +
-    '<div class="cx5-bp-key" data-action="so" data-val="7">7</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="8">8</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="9">9</div>' +
-    '<div class="cx5-bp-key cx5-bp-key-fn" data-action="del">⌫</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="4">4</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="5">5</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="6">6</div>' +
-    '<div class="cx5-bp-key cx5-bp-key-fn" data-action="clear">C</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="1">1</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="2">2</div>' +
-    '<div class="cx5-bp-key" data-action="so" data-val="3">3</div>' +
-    '<div class="cx5-bp-key cx5-bp-key-enter" data-action="enter">Enter</div>' +
-    '<div class="cx5-bp-key cx5-bp-key-zero" data-action="so" data-val="0">0</div>' +
-    '</div>';
-  document.body.appendChild(qcPanel);
-
-  // Tạo bong bóng phóng to phím (Key Preview Bubble)
-  let bpBubble = document.getElementById("cx5-bp-bubble");
-  if (!bpBubble) {
-    bpBubble = document.createElement("div");
-    bpBubble.id = "cx5-bp-bubble";
-    bpBubble.className = "cx5-bp-bubble";
-    document.body.appendChild(bpBubble);
-  }
-
-  function hienBongBongPhim(key, val) {
-    if (!bpBubble || !key) return;
-    if (val === "enter" || val === "next") return;
-    const hienThi = (val === "del") ? "⌫" : (val === "clear") ? "C" : val;
-    bpBubble.textContent = hienThi;
-    const rect = key.getBoundingClientRect();
-    bpBubble.style.left = (rect.left + rect.width / 2) + "px";
-    bpBubble.style.top = (rect.top - 8) + "px";
-    bpBubble.classList.add("show");
-  }
-
-  function anBongBongPhim() {
-    if (bpBubble) bpBubble.classList.remove("show");
-  }
-
-  // Đăng ký sự kiện pointerdown (0ms delay & chống mất focus & hiện bong bóng)
-  function ganPointerEvent(panel, loai) {
-    panel.addEventListener("pointerdown", function(e) {
-      const key = e.target.closest(".cx5-bp-key, .cx5-bp-letter-key");
-      if (!key) return;
-      e.preventDefault();
-      const act = key.getAttribute("data-action");
-      const val = key.getAttribute("data-val");
-
-      // Hiện bong bóng phóng to phím ngay khi chạm
-      if (val || act === "del" || act === "clear") {
-        hienBongBongPhim(key, val || act);
-      }
-
-      if (loai === "kg") {
-        if (act === "so") bpKgSoCX5(val);
-        else if (act === "del") bpKgXoaLuiCX5();
-        else if (act === "clear") bpKgXoaHetCX5();
-        else if (act === "enter") bpKgEnterCX5();
-        else if (act === "next") bpKgNextCX5();
-      } else {
-        if (act === "letter" || act === "so") bpQcSoCX5(val);
-        else if (act === "del") bpQcXoaLuiCX5();
-        else if (act === "clear") bpQcXoaHetCX5();
-        else if (act === "enter") bpQcEnterCX5();
-      }
-    });
-
-    panel.addEventListener("pointerup", anBongBongPhim);
-    panel.addEventListener("pointercancel", anBongBongPhim);
-    panel.addEventListener("pointerleave", anBongBongPhim);
-  }
-  document.addEventListener("pointerup", anBongBongPhim);
-  ganPointerEvent(kgPanel, "kg");
-  ganPointerEvent(qcPanel, "qc");
-
-  // Khôi phục trạng thái 1 tay đã lưu
-  try {
-    if (localStorage.getItem("cx5_bp_onehand") === "1") {
-      setOneHandCX5(true);
-    }
-  } catch (e) {}
-
-  function xuLyMoBanPhimInput(el) {
-    if (!el || el.tagName !== "INPUT" || el.offsetParent === null) return;
-    if (el.id === "cx5-kg" || el.id === "cx5-bao" || el.id === "cx1-kg" || el.id === "cx1-bao" || el.id === "qr-kg" || el.id === "qr-bao" || el.id === "cx5-sl-them-kg" || el.id === "cx5-sl-xuat-bao" || el.id === "cx5-sl-xuat-kg" || el.id === "cx5-dcc-add-sx" || el.id === "cx5-sx-kg" || el.id === "cx1-them-kg" || el.id === "qr-them-kg" || el.classList.contains("cx5-sx-input")) {
-      moBanPhimCX5(el, "kg");
-    } else if (el.id === "cx5-ten" || el.id === "cx1-ten" || el.id === "qr-ten" || el.id === "cx5-sx-ten" || el.id === "cx5-sl-ten-tim") {
-      moBanPhimCX5(el, "qc");
-    }
-  }
-  document.addEventListener("focus", function (e) {
-    xuLyMoBanPhimInput(e.target);
-  }, true);
-  document.addEventListener("click", function (e) {
-    xuLyMoBanPhimInput(e.target);
-  }, true);
-})();
-
-function moBanPhimCX5(el, loai) {
-  banPhimActiveElCX5 = el;
-  banPhimLoaiCX5 = loai;
-  banPhimQCPendingCX5 = null;
-  const kgPanel = document.getElementById("cx5-bp-kg");
-  const qcPanel = document.getElementById("cx5-bp-qc");
-  const daMoTruocDo = kgPanel.classList.contains("show") || qcPanel.classList.contains("show");
-  kgPanel.classList.toggle("show", loai === "kg");
-  qcPanel.classList.toggle("show", loai === "qc");
-  const panelHienTai = loai === "kg" ? kgPanel : qcPanel;
-  
-  const h = panelHienTai.offsetHeight || panelHienTai.getBoundingClientRect().height || 280;
-  document.body.style.paddingBottom = h + "px";
-
-  // Tự động đẩy tất cả Pop-up Overlay đang mở lên trên bàn phím
-  document.querySelectorAll(".overlay.show").forEach(ol => {
-    ol.style.paddingBottom = h + "px";
-  });
-
-  // Chỉ push state 1 lần khi bàn phím chuyển từ đóng sang mở
-  if (!daMoTruocDo && typeof pushChanThoatState === "function") {
-    pushChanThoatState();
-  }
-  setTimeout(() => {
-    if (el && el.getBoundingClientRect) {
-      const rect = el.getBoundingClientRect();
-      const viewportH = window.innerHeight - h;
-      if (rect.bottom > viewportH || rect.top < 0) {
-        if (el.scrollIntoView) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      }
-    }
-  }, 120);
-}
-
-function dongBanPhimCX5() {
-  document.getElementById("cx5-bp-kg").classList.remove("show");
-  document.getElementById("cx5-bp-qc").classList.remove("show");
-  document.body.style.paddingBottom = "";
-  document.querySelectorAll(".overlay").forEach(ol => {
-    ol.style.paddingBottom = "";
-  });
-  if (banPhimActiveElCX5) banPhimActiveElCX5.blur();
-  banPhimActiveElCX5 = null;
-  banPhimLoaiCX5 = null;
-  banPhimQCPendingCX5 = null;
-  closeDropdownCX5();
-  closeDropdownKgCX5();
-  closeDropdownSXCX5();
-  if (typeof closeDropdownCX1 === "function") closeDropdownCX1();
-  else if (typeof dongDropdownCX1 === "function") dongDropdownCX1();
-  else {
-    const dropCX1 = document.getElementById("cx1-dropdown");
-    if (dropCX1) { dropCX1.classList.remove("open"); dropCX1.style.display = "none"; dropCX1.innerHTML = ""; }
-    const kgKhuCX1 = document.getElementById("cx1-kg-khu");
-    if (kgKhuCX1) kgKhuCX1.style.display = "";
+// Bàn phím ảo đã tách độc lập sang virtual-keyboard.js (tương thích ngược moBanPhimCX5/dongBanPhimCX5)
+function chonQCActiveTrongCX5_(inputId) {
+  if (inputId === "cx5-ten") {
+    if (filteredCX5.length) chonQCX5(filteredCX5[activeIndexCX5 >= 0 ? activeIndexCX5 : 0]);
+  } else if (inputId === "cx5-sx-ten") {
+    if (filteredSXCX5.length) chonQCSXCX5(filteredSXCX5[activeIndexSXCX5 >= 0 ? activeIndexSXCX5 : 0]);
+  } else if (inputId === "cx5-sl-ten-tim") {
+    if (filteredSLLuotCX5.length) chonQCSLLuotCX5(filteredSLLuotCX5[activeIndexSLLuotCX5 >= 0 ? activeIndexSLLuotCX5 : 0]);
   }
 }
-window.dongBanPhimCX5 = dongBanPhimCX5;
-
-// --- TÍNH NĂNG GIỌNG NÓI CX5 ĐÃ ĐƯỢC GỠ BỎ HOÀN TOÀN ---
+window.chonQCActiveTrongCX5_ = chonQCActiveTrongCX5_;
 
 function moDoiQCLuotCX5(luotId) {
   const wrap = document.getElementById("cx5-sl-doi-qc-wrap");
@@ -4925,6 +4707,7 @@ function closeDropdownSLLuotCX5() {
   const el = document.getElementById("cx5-sl-dropdown");
   if (el) { el.classList.remove("open"); el.innerHTML = ""; }
 }
+window.closeDropdownSLLuotCX5 = closeDropdownSLLuotCX5;
 
 function chonQCSLLuotCX5(item) {
   if (luotDangSuaCX5 == null) return;
@@ -4961,181 +4744,6 @@ function chonQCSLLuotCX5(item) {
   if (hint) hint.style.display = "none";
   showCanhBaoCX5("Đã đổi QC Lượt " + luotDangSuaCX5 + ": " + item.ten, "success");
 }
-
-function bpGiaTriCX5() {
-  return banPhimActiveElCX5 ? banPhimActiveElCX5.value : "";
-}
-
-function bpDatGiaTriCX5(v) {
-  if (!banPhimActiveElCX5) return;
-  banPhimActiveElCX5.value = v;
-}
-
-function bpKgSoCX5(ky) {
-  if (!banPhimActiveElCX5) return;
-  const cur = bpGiaTriCX5();
-  if (ky === "." && cur.includes(".")) return;
-  bpDatGiaTriCX5(cur + ky);
-  if (banPhimActiveElCX5.id === "cx5-kg") onInputKgCX5();
-}
-window.bpKgSoCX5 = bpKgSoCX5;
-
-function bpKgXoaLuiCX5() {
-  if (!banPhimActiveElCX5) return;
-  bpDatGiaTriCX5(bpGiaTriCX5().slice(0, -1));
-  if (banPhimActiveElCX5.id === "cx5-kg") onInputKgCX5();
-}
-window.bpKgXoaLuiCX5 = bpKgXoaLuiCX5;
-
-function bpKgXoaHetCX5() {
-  bpDatGiaTriCX5("");
-  if (banPhimActiveElCX5 && banPhimActiveElCX5.id === "cx5-kg") onInputKgCX5();
-}
-window.bpKgXoaHetCX5 = bpKgXoaHetCX5;
-
-function bpKgEnterCX5() {
-  if (!banPhimActiveElCX5) return;
-  const id = banPhimActiveElCX5.id;
-  if (id === "cx5-kg") {
-    themDongCX5();
-  } else if (id === "cx5-bao") {
-    const kgEl = document.getElementById("cx5-kg");
-    if (kgEl) { kgEl.focus(); moBanPhimCX5(kgEl, "kg"); hienGoiYKgCX5(); }
-  } else if (id === "cx1-kg") {
-    if (typeof themDongNhapTayCX1 === "function") themDongNhapTayCX1();
-  } else if (id === "cx1-bao") {
-    const kgEl = document.getElementById("cx1-kg");
-    if (kgEl) { kgEl.focus(); moBanPhimCX5(kgEl, "kg"); }
-  } else if (id === "qr-kg") {
-    if (typeof themMaNhapTayQR === "function") themMaNhapTayQR();
-  } else if (id === "qr-bao") {
-    const kgEl = document.getElementById("qr-kg");
-    if (kgEl) { kgEl.focus(); moBanPhimCX5(kgEl, "kg"); }
-  } else if (id === "cx5-sl-them-kg") {
-    themKgVaoLuotCX5();
-  } else if (id === "cx5-sl-xuat-bao") {
-    const kgEl = document.getElementById("cx5-sl-xuat-kg");
-    if (kgEl) { kgEl.focus(); moBanPhimCX5(kgEl, "kg"); }
-  } else if (id === "cx5-sl-xuat-kg") {
-    luuSuaLuotXuatCX5();
-  } else if (id === "cx5-dcc-add-sx") {
-    themSoSXTrongPopupCX5();
-  } else if (id === "cx5-sx-kg") {
-    themDongSXCX5();
-  } else if (id === "cx1-them-kg") {
-    if (typeof themKgVaoDotCX1 === "function") themKgVaoDotCX1();
-  } else if (id === "qr-them-kg") {
-    if (typeof themKgVaoDotQR === "function") themKgVaoDotQR();
-  } else if (banPhimActiveElCX5.classList.contains("cx5-sx-input")) {
-    const key = banPhimActiveElCX5.getAttribute("data-key");
-    themSoSXCX5(key, banPhimActiveElCX5);
-  }
-}
-window.bpKgEnterCX5 = bpKgEnterCX5;
-
-function bpKgNextCX5() {
-  // 0. Kiểm tra nếu đang ở màn hình nhập tay CX1 (cx1-nhap)
-  if (banPhimActiveElCX5 && (banPhimActiveElCX5.id === "cx1-kg" || banPhimActiveElCX5.id === "cx1-bao")) {
-    if (typeof moKhoaQCCX1 === "function") moKhoaQCCX1();
-    const ten = document.getElementById("cx1-ten");
-    if (ten) { ten.focus(); moBanPhimCX5(ten, "qc"); }
-    return;
-  }
-  // 0.1 Kiểm tra nếu đang ở màn hình nhập tay Quét QR (qr-nhap)
-  if (banPhimActiveElCX5 && (banPhimActiveElCX5.id === "qr-kg" || banPhimActiveElCX5.id === "qr-bao")) {
-    if (typeof moKhoaQCQR === "function") moKhoaQCQR();
-    const ten = document.getElementById("qr-ten");
-    if (ten) { ten.focus(); moBanPhimCX5(ten, "qc"); }
-    return;
-  }
-
-  // 1. Kiểm tra nếu đang ở màn hình Đối Chiếu (cx5-doichieu) hoặc đang ở ô nhập kg SX (cx5-sx-kg)
-  const dcCard = document.getElementById("cx5-doichieu");
-  const isDoiChieu = (dcCard && dcCard.style.display !== "none") || (banPhimActiveElCX5 && banPhimActiveElCX5.id === "cx5-sx-kg");
-  if (isDoiChieu) {
-    const sxTen = document.getElementById("cx5-sx-ten");
-    const sxMsp = document.getElementById("cx5-sx-msp");
-    const sxKg = document.getElementById("cx5-sx-kg");
-    if (sxKg) sxKg.value = "";
-    if (sxTen) {
-      sxTen.value = "";
-      if (sxMsp) sxMsp.value = "";
-      if (typeof closeDropdownSXCX5 === "function") closeDropdownSXCX5();
-      sxTen.focus();
-      moBanPhimCX5(sxTen, "qc");
-      return;
-    }
-  }
-
-  // 2. Kiểm tra nếu đang ở popup Sửa Lượt (cx5-sl-doi-qc-wrap)
-  const slWrap = document.getElementById("cx5-sl-doi-qc-wrap");
-  if (slWrap && slWrap.style.display !== "none") {
-    const slTen = document.getElementById("cx5-sl-ten-tim");
-    if (slTen) { slTen.focus(); moBanPhimCX5(slTen, "qc"); return; }
-  }
-
-  // 3. Mặc định ở màn hình nhập kho CX5 chính (cx5-nhap)
-  if (typeof moKhoaQCCX5 === "function") {
-    moKhoaQCCX5();
-    const ten = document.getElementById("cx5-ten");
-    if (ten) moBanPhimCX5(ten, "qc");
-  } else {
-    const ten = document.getElementById("cx5-ten");
-    if (ten) { ten.focus(); moBanPhimCX5(ten, "qc"); }
-  }
-}
-window.bpKgNextCX5 = bpKgNextCX5;
-
-function bpQcSoCX5(ky) {
-  if (!banPhimActiveElCX5) return;
-  bpDatGiaTriCX5(bpGiaTriCX5() + ky);
-  bpKichHoatLocCX5();
-}
-window.bpQcSoCX5 = bpQcSoCX5;
-
-function bpQcXoaLuiCX5() {
-  if (!banPhimActiveElCX5) return;
-  bpDatGiaTriCX5(bpGiaTriCX5().slice(0, -1));
-  banPhimQCPendingCX5 = null;
-  bpKichHoatLocCX5();
-}
-window.bpQcXoaLuiCX5 = bpQcXoaLuiCX5;
-
-function bpQcXoaHetCX5() {
-  bpDatGiaTriCX5("");
-  banPhimQCPendingCX5 = null;
-  bpKichHoatLocCX5();
-}
-window.bpQcXoaHetCX5 = bpQcXoaHetCX5;
-
-function bpKichHoatLocCX5() {
-  if (!banPhimActiveElCX5) return;
-  if (banPhimActiveElCX5.id === "cx5-ten") onInputCX5();
-  if (banPhimActiveElCX5.id === "cx1-ten" && typeof onInputCX1 === "function") onInputCX1();
-  if (banPhimActiveElCX5.id === "qr-ten" && typeof onInputQR === "function") onInputQR();
-  if (banPhimActiveElCX5.id === "cx5-sx-ten") onInputSXCX5();
-  if (banPhimActiveElCX5.id === "cx5-sl-ten-tim") onInputSLLuotCX5();
-}
-
-function bpQcEnterCX5() {
-  if (!banPhimActiveElCX5) return;
-  if (banPhimActiveElCX5.id === "cx1-ten") {
-    if (typeof filteredCX1 !== "undefined" && filteredCX1.length && typeof chonQCX1 === "function") {
-      chonQCX1(filteredCX1[activeIndexCX1 >= 0 ? activeIndexCX1 : 0]);
-    }
-  } else if (banPhimActiveElCX5.id === "qr-ten") {
-    if (typeof filteredQR !== "undefined" && filteredQR.length && typeof chonQCQR === "function") {
-      chonQCQR(filteredQR[activeIndexQR >= 0 ? activeIndexQR : 0]);
-    }
-  } else if (banPhimActiveElCX5.id === "cx5-ten") {
-    if (filteredCX5.length) chonQCX5(filteredCX5[activeIndexCX5 >= 0 ? activeIndexCX5 : 0]);
-  } else if (banPhimActiveElCX5.id === "cx5-sx-ten") {
-    if (filteredSXCX5.length) chonQCSXCX5(filteredSXCX5[activeIndexSXCX5 >= 0 ? activeIndexSXCX5 : 0]);
-  } else if (banPhimActiveElCX5.id === "cx5-sl-ten-tim") {
-    if (filteredSLLuotCX5.length) chonQCSLLuotCX5(filteredSLLuotCX5[activeIndexSLLuotCX5 >= 0 ? activeIndexSLLuotCX5 : 0]);
-  }
-}
-window.bpQcEnterCX5 = bpQcEnterCX5;
 
 window.addEventListener("load", function () {
   const todayStr = (typeof layNgayHomNayLocal === "function") ? layNgayHomNayLocal() : new Date().toISOString().split("T")[0];

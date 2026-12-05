@@ -797,6 +797,9 @@ function chonQCX1(item, mspTruyen) {
   }
 }
 window.chonQCX1 = chonQCX1;
+window.chonQCActiveTrongCX1_ = function () {
+  if (filteredCX1.length) chonQCX1(filteredCX1[activeIndexCX1 >= 0 ? activeIndexCX1 : 0]);
+};
 
 function onKeydownCX1(e) {
   if (e.key === "ArrowDown") {
@@ -824,10 +827,7 @@ function khoiTaoSuKienCX1Ten() {
   const tenInput = document.getElementById("cx1-ten");
   if (tenInput && !tenInput._cx1Init) {
     tenInput._cx1Init = true;
-    tenInput.addEventListener("input", onInputCX1);
     tenInput.addEventListener("keydown", onKeydownCX1);
-    tenInput.addEventListener("focus", hienGoiYQCCX1);
-    tenInput.addEventListener("click", hienGoiYQCCX1);
   }
 }
 window.khoiTaoSuKienCX1Ten = khoiTaoSuKienCX1Ten;
@@ -1130,8 +1130,8 @@ function nhapTayCX1(dot, msp, qc) {
         <div class="cx5-chitiet-kg" id="cx1-sua-chitiet-container" style="margin-top:10px">
         </div>
         <div style="display:flex;gap:8px;margin-top:14px;align-items:stretch;">
-          <input type="text" id="cx1-them-kg" inputmode="none" placeholder="Thêm số kg..." style="margin:0;flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();themKgVaoDotCX1()}">
-          <button class="kq-btn kq-btn--primary" style="width:56px;flex-shrink:0" onclick="themKgVaoDotCX1()"><i class="ti ti-plus"></i></button>
+          <input type="text" id="cx1-them-kg" inputmode="none" data-vk="decimal" data-vk-label="Thêm số kg" data-vk-next="close" placeholder="Thêm số kg..." style="margin:0;flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();themKgVaoDotCX1()}">
+          <button class="kq-btn kq-btn--primary" data-vk-keep style="width:56px;flex-shrink:0" onclick="themKgVaoDotCX1()"><i class="ti ti-plus"></i></button>
         </div>
         <div class="kq-actions" style="margin-top:12px;"><button class="kq-btn kq-btn--new" onclick="dongNhapTayCX1()">Đóng</button></div>
       </div>
