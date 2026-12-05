@@ -807,5 +807,48 @@ test('Virtual Keyboard P2: 1 Tay Trái/Phải, cache chiều cao panel, CSS cont
   vk.close({ skipBlur: true });
 });
 
+// 18. Trang Tổng kg pallet CX5 (v2.69): P0 sửa logic, P1 UI/UX compact + Smart Match + Expand, P2 cache 30s
+test('Tổng kg pallet CX5 (v2.69): bỏ dòng chết, bảo vệ pallet đủ 10, đồng bộ KPI/lọc/nút sync, cache 30s', () => {
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+
+  // a) HTML có đủ khung KPI, bộ lọc, nút Làm mới & nhảy xuống Tổng kết
+  assert.ok(htmlSrc.includes('id="cx5-pl-refresh-btn"'), 'Thiếu nút làm mới ứng viên ngày cũ');
+  assert.ok(htmlSrc.includes('id="cx5-tongkg-summary"'), 'Thiếu khu vực KPI tổng hợp');
+  assert.ok(htmlSrc.includes('id="cx5-tongkg-filters"'), 'Thiếu khu vực chip lọc nhanh');
+  assert.ok(htmlSrc.includes('id="cx5-box-tongket"'), 'Thiếu neo #cx5-box-tongket để cuộn nhanh');
+
+  // b) P0: Bỏ dòng chết "Không có ngày cũ", không hiện ứng viên ghép trên pallet đã đủ >=10 bao, có nút Thử lại, nút sync thông minh
+  assert.ok(!cx5Src.includes("'Không có ngày cũ'"), 'Vẫn còn dòng chết Không có ngày cũ trên thẻ pallet');
+  assert.ok(cx5Src.includes('const hasOld = !daDuGoc && Array.isArray(d.cu) && d.cu.length > 0;'), 'Thiếu khóa chống hiển thị ứng viên ghép trên pallet đã đủ 10 bao');
+  assert.ok(cx5Src.includes('taiLaiUngVienGhepCX5(true)'), 'Thiếu nút Thử lại khi mất mạng tải ngày cũ');
+  assert.ok(cx5Src.includes('function capNhatNutDongBoGhepCX5()'), 'Thiếu hàm cập nhật thông minh nút Đồng bộ LSC5');
+  assert.ok(cx5Src.includes("btnGhep.classList.add(\"is-done\")"), 'Thiếu trạng thái is-done khi đã đồng bộ sạch LSC5');
+
+  // c) P1: Thẻ mở rộng xem lưới bao, Smart Match tròn 10, vùng chạm rộng, CSS .cx5-pl-* chuẩn theme
+  assert.ok(cx5Src.includes('function toggleChiTietPalletTongKgCX5('), 'Thiếu hàm xổ lưới bao chi tiết trên thẻ pallet');
+  assert.ok(cx5Src.includes('function renderLuoiBaoPalletChiDocCX5_('), 'Thiếu lưới 2 cột chỉ đọc cho thẻ pallet');
+  assert.ok(cx5Src.includes('Tròn 10'), 'Thiếu gợi ý Smart Match Tròn 10');
+  assert.ok(cssSrc.includes('.cx5-pl-card') && cssSrc.includes('.cx5-pl-cand-row') && cssSrc.includes('.cx5-pl-kpi-grid'), 'Thiếu CSS .cx5-pl-* trong style.css');
+
+  // d) P2: Cache nhẹ ứng viên ngày cũ 30s & tự hủy cache sau đồng bộ/ẩn ứng viên
+  assert.ok(cx5Src.includes('UNG_VIEN_CACHE_TTL_MS = 30000'), 'Thiếu hằng số TTL cache 30s');
+  assert.ok(cx5Src.includes('function xoaCacheUngVienCX5_()'), 'Thiếu hàm hủy cache ứng viên');
+
+  // e) Kiểm chứng hàm formatBagPreviewCX5_ trong VM cho 1..10 bao
+  const fnMatch = cx5Src.match(/function formatBagPreviewCX5_\(rows\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'Không tìm thấy formatBagPreviewCX5_');
+  const sb = { Array, Number, Math };
+  vm.runInNewContext(fnMatch[0], sb);
+  const mk = arr => arr.map(k => ({ kg: k }));
+  assert.strictEqual(sb.formatBagPreviewCX5_(mk([67.1])), '67.1');
+  assert.strictEqual(sb.formatBagPreviewCX5_(mk([67.1, 66.7])), '67.1-66.7');
+  assert.strictEqual(sb.formatBagPreviewCX5_(mk([60.2, 61, 64.1])), '60.2-64.1');
+  assert.strictEqual(sb.formatBagPreviewCX5_(mk([51.5, 50, 49, 49.3, 48, 47])), '51.5-49.3');
+  assert.strictEqual(sb.formatBagPreviewCX5_(mk([67.4, 68, 69, 70, 70.6, 71, 72, 73])), '67.4-70.6');
+  assert.strictEqual(sb.formatBagPreviewCX5_(mk([50, 51, 52, 53, 54, 55.5, 56, 57, 58, 59])), '50.0-55.5');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

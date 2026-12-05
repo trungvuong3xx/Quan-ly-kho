@@ -74,6 +74,37 @@ let tongKetPhienCX5 = [];
 let dangTaiUngVienCX5 = false;
 let loiTaiUngVienCX5 = false;
 let tokenUngVienCX5 = 0;
+let boLocTongKgCX5 = "all"; // "all" | "has_old" | "need" | "full"
+const expandedPalletKeysCX5 = new Set();
+const UNG_VIEN_CACHE_TTL_MS = 30000;
+let ungVienCacheCX5 = { key: "", data: null, fetchedAt: 0 };
+let lastTongKgDsQcCX5 = [];
+
+function xoaCacheUngVienCX5_() {
+  ungVienCacheCX5 = { key: "", data: null, fetchedAt: 0 };
+}
+
+function taoKeyCacheUngVienCX5_(dsQC) {
+  const list = Array.isArray(dsQC) ? dsQC : [];
+  const norm = list
+    .map(q => String((q && q.msp) || "").trim() + "|" + String((q && q.ten) || "").trim())
+    .sort()
+    .join(",");
+  return String(ngayCX5 || "") + "::" + String(idPhienHienTaiC5 || "") + "::" + norm;
+}
+
+// Định dạng 2 bao đại diện 2 cột pallet (đầu cột trái - đầu cột phải) thống nhất cho Thẻ, Bảng Tổng kết & Lịch sử
+function formatBagPreviewCX5_(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return "";
+  const len = rows.length;
+  const firstVal = Number((rows[0] && rows[0].kg) || 0).toFixed(1);
+  if (len === 1) return firstVal;
+  const rightIdx = Math.min(5, Math.ceil(len / 2));
+  if (rows[rightIdx] !== undefined) {
+    return firstVal + "-" + Number((rows[rightIdx] && rows[rightIdx].kg) || 0).toFixed(1);
+  }
+  return firstVal;
+}
 
 function isXuatCX5(loai) {
   const k = chuanHoaLoaiCX5_(loai || loaiCX5 || "NHAP_SX");
@@ -504,6 +535,9 @@ function batDauPhienMoiCX5() {
   tongKetPhienCX5 = [];
   dangTaiUngVienCX5 = false;
   loiTaiUngVienCX5 = false;
+  boLocTongKgCX5 = "all";
+  expandedPalletKeysCX5.clear();
+  xoaCacheUngVienCX5_();
 
   document.getElementById("cx5-form").style.display = "none";
   document.getElementById("cx5-doichieu").style.display = "none";
@@ -1160,6 +1194,7 @@ function themDongCX5() {
 }
 
 function donCardTongKgMoCoiCX5_() {
+  xoaCacheUngVienCX5_();
   if (phienCX5.length === 0) {
     tongKgDataCX5 = {};
     tongKetPhienCX5 = [];
@@ -3040,9 +3075,12 @@ function buildLocalTongKgDataCX5(dsQC) {
       if (rows.length > 0) {
         const rowDaGhepBao = (rows[0] && rows[0].daGhepBao) || 0;
         const rowDaGhepKg = (rows[0] && rows[0].daGhepKg) || 0;
+        const baoLocal = rows.reduce(function (s, r) { return s + soBaoDongCX5_(r); }, 0);
         localCandidates.push({
           lotId: idPhienHienTaiC5 + "_" + thuTuLocal[i],
-          bao: rows.length,
+          luot: thuTuLocal[i],
+          thoiGian: (rows[0] && rows[0].thoiGian) || null,
+          bao: baoLocal,
           kg: Math.round(rows.reduce(function (s, r) { return s + r.kg; }, 0) * 10) / 10,
           daGhepBao: rowDaGhepBao,
           daGhepKg: rowDaGhepKg,
@@ -3052,7 +3090,7 @@ function buildLocalTongKgDataCX5(dsQC) {
     }
 
     if (localCandidates.length === 0) {
-      localCandidates.push({ lotId: null, bao: 0, kg: 0, daGhepBao: 0, daGhepKg: 0, rows: null });
+      localCandidates.push({ lotId: null, luot: null, thoiGian: null, bao: 0, kg: 0, daGhepBao: 0, daGhepKg: 0, rows: null });
     }
 
     localCandidates.forEach((lc, idx) => {
@@ -3069,6 +3107,8 @@ function buildLocalTongKgDataCX5(dsQC) {
           homNay: {
             row: (existingCard && existingCard.homNay) ? existingCard.homNay.row : null,
             lotId: lc.lotId,
+            luot: lc.luot,
+            thoiGian: lc.thoiGian,
             bao: tongBao,
             kg: tongKg,
             baoGoc: lc.bao,
@@ -3084,7 +3124,214 @@ function buildLocalTongKgDataCX5(dsQC) {
   });
 }
 
-function moTongKgCX5(dsQC) {
+function apDungKetQuaUngVienCX5_(dsQC, res) {
+  const oldState = Object.assign({}, tongKgDataCX5);
+  tongKgDataCX5 = {};
+  tongKetPhienCX5 = [];
+  const daXuLyQC = new Set();
+  dsQC.forEach(function (q) {
+    const mspNorm = String(q.msp || "").trim();
+    const tenNorm = String(q.ten || "").trim();
+    const key = mspNorm + "|" + tenNorm;
+    if (daXuLyQC.has(key)) return;
+    daXuLyQC.add(key);
+    const duLieuQC = res[key] || res[q.msp + "|" + q.ten] || { homNay: [], cu: [] };
+
+    const homNayList = (duLieuQC.homNay || []).filter(function (c) {
+      return c.v !== "X";
+    });
+
+    const cu = (duLieuQC.cu || []).filter(function (c) {
+      const effBao = c.effBao !== undefined ? c.effBao : c.bao;
+      return effBao > 0 && effBao < 10 && c.v !== "X";
+    });
+
+    const luotMapLocal = new Map();
+    phienCX5.forEach(function (r) {
+      if (String(r.msp || "").trim() === mspNorm && String(r.ten || "").trim() === tenNorm) {
+        if (!luotMapLocal.has(r.luot)) luotMapLocal.set(r.luot, []);
+        luotMapLocal.get(r.luot).push(r);
+      }
+    });
+
+    const anchorCandidates = [];
+    const thuTuLocal = Array.from(luotMapLocal.keys());
+    const localCandidates = [];
+    for (let i = 0; i < thuTuLocal.length; i++) {
+      const rows = luotMapLocal.get(thuTuLocal[i]);
+      if (rows.length > 0) {
+        const rowDaGhepBao = (rows[0] && rows[0].daGhepBao) || 0;
+        const rowDaGhepKg = (rows[0] && rows[0].daGhepKg) || 0;
+        const baoLocal = rows.reduce(function (s, r) { return s + soBaoDongCX5_(r); }, 0);
+        localCandidates.push({
+          lotId: idPhienHienTaiC5 + "_" + thuTuLocal[i],
+          luot: thuTuLocal[i],
+          thoiGian: (rows[0] && rows[0].thoiGian) || null,
+          bao: baoLocal,
+          kg: Math.round(rows.reduce(function (s, r) { return s + r.kg; }, 0) * 10) / 10,
+          daGhepBao: rowDaGhepBao,
+          daGhepKg: rowDaGhepKg,
+          matched: false,
+          rows: rows
+        });
+      }
+    }
+
+    // Pass 1: Khớp chính xác (exact match)
+    homNayList.forEach(c => {
+      const cBao = c.effBao !== undefined ? c.effBao : c.bao;
+      const cKg = c.effKg !== undefined ? c.effKg : c.kg;
+
+      let matchedRows = null;
+      let matchedLotId = null;
+      let matchedLuot = null;
+      let matchedThoiGian = null;
+      let matchedDaGhepBao = 0;
+      let matchedDaGhepKg = 0;
+
+      const lIdx = localCandidates.findIndex(lc => {
+        if (lc.matched) return false;
+        const khopHieuLuc = (lc.bao + lc.daGhepBao === cBao && Math.abs((lc.kg + lc.daGhepKg) - cKg) <= 0.2);
+        const khopGoc = (lc.bao === c.bao && Math.abs(lc.kg - c.kg) <= 0.2);
+        const khopScanned = (lc.bao === cBao && Math.abs(lc.kg - cKg) <= 0.2);
+        return khopHieuLuc || khopGoc || khopScanned;
+      });
+
+      if (lIdx >= 0) {
+        localCandidates[lIdx].matched = true;
+        matchedLotId = localCandidates[lIdx].lotId;
+        matchedLuot = localCandidates[lIdx].luot;
+        matchedThoiGian = localCandidates[lIdx].thoiGian;
+        matchedRows = localCandidates[lIdx].rows;
+        matchedDaGhepBao = localCandidates[lIdx].daGhepBao;
+        matchedDaGhepKg = localCandidates[lIdx].daGhepKg;
+      }
+
+      const sheetGhepBao = (c.effBao !== undefined && c.bao !== undefined && c.effBao > c.bao) ? (c.effBao - c.bao) : 0;
+      const sheetGhepKg = (c.effKg !== undefined && c.kg !== undefined && c.effKg > c.kg) ? Math.round((c.effKg - c.kg) * 10) / 10 : 0;
+
+      anchorCandidates.push({
+        row: c.row,
+        lotId: matchedLotId,
+        luot: matchedLuot,
+        thoiGian: matchedThoiGian,
+        bao: cBao,
+        kg: cKg,
+        baoGoc: c.bao,
+        kgGoc: c.kg,
+        daGhepBao: Math.max(matchedDaGhepBao, sheetGhepBao),
+        daGhepKg: Math.max(matchedDaGhepKg, sheetGhepKg),
+        rows: matchedRows
+      });
+    });
+
+    // Pass 2: Khớp bù (fallback match) cho các pallet đã bị thay đổi số bao/kg (ví dụ: đã ghép)
+    anchorCandidates.forEach(anchor => {
+      if (!anchor.rows) {
+        const lIdx = localCandidates.findIndex(lc => !lc.matched);
+        if (lIdx >= 0) {
+          localCandidates[lIdx].matched = true;
+          anchor.lotId = localCandidates[lIdx].lotId;
+          anchor.luot = localCandidates[lIdx].luot;
+          anchor.thoiGian = localCandidates[lIdx].thoiGian;
+          anchor.rows = localCandidates[lIdx].rows;
+          if (!anchor.daGhepBao && localCandidates[lIdx].daGhepBao) {
+            anchor.daGhepBao = localCandidates[lIdx].daGhepBao;
+            anchor.daGhepKg = localCandidates[lIdx].daGhepKg;
+          }
+        }
+      }
+    });
+
+    localCandidates.forEach(lc => {
+      if (!lc.matched) {
+        anchorCandidates.push({
+          row: null,
+          lotId: lc.lotId,
+          luot: lc.luot,
+          thoiGian: lc.thoiGian,
+          bao: lc.bao + lc.daGhepBao,
+          kg: Math.round((lc.kg + lc.daGhepKg) * 10) / 10,
+          baoGoc: lc.bao,
+          kgGoc: lc.kg,
+          daGhepBao: lc.daGhepBao,
+          daGhepKg: lc.daGhepKg,
+          rows: lc.rows
+        });
+      }
+    });
+
+    if (anchorCandidates.length === 0) {
+      anchorCandidates.push({ row: null, lotId: null, luot: null, thoiGian: null, bao: 0, kg: 0, daGhepBao: 0, daGhepKg: 0, rows: null });
+    }
+
+    anchorCandidates.forEach((anchor, idx) => {
+      if (anchor.bao > 0 || cu.length > 0) {
+        const cardKey = key + "|" + idx;
+
+        // Ưu tiên 1: Khớp existingCard theo lotId chính xác
+        let existingCard = null;
+        if (anchor.lotId) {
+          const kByLot = Object.keys(oldState).find(k => oldState[k] && oldState[k].homNay && oldState[k].homNay.lotId === anchor.lotId);
+          if (kByLot) {
+            existingCard = oldState[kByLot];
+            delete oldState[kByLot];
+          }
+        }
+        // Ưu tiên 2: Khớp theo cardKey
+        if (!existingCard && oldState[cardKey]) {
+          existingCard = oldState[cardKey];
+          delete oldState[cardKey];
+        }
+        // Ưu tiên 3: Khớp theo cùng quy cách
+        if (!existingCard) {
+          const foundKey = Object.keys(oldState).find(k => k.startsWith(key + "|") && oldState[k]);
+          if (foundKey) {
+            existingCard = oldState[foundKey];
+            delete oldState[foundKey];
+          }
+        }
+
+        const rowDaGhepBao = (anchor.rows && anchor.rows[0] && anchor.rows[0].daGhepBao) || 0;
+        const rowDaGhepKg = (anchor.rows && anchor.rows[0] && anchor.rows[0].daGhepKg) || 0;
+        const daGhepBao = Math.max(
+          anchor.daGhepBao || 0,
+          existingCard ? (existingCard.daGhepBao || 0) : 0,
+          rowDaGhepBao
+        );
+        const daGhepKg = Math.max(
+          anchor.daGhepKg || 0,
+          existingCard ? (existingCard.daGhepKg || 0) : 0,
+          rowDaGhepKg
+        );
+
+        tongKgDataCX5[cardKey] = {
+          ten: tenNorm,
+          msp: mspNorm,
+          homNay: anchor,
+          cu: cu.map(function (c) {
+            let isChecked = false;
+            if (existingCard && existingCard.cu) {
+              const oldCu = existingCard.cu.find(oc => oc.row === c.row);
+              if (oldCu) isChecked = oldCu.checked;
+            }
+            return {
+              row: c.row, ngay: c.ngay,
+              bao: c.effBao !== undefined ? c.effBao : c.bao,
+              kg: c.effKg !== undefined ? c.effKg : c.kg,
+              checked: isChecked
+            };
+          }),
+          daGhepBao: daGhepBao,
+          daGhepKg: daGhepKg
+        };
+      }
+    });
+  });
+}
+
+function moTongKgCX5(dsQC, opts) {
+  const forceRefresh = !!(opts && opts.forceRefresh);
   // CHUYỂN THẺ TỨC THÌ (0ms Delay): Không chặn UI chờ mạng
   document.getElementById("cx5-form").style.display = "none";
   document.getElementById("cx5-doichieu").style.display = "none";
@@ -3107,16 +3354,27 @@ function moTongKgCX5(dsQC) {
       });
     }
   }
+  lastTongKgDsQcCX5 = Array.isArray(dsQC) ? dsQC.slice() : [];
 
   // BƯỚC 1: Xây dựng thẻ pallet cục bộ NGAY LẬP TỨC từ phienCX5 trên RAM (0ms, không phụ thuộc mạng)
   buildLocalTongKgDataCX5(dsQC);
 
-  dangTaiUngVienCX5 = true;
-  loiTaiUngVienCX5 = false;
-  renderTongKgCX5();
-
-  // BƯỚC 2: Tải danh sách ứng viên ghép pallet ngày cũ ngầm không chặn UI
+  // BƯỚC 2: Kiểm tra cache ứng viên ngày cũ trong RAM (~30 giây) trừ khi người dùng bấm Làm mới
   if (dsQC && dsQC.length > 0) {
+    const cacheKey = taoKeyCacheUngVienCX5_(dsQC);
+    const now = Date.now();
+    if (!forceRefresh && ungVienCacheCX5.data && ungVienCacheCX5.key === cacheKey && (now - ungVienCacheCX5.fetchedAt) < UNG_VIEN_CACHE_TTL_MS) {
+      dangTaiUngVienCX5 = false;
+      loiTaiUngVienCX5 = false;
+      apDungKetQuaUngVienCX5_(dsQC, ungVienCacheCX5.data);
+      renderTongKgCX5();
+      return;
+    }
+
+    dangTaiUngVienCX5 = true;
+    loiTaiUngVienCX5 = false;
+    renderTongKgCX5();
+
     const phienHienTaiKhiGoi = idPhienHienTaiC5;
     const myUngVienToken = ++tokenUngVienCX5;
     callApiCX5({ action: "layUngVienGhepCX5", payload: { dsQC: dsQC, dateStr: ngayCX5 } }).then(res => {
@@ -3127,199 +3385,8 @@ function moTongKgCX5(dsQC) {
         renderTongKgCX5();
         return;
       }
-      
-      const oldState = Object.assign({}, tongKgDataCX5);
-      tongKgDataCX5 = {};
-      tongKetPhienCX5 = [];
-      const daXuLyQC = new Set();
-      dsQC.forEach(function (q) {
-        const mspNorm = String(q.msp || "").trim();
-        const tenNorm = String(q.ten || "").trim();
-        const key = mspNorm + "|" + tenNorm;
-        if (daXuLyQC.has(key)) return;
-        daXuLyQC.add(key);
-        const duLieuQC = res[key] || res[q.msp + "|" + q.ten] || { homNay: [], cu: [] };
-        
-        const homNayList = (duLieuQC.homNay || []).filter(function (c) {
-          return c.v !== "X";
-        });
-
-        const cu = (duLieuQC.cu || []).filter(function (c) {
-          const effBao = c.effBao !== undefined ? c.effBao : c.bao;
-          return effBao > 0 && effBao < 10 && c.v !== "X";
-        });
-
-        const luotMapLocal = new Map();
-        phienCX5.forEach(function (r) {
-          if (String(r.msp || "").trim() === mspNorm && String(r.ten || "").trim() === tenNorm) {
-            if (!luotMapLocal.has(r.luot)) luotMapLocal.set(r.luot, []);
-            luotMapLocal.get(r.luot).push(r);
-          }
-        });
-        
-        const anchorCandidates = [];
-        
-        const thuTuLocal = Array.from(luotMapLocal.keys());
-        const localCandidates = [];
-        for (let i = 0; i < thuTuLocal.length; i++) {
-          const rows = luotMapLocal.get(thuTuLocal[i]);
-          if (rows.length > 0) {
-            const rowDaGhepBao = (rows[0] && rows[0].daGhepBao) || 0;
-            const rowDaGhepKg = (rows[0] && rows[0].daGhepKg) || 0;
-            localCandidates.push({
-              lotId: idPhienHienTaiC5 + "_" + thuTuLocal[i],
-              bao: rows.length,
-              kg: Math.round(rows.reduce(function (s, r) { return s + r.kg; }, 0) * 10) / 10,
-              daGhepBao: rowDaGhepBao,
-              daGhepKg: rowDaGhepKg,
-              matched: false,
-              rows: rows
-            });
-          }
-        }
-        
-        // Pass 1: Khớp chính xác (exact match)
-        homNayList.forEach(c => {
-           const cBao = c.effBao !== undefined ? c.effBao : c.bao;
-           const cKg = c.effKg !== undefined ? c.effKg : c.kg;
-           
-           let matchedRows = null;
-           let matchedLotId = null;
-           let matchedDaGhepBao = 0;
-           let matchedDaGhepKg = 0;
-
-           const lIdx = localCandidates.findIndex(lc => {
-             if (lc.matched) return false;
-             const khopHieuLuc = (lc.bao + lc.daGhepBao === cBao && Math.abs((lc.kg + lc.daGhepKg) - cKg) <= 0.2);
-             const khopGoc = (lc.bao === c.bao && Math.abs(lc.kg - c.kg) <= 0.2);
-             const khopScanned = (lc.bao === cBao && Math.abs(lc.kg - cKg) <= 0.2);
-             return khopHieuLuc || khopGoc || khopScanned;
-           });
-
-           if (lIdx >= 0) {
-               localCandidates[lIdx].matched = true;
-               matchedLotId = localCandidates[lIdx].lotId;
-               matchedRows = localCandidates[lIdx].rows;
-               matchedDaGhepBao = localCandidates[lIdx].daGhepBao;
-               matchedDaGhepKg = localCandidates[lIdx].daGhepKg;
-           }
-
-           const sheetGhepBao = (c.effBao !== undefined && c.bao !== undefined && c.effBao > c.bao) ? (c.effBao - c.bao) : 0;
-           const sheetGhepKg = (c.effKg !== undefined && c.kg !== undefined && c.effKg > c.kg) ? Math.round((c.effKg - c.kg) * 10) / 10 : 0;
-
-           anchorCandidates.push({
-             row: c.row,
-             lotId: matchedLotId,
-             bao: cBao,
-             kg: cKg,
-             baoGoc: c.bao,
-             kgGoc: c.kg,
-             daGhepBao: Math.max(matchedDaGhepBao, sheetGhepBao),
-             daGhepKg: Math.max(matchedDaGhepKg, sheetGhepKg),
-             rows: matchedRows
-           });
-        });
-
-        // Pass 2: Khớp bù (fallback match) cho các pallet đã bị thay đổi số bao/kg (ví dụ: đã ghép)
-        anchorCandidates.forEach(anchor => {
-           if (!anchor.rows) {
-               const lIdx = localCandidates.findIndex(lc => !lc.matched);
-               if (lIdx >= 0) {
-                   localCandidates[lIdx].matched = true;
-                   anchor.lotId = localCandidates[lIdx].lotId;
-                   anchor.rows = localCandidates[lIdx].rows;
-                   if (!anchor.daGhepBao && localCandidates[lIdx].daGhepBao) {
-                     anchor.daGhepBao = localCandidates[lIdx].daGhepBao;
-                     anchor.daGhepKg = localCandidates[lIdx].daGhepKg;
-                   }
-               }
-           }
-        });
-
-        localCandidates.forEach(lc => {
-            if (!lc.matched) {
-                anchorCandidates.push({
-                  row: null,
-                  lotId: lc.lotId,
-                  bao: lc.bao + lc.daGhepBao,
-                  kg: Math.round((lc.kg + lc.daGhepKg) * 10) / 10,
-                  baoGoc: lc.bao,
-                  kgGoc: lc.kg,
-                  daGhepBao: lc.daGhepBao,
-                  daGhepKg: lc.daGhepKg,
-                  rows: lc.rows
-                });
-            }
-        });
-
-        if (anchorCandidates.length === 0) {
-           anchorCandidates.push({ row: null, lotId: null, bao: 0, kg: 0, daGhepBao: 0, daGhepKg: 0, rows: null });
-        }
-
-        anchorCandidates.forEach((anchor, idx) => {
-          if (anchor.bao > 0 || cu.length > 0) {
-            const cardKey = key + "|" + idx;
-            
-            // Ưu tiên 1: Khớp existingCard theo lotId chính xác
-            let existingCard = null;
-            if (anchor.lotId) {
-              const kByLot = Object.keys(oldState).find(k => oldState[k] && oldState[k].homNay && oldState[k].homNay.lotId === anchor.lotId);
-              if (kByLot) {
-                existingCard = oldState[kByLot];
-                delete oldState[kByLot];
-              }
-            }
-            // Ưu tiên 2: Khớp theo cardKey
-            if (!existingCard && oldState[cardKey]) {
-              existingCard = oldState[cardKey];
-              delete oldState[cardKey];
-            }
-            // Ưu tiên 3: Khớp theo cùng quy cách
-            if (!existingCard) {
-              const foundKey = Object.keys(oldState).find(k => k.startsWith(key + "|") && oldState[k]);
-              if (foundKey) {
-                existingCard = oldState[foundKey];
-                delete oldState[foundKey];
-              }
-            }
-
-            const rowDaGhepBao = (anchor.rows && anchor.rows[0] && anchor.rows[0].daGhepBao) || 0;
-            const rowDaGhepKg = (anchor.rows && anchor.rows[0] && anchor.rows[0].daGhepKg) || 0;
-            const daGhepBao = Math.max(
-              anchor.daGhepBao || 0,
-              existingCard ? (existingCard.daGhepBao || 0) : 0,
-              rowDaGhepBao
-            );
-            const daGhepKg = Math.max(
-              anchor.daGhepKg || 0,
-              existingCard ? (existingCard.daGhepKg || 0) : 0,
-              rowDaGhepKg
-            );
-
-            tongKgDataCX5[cardKey] = {
-              ten: tenNorm,
-              msp: mspNorm,
-              homNay: anchor,
-              cu: cu.map(function (c) {
-                let isChecked = false;
-                if (existingCard && existingCard.cu) {
-                    const oldCu = existingCard.cu.find(oc => oc.row === c.row);
-                    if (oldCu) isChecked = oldCu.checked;
-                }
-                return {
-                  row: c.row, ngay: c.ngay,
-                  bao: c.effBao !== undefined ? c.effBao : c.bao,
-                  kg: c.effKg !== undefined ? c.effKg : c.kg,
-                  checked: isChecked
-                };
-              }),
-              daGhepBao: daGhepBao,
-              daGhepKg: daGhepKg
-            };
-          }
-        });
-      });
-
+      ungVienCacheCX5 = { key: cacheKey, data: res, fetchedAt: Date.now() };
+      apDungKetQuaUngVienCX5_(dsQC, res);
       renderTongKgCX5();
       luuPhienDoDangCX5();
     }).catch(() => {
@@ -3330,111 +3397,328 @@ function moTongKgCX5(dsQC) {
     });
   } else {
     dangTaiUngVienCX5 = false;
+    loiTaiUngVienCX5 = false;
     renderTongKgCX5();
   }
 }
 
+function taiLaiUngVienGhepCX5(forceRefresh) {
+  if (forceRefresh) xoaCacheUngVienCX5_();
+  moTongKgCX5(lastTongKgDsQcCX5 && lastTongKgDsQcCX5.length ? lastTongKgDsQcCX5 : null, { forceRefresh: !!forceRefresh });
+}
+window.taiLaiUngVienGhepCX5 = taiLaiUngVienGhepCX5;
+
+function cuonXuongTongKetCX5() {
+  const el = document.getElementById("cx5-box-tongket");
+  if (el && typeof el.scrollIntoView === "function") {
+    try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { el.scrollIntoView(); }
+  }
+}
+window.cuonXuongTongKetCX5 = cuonXuongTongKetCX5;
+
+function chonBoLocTongKgCX5(loai) {
+  boLocTongKgCX5 = loai || "all";
+  renderTongKgCX5();
+}
+window.chonBoLocTongKgCX5 = chonBoLocTongKgCX5;
+
+function toggleChiTietPalletTongKgCX5(b64Key, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  try {
+    const key = decodeURIComponent(atob(b64Key));
+    if (expandedPalletKeysCX5.has(key)) expandedPalletKeysCX5.delete(key);
+    else expandedPalletKeysCX5.add(key);
+    renderTongKgCX5();
+  } catch (e) {}
+}
+window.toggleChiTietPalletTongKgCX5 = toggleChiTietPalletTongKgCX5;
+
+function renderLuoiBaoPalletChiDocCX5_(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return "";
+  const blocksHtml = [];
+  const totalBlocks = Math.ceil(rows.length / 10);
+  const renderCell_ = (r, sttNum) => {
+    const gio = r.thoiGian ? new Date(r.thoiGian).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+    return '<div class="cx5-pallet-cell">' +
+      '<span class="cx5-pallet-stt">' + sttNum + '</span>' +
+      '<span class="cx5-pallet-val">' + Number(r.kg || 0).toFixed(1) + '</span>' +
+      (gio ? '<span class="cx5-pallet-time">' + gio + '</span>' : '') +
+    '</div>';
+  };
+  for (let bStart = 0; bStart < rows.length; bStart += 10) {
+    const slice = rows.slice(bStart, bStart + 10);
+    const leftLen = Math.ceil(slice.length / 2);
+    const leftCol = slice.slice(0, leftLen).map((r, i) => renderCell_(r, bStart + i + 1)).join("");
+    const rightCol = slice.slice(leftLen).map((r, i) => renderCell_(r, bStart + leftLen + i + 1)).join("");
+    const tierLbl = totalBlocks > 1 ? '<div class="cx5-pallet-tier-lbl">Tầng ' + (Math.floor(bStart / 10) + 1) + '</div>' : '';
+    blocksHtml.push(
+      '<div class="cx5-pallet-block">' +
+        tierLbl +
+        '<div class="cx5-pallet-grid">' +
+          '<div class="cx5-pallet-col">' + leftCol + '</div>' +
+          '<div class="cx5-pallet-col">' + rightCol + '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+  return '<div class="cx5-pl-bags">' + blocksHtml.join("") + '</div>';
+}
+
 function renderTongKgCX5() {
   const container = document.getElementById("cx5-tongkg-list");
-  const keys = Object.keys(tongKgDataCX5);
+  const summaryEl = document.getElementById("cx5-tongkg-summary");
+  const filtersEl = document.getElementById("cx5-tongkg-filters");
+  const refreshBtn = document.getElementById("cx5-pl-refresh-btn");
+  if (refreshBtn) {
+    const icon = refreshBtn.querySelector("i");
+    if (icon) icon.classList.toggle("spin", !!dangTaiUngVienCX5);
+    refreshBtn.disabled = !!dangTaiUngVienCX5;
+  }
 
-  if (keys.length === 0) {
-    container.innerHTML = '<div style="text-align:center;color:var(--cream-soft);padding:16px 0">Phiên này chưa có quy cách nào được quét</div>';
+  const rawKeys = Object.keys(tongKgDataCX5);
+  if (rawKeys.length === 0) {
+    if (summaryEl) summaryEl.innerHTML = "";
+    if (filtersEl) filtersEl.innerHTML = "";
+    if (container) container.innerHTML = '<div class="cx5-pl-empty">Phiên này chưa có quy cách nào được quét</div>';
     renderTongKetPhienTongKgCX5();
     return;
   }
 
-  let bannerHtml = "";
-  if (dangTaiUngVienCX5) {
-    bannerHtml = '<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--primary-soft);border-radius:8px;color:var(--primary-text);font-size:13px;margin-bottom:12px;"><i class="ti ti-loader spin"></i> Đang tìm ứng viên ngày cũ từ Sheet...</div>';
-  } else if (loiTaiUngVienCX5) {
-    bannerHtml = '<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--danger-soft);border-radius:8px;color:var(--danger);font-size:13px;margin-bottom:12px;line-height:1.4;"><i class="ti ti-cloud-off" style="font-size:18px"></i> Lỗi kết nối máy chủ: 4G bị chặn hoặc đang ngoại tuyến. (Vuốt tắt app mở lại hoặc dùng Wi-Fi)</div>';
+  // Sắp xếp thứ tự thẻ đồng nhất 1-1 với Bảng Tổng kết & Bảng chi tiết (lượt mới nhất lên trên, thẻ chỉ từ Sheet xếp sau)
+  const orderedKeys = rawKeys.slice().sort(function (ka, kb) {
+    const a = tongKgDataCX5[ka];
+    const b = tongKgDataCX5[kb];
+    const la = (a && a.homNay && typeof a.homNay.luot === "number") ? a.homNay.luot : -1;
+    const lb = (b && b.homNay && typeof b.homNay.luot === "number") ? b.homNay.luot : -1;
+    if (la !== lb) return lb - la;
+    return rawKeys.indexOf(ka) - rawKeys.indexOf(kb);
+  });
+
+  // Tính chỉ số từng thẻ và tổng KPI toàn trang
+  let totalPallets = 0, totalBao = 0, totalKg = 0;
+  let cntHasOld = 0, cntNeed = 0, cntFull = 0;
+
+  const cardsMeta = orderedKeys.map(function (key) {
+    const d = tongKgDataCX5[key];
+    const homNay = d.homNay || { bao: 0, kg: 0 };
+    const daDuGoc = homNay.bao >= 10;
+    const checkedCu = (d.cu || []).filter(function (c) { return c.checked; });
+    let extraBao = 0, extraKg = 0;
+    checkedCu.forEach(function (c) {
+      extraBao += c.effBao !== undefined ? c.effBao : c.bao;
+      extraKg += c.effKg !== undefined ? c.effKg : c.kg;
+    });
+    const tongBao = homNay.bao + extraBao;
+    const tongKg = Math.round((homNay.kg + extraKg) * 10) / 10;
+    const isFull = tongBao >= 10;
+    // Chỉ hiển thị danh sách ngày cũ khi pallet hôm nay chưa đủ 10 bao (chống tick ghép nhầm vào pallet đã đầy)
+    const hasOld = !daDuGoc && Array.isArray(d.cu) && d.cu.length > 0;
+
+    totalPallets++;
+    totalBao += tongBao;
+    totalKg += tongKg;
+    if (hasOld) cntHasOld++;
+    if (isFull) cntFull++;
+    else cntNeed++;
+
+    return {
+      key: key,
+      d: d,
+      homNay: homNay,
+      daDuGoc: daDuGoc,
+      checkedCu: checkedCu,
+      extraBao: extraBao,
+      extraKg: extraKg,
+      tongBao: tongBao,
+      tongKg: tongKg,
+      isFull: isFull,
+      hasOld: hasOld
+    };
+  });
+
+  // Thanh KPI tóm tắt nhanh (3 ô gọn: Pallet | Tổng bao | Tổng kg)
+  if (summaryEl) {
+    summaryEl.innerHTML =
+      '<div class="cx5-pl-kpi-grid">' +
+        '<div class="cx5-pl-kpi">' +
+          '<span class="cx5-pl-kpi-lbl">Pallet</span>' +
+          '<span class="cx5-pl-kpi-val">' + totalPallets + '</span>' +
+        '</div>' +
+        '<div class="cx5-pl-kpi">' +
+          '<span class="cx5-pl-kpi-lbl">Tổng bao</span>' +
+          '<span class="cx5-pl-kpi-val">' + totalBao + '</span>' +
+        '</div>' +
+        '<div class="cx5-pl-kpi cx5-pl-kpi--kg">' +
+          '<span class="cx5-pl-kpi-lbl">Tổng kg</span>' +
+          '<span class="cx5-pl-kpi-val">' + totalKg.toFixed(1) + '</span>' +
+        '</div>' +
+      '</div>';
   }
 
-  const html = keys.map(function (key) {
-    const d = tongKgDataCX5[key];
+  // Tự chuyển về "all" nếu bộ lọc đang chọn không còn thẻ nào (vd vừa ghép xong hết)
+  if (
+    (boLocTongKgCX5 === "has_old" && cntHasOld === 0) ||
+    (boLocTongKgCX5 === "need" && cntNeed === 0) ||
+    (boLocTongKgCX5 === "full" && cntFull === 0)
+  ) {
+    boLocTongKgCX5 = "all";
+  }
+
+  // Hàng chip lọc nhanh 1 chạm
+  if (filtersEl) {
+    const chip = (id, label, count, extraCls) =>
+      '<button type="button" class="cx5-pl-chip' + (boLocTongKgCX5 === id ? ' active' : '') + (extraCls ? ' ' + extraCls : '') +
+      '" onclick="chonBoLocTongKgCX5(\'' + id + '\')">' + label + ' <span>' + count + '</span></button>';
+    filtersEl.innerHTML =
+      '<div class="cx5-pl-filters">' +
+        chip("all", "Tất cả", totalPallets, "") +
+        chip("has_old", "Có ngày cũ", cntHasOld, cntHasOld > 0 ? "has-alert" : "") +
+        chip("need", "Cần ghép", cntNeed, "") +
+        chip("full", "Đủ 10 bao", cntFull, "") +
+      '</div>';
+  }
+
+  let bannerHtml = "";
+  if (dangTaiUngVienCX5) {
+    bannerHtml = '<div class="cx5-pl-banner cx5-pl-banner--loading"><i class="ti ti-loader spin"></i><span>Đang tìm ứng viên ngày cũ từ Sheet...</span></div>';
+  } else if (loiTaiUngVienCX5) {
+    bannerHtml =
+      '<div class="cx5-pl-banner cx5-pl-banner--error">' +
+        '<i class="ti ti-cloud-off"></i>' +
+        '<span>Không tải được ứng viên ngày cũ (mất mạng hoặc kết nối chậm).</span>' +
+        '<button type="button" class="cx5-pl-retry-btn" onclick="taiLaiUngVienGhepCX5(true)"><i class="ti ti-refresh"></i> Thử lại</button>' +
+      '</div>';
+  }
+
+  const filteredMeta = cardsMeta.filter(function (m) {
+    if (boLocTongKgCX5 === "has_old") return m.hasOld;
+    if (boLocTongKgCX5 === "need") return !m.isFull || m.checkedCu.length > 0;
+    if (boLocTongKgCX5 === "full") return m.isFull;
+    return true;
+  });
+
+  const html = filteredMeta.map(function (m) {
+    const key = m.key;
+    const d = m.d;
+    const homNay = m.homNay;
     const b64Key = btoa(encodeURIComponent(key));
-    let tongBao = d.homNay.bao, tongKg = d.homNay.kg;
-    if (d.cu) {
-      d.cu.forEach(function (c) {
-        if (c.checked) {
-          tongBao += c.effBao !== undefined ? c.effBao : c.bao;
-          tongKg += c.effKg !== undefined ? c.effKg : c.kg;
-        }
-      });
+    const hasRows = Array.isArray(homNay.rows) && homNay.rows.length > 0;
+    const isExpanded = hasRows && expandedPalletKeysCX5.has(key);
+    const bagInfoText = formatBagPreviewCX5_(homNay.rows);
+    const gioShort = homNay.thoiGian
+      ? new Date(homNay.thoiGian).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+      : "";
+    const luotBadge = (typeof homNay.luot === "number")
+      ? '<span class="cx5-pl-lot">#' + homNay.luot + '</span>'
+      : '';
+
+    // Tag trạng thái phản ánh chính xác tổng bao sau tick ghép (không nhắc cảnh báo khi > 10 bao)
+    let tagHtml = "";
+    if (m.isFull) {
+      tagHtml = '<span class="cx5-pl-badge cx5-pl-badge--ok"><i class="ti ti-check"></i> Đủ 10 bao</span>';
+    } else if (m.checkedCu.length > 0) {
+      tagHtml = '<span class="cx5-pl-badge cx5-pl-badge--pick"><i class="ti ti-layers-intersect"></i> +' + m.extraBao + ' bao</span>';
+    } else {
+      tagHtml = '<span class="cx5-pl-badge cx5-pl-badge--need"><i class="ti ti-layers-intersect"></i> Cần ghép</span>';
     }
 
-    const dsCu = (d.cu && d.cu.length > 0) ? d.cu.map(function (c, idx) {
-      const daChonOKhoiKhac = dangDuocChonODauKhacCX5(c.row, key);
-      const disabled = daChonOKhoiKhac ? " disabled" : "";
-      const lopMo = daChonOKhoiKhac ? " cx5-tk-row-disabled" : "";
-      const hienBao = c.effBao !== undefined ? c.effBao : c.bao;
-      const hienKg = c.effKg !== undefined ? c.effKg : c.kg;
-      const parts = c.ngay.split('-');
-      const ngayHienThi = parts.length === 3 ? parts[2] + '-' + parts[1] : c.ngay;
-      return '<div class="cx5-tk-row" style="display:flex;align-items:center;gap:8px;padding:6px 0">' +
-        '<input type="checkbox" ' + (c.checked ? "checked" : "") + disabled + ' onchange="toggleGhepCX5ByB64(\'' + b64Key + '\',' + idx + ')">' +
-        '<span class="' + lopMo + '" style="flex:1;font-size:13px">' + ngayHienThi + ': ' +
-        '<span class="cx5-tk-kg-chip" onclick="xemNguonGocCX5(' + c.row + ')">' + hienKg.toFixed(1) + '(' + hienBao + ')</span>' +
-        (daChonOKhoiKhac ? ' (đã chọn)' : '') + '</span>' +
-        '<button type="button" class="cx5-tk-xoa"' + disabled + ' title="Ẩn vĩnh viễn" aria-label="Ẩn" onclick="xoaUngVienGhepCX5ByB64(\'' + b64Key + '\',' + idx + ')"><i class="ti ti-x"></i></button>' +
+    const baoLabel = homNay.bao < 10 ? (homNay.bao + '/10 bao') : (homNay.bao + ' bao');
+    const pct = Math.min(100, Math.max(0, Math.round((m.tongBao / 10) * 100)));
+    const barCls = m.isFull ? " is-full" : "";
+
+    const metaParts = [];
+    if (bagInfoText) metaParts.push('<span>KG: ' + bagInfoText + '</span>');
+    if (gioShort) metaParts.push('<span class="cx5-pl-time">' + gioShort + '</span>');
+    const metaLineHtml = metaParts.length > 0
+      ? '<div class="cx5-pl-sub">' + metaParts.join('<span class="cx5-pl-dot">·</span>') + '</div>'
+      : '';
+
+    const chevHtml = hasRows
+      ? '<i class="ti ti-chevron-down cx5-pl-chev' + (isExpanded ? ' open' : '') + '"></i>'
+      : '';
+
+    // Khu vực ứng viên ngày cũ: CHỈ hiện khi thẻ < 10 bao và thực sự có ứng viên ngày cũ (bỏ dòng chết "Không có ngày cũ")
+    let candBoxHtml = "";
+    if (m.hasOld) {
+      const thieuBao = m.tongBao < 10 ? (10 - m.tongBao) : 0;
+      const dsCu = d.cu.map(function (c, idx) {
+        const daChonOKhoiKhac = dangDuocChonODauKhacCX5(c.row, key);
+        const disabled = daChonOKhoiKhac ? " disabled" : "";
+        const hienBao = c.effBao !== undefined ? c.effBao : c.bao;
+        const hienKg = c.effKg !== undefined ? c.effKg : c.kg;
+        const parts = String(c.ngay || "").split("-");
+        const ngayHienThi = parts.length === 3 ? parts[2] + "-" + parts[1] : c.ngay;
+        const isSmartMatch = !c.checked && !daChonOKhoiKhac && thieuBao > 0 && hienBao === thieuBao;
+        const rowCls = "cx5-pl-cand-row" +
+          (c.checked ? " is-checked" : "") +
+          (daChonOKhoiKhac ? " is-disabled" : "") +
+          (isSmartMatch ? " is-match" : "");
+
+        return '<div class="' + rowCls + '">' +
+          '<label class="cx5-pl-cand-label">' +
+            '<input type="checkbox" class="cx5-pl-cand-chk" ' + (c.checked ? "checked" : "") + disabled +
+              ' onchange="toggleGhepCX5ByB64(\'' + b64Key + '\',' + idx + ')">' +
+            '<span class="cx5-pl-cand-date">' + escHtmlCX5(ngayHienThi) + '</span>' +
+            (isSmartMatch ? '<span class="cx5-pl-match-tag">Tròn 10</span>' : '') +
+            (daChonOKhoiKhac ? '<span class="cx5-pl-used-tag">đã chọn</span>' : '') +
+          '</label>' +
+          '<button type="button" class="cx5-pl-src-btn" onclick="xemNguonGocCX5(' + c.row + ', event)" title="Xem nguồn gốc từng bao">' +
+            '<span>' + hienKg.toFixed(1) + ' (' + hienBao + ')</span><i class="ti ti-info-circle"></i>' +
+          '</button>' +
+          '<button type="button" class="cx5-pl-hide-btn"' + disabled + ' title="Ẩn ứng viên khỏi danh sách" aria-label="Ẩn" onclick="xoaUngVienGhepCX5ByB64(\'' + b64Key + '\',' + idx + ', event)"><i class="ti ti-x"></i></button>' +
         '</div>';
-    }).join("") : "";
+      }).join("");
 
-    let bagInfoText = "";
-    if (d.homNay.rows) {
-      const len = d.homNay.rows.length;
-      if (len === 1) bagInfoText = d.homNay.rows[0].kg.toFixed(1);
-      else if (len === 2) bagInfoText = d.homNay.rows[0].kg.toFixed(1) + "-" + d.homNay.rows[1].kg.toFixed(1);
-      else if (len === 3 || len === 4) bagInfoText = d.homNay.rows[0].kg.toFixed(1) + "-" + d.homNay.rows[2].kg.toFixed(1);
-      else if (len === 5 || len === 6) bagInfoText = d.homNay.rows[0].kg.toFixed(1) + "-" + d.homNay.rows[3].kg.toFixed(1);
-      else if (len === 7 || len === 8) bagInfoText = d.homNay.rows[0].kg.toFixed(1) + "-" + d.homNay.rows[4].kg.toFixed(1);
-      else if (len >= 9) bagInfoText = d.homNay.rows[0].kg.toFixed(1) + "-" + d.homNay.rows[5].kg.toFixed(1);
+      const needHint = thieuBao > 0
+        ? '<span class="cx5-pl-need-hint">Thiếu ' + thieuBao + ' bao</span>'
+        : '<span class="cx5-pl-need-hint is-ok">✓ Tròn pallet</span>';
+
+      const mergeTotalHtml = m.checkedCu.length > 0
+        ? '<div class="cx5-pl-merge-total">Sau ghép: <b>' + m.tongKg.toFixed(1) + ' kg</b> (' + m.tongBao + ' bao)</div>'
+        : '';
+
+      candBoxHtml =
+        '<div class="cx5-pl-cand-box">' +
+          '<div class="cx5-pl-cand-head">' +
+            '<span><i class="ti ti-history"></i> Ghép với ngày cũ</span>' +
+            needHint +
+          '</div>' +
+          dsCu +
+          mergeTotalHtml +
+        '</div>';
     }
 
-    const isDuPallet = d.homNay.bao >= 10;
-    const tagHtml = isDuPallet 
-      ? '<span style="font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(34,197,94,0.15);color:var(--success);font-weight:600"><i class="ti ti-check"></i> Đủ 10 bao</span>'
-      : '<span style="font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(234,179,8,0.15);color:var(--brass);font-weight:600"><i class="ti ti-layers-intersect"></i> Cần ghép</span>';
+    const bagsDrawerHtml = isExpanded ? renderLuoiBaoPalletChiDocCX5_(homNay.rows) : "";
+    const topClickAttr = hasRows ? ' onclick="toggleChiTietPalletTongKgCX5(\'' + b64Key + '\', event)" role="button" tabindex="0"' : '';
 
-    return '<div class="cx5-dc-card" style="margin-bottom:12px;background:var(--card-raised);border:1px solid var(--line);border-radius:12px;padding:12px;">' +
-      '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">' +
-        '<div>' +
-          '<div style="font-weight:600;color:var(--text-main);font-size:15px;display:flex;align-items:center;gap:6px;">' +
-            '<i class="ti ti-box" style="color:var(--accent-2);font-size:17px"></i>' +
-            '<span>' + escHtmlCX5(d.ten) + '</span>' +
+    return '<div class="cx5-pl-card' + (m.hasOld ? ' has-old' : '') + (m.isFull ? ' is-full' : '') + '">' +
+      '<div class="cx5-pl-top' + (hasRows ? ' is-clickable' : '') + '"' + topClickAttr + '>' +
+        '<div class="cx5-pl-left">' +
+          '<div class="cx5-pl-name-row">' +
+            '<i class="ti ti-box cx5-pl-icon"></i>' +
+            luotBadge +
+            '<span class="cx5-pl-name">' + escHtmlCX5(d.ten) + '</span>' +
             tagHtml +
           '</div>' +
-          (bagInfoText ? '<div style="font-size:12px;color:var(--accent-2);margin-top:2px;">KG: ' + bagInfoText + '</div>' : '') +
+          metaLineHtml +
         '</div>' +
-        '<div style="text-align:right;">' +
-          '<div style="font-weight:700;color:var(--brass);font-size:15px;">' + d.homNay.kg.toFixed(1) + ' kg</div>' +
-          '<div style="font-size:12px;color:var(--steel);font-weight:600;">' + d.homNay.bao + ' bao</div>' +
+        '<div class="cx5-pl-right">' +
+          '<div class="cx5-pl-kg">' + homNay.kg.toFixed(1) + ' kg</div>' +
+          '<div class="cx5-pl-bao-row">' +
+            '<span class="cx5-pl-bao">' + baoLabel + '</span>' +
+            chevHtml +
+          '</div>' +
         '</div>' +
       '</div>' +
-      (dsCu ? (
-        '<div style="border-top:1px dashed var(--line-soft);padding-top:8px;margin-top:6px;">' +
-          '<div style="font-size:12px;color:var(--cream-soft);margin-bottom:4px;font-weight:600;"><i class="ti ti-history"></i> Ghép với:</div>' +
-          dsCu +
-          '<div style="margin-top:8px;text-align:right;font-size:14px;border-top:1px solid var(--line-soft);padding-top:6px;">' +
-            'Tổng: <b style="color:var(--brass);font-size:15px;">' + tongKg.toFixed(1) + ' (' + tongBao + ')</b>' +
-          '</div>' +
-        '</div>'
-      ) : (
-        dangTaiUngVienCX5 ? (
-          '<div style="border-top:1px dashed var(--line-soft);padding-top:6px;margin-top:6px;font-size:12px;color:var(--cream-soft);font-style:italic;">' +
-            '<i class="ti ti-loader spin"></i> Đang tìm ngày cũ từ Sheet...' +
-          '</div>'
-        ) : (
-          '<div style="border-top:1px dashed var(--line-soft);padding-top:6px;margin-top:6px;font-size:12px;color:var(--cream-soft);font-style:italic;">' +
-            (isDuPallet ? '✓ Đủ 10 bao' : 'Không có ngày cũ') +
-          '</div>'
-        )
-      )) +
+      '<div class="cx5-pl-bar"><div class="cx5-pl-bar-fill' + barCls + '" style="width:' + pct + '%"></div></div>' +
+      bagsDrawerHtml +
+      candBoxHtml +
     '</div>';
   }).join("");
 
-  container.innerHTML = bannerHtml + html;
+  if (container) {
+    container.innerHTML = bannerHtml + (html || '<div class="cx5-pl-empty">Không có pallet nào thuộc bộ lọc này</div>');
+  }
   renderTongKetPhienTongKgCX5();
 }
 window.renderTongKgCX5 = renderTongKgCX5;
@@ -3525,13 +3809,7 @@ function renderTongKetPhienTongKgCX5() {
       trangThaiHtml = '<i class="ti ti-check" style="color:var(--success);font-size:18px" title="Đã đồng bộ"></i>';
     }
 
-    let bagInfo = "";
-    if (rows.length >= 1) {
-      bagInfo = rows[0].kg.toFixed(1);
-      if (rows.length >= 6) {
-        bagInfo += "-" + rows[5].kg.toFixed(1);
-      }
-    }
+    const bagInfo = formatBagPreviewCX5_(rows);
 
     danhSach.push({
       ten: first.ten,
@@ -3575,13 +3853,7 @@ function renderTongKetPhienTongKgCX5() {
       trangThaiHtml = '<i class="ti ti-check" style="color:var(--success);font-size:18px" title="OK (≥10 bao)"></i>';
     }
 
-    let bagInfo = "";
-    if (homNay.rows && homNay.rows.length >= 1) {
-      bagInfo = homNay.rows[0].kg.toFixed(1);
-      if (homNay.rows.length >= 6) {
-        bagInfo += "-" + homNay.rows[5].kg.toFixed(1);
-      }
-    }
+    const bagInfo = formatBagPreviewCX5_(homNay.rows);
 
     danhSach.push({
       ten: card.ten,
@@ -3625,11 +3897,48 @@ function renderTongKetPhienTongKgCX5() {
       '</tr>';
   }
 
+  capNhatNutDongBoGhepCX5();
+}
+
+function capNhatNutDongBoGhepCX5() {
   const btnGhep = document.getElementById("cx5-btn-ghep");
-  if (btnGhep) {
-    btnGhep.classList.toggle("is-pending", danhSach.length > 0);
+  if (!btnGhep || dangDongBoGhepCX5Lock) return;
+
+  let soKhoiGhep = 0;
+  Object.keys(tongKgDataCX5).forEach(function (k) {
+    const d = tongKgDataCX5[k];
+    if (d && Array.isArray(d.cu) && d.cu.some(function (c) { return c.checked; })) {
+      soKhoiGhep++;
+    }
+  });
+  const luotChuaLsc5 = new Set();
+  phienCX5.forEach(function (r) {
+    if (!r.daDongBoLSC5) luotChuaLsc5.add(r.luot);
+  });
+  const soLuotMoi = luotChuaLsc5.size;
+  const coDuLieu = phienCX5.length > 0 || Object.keys(tongKgDataCX5).length > 0;
+
+  btnGhep.disabled = false;
+  if (soKhoiGhep > 0 || soLuotMoi > 0) {
+    btnGhep.classList.add("is-pending");
+    btnGhep.classList.remove("is-done");
+    if (soKhoiGhep > 0 && soLuotMoi > 0) {
+      btnGhep.innerHTML = '<i class="ti ti-cloud-upload"></i> Đồng bộ LSC5 (' + soKhoiGhep + ' ghép · ' + soLuotMoi + ' lượt mới)';
+    } else if (soKhoiGhep > 0) {
+      btnGhep.innerHTML = '<i class="ti ti-cloud-upload"></i> Đồng bộ ghép LSC5 (' + soKhoiGhep + ' khối)';
+    } else {
+      btnGhep.innerHTML = '<i class="ti ti-cloud-upload"></i> Đồng bộ LSC5 (' + soLuotMoi + ' lượt mới)';
+    }
+  } else if (coDuLieu) {
+    btnGhep.classList.remove("is-pending");
+    btnGhep.classList.add("is-done");
+    btnGhep.innerHTML = '<i class="ti ti-circle-check"></i> Đã đồng bộ LSC5';
+  } else {
+    btnGhep.classList.remove("is-pending", "is-done");
+    btnGhep.innerHTML = '<i class="ti ti-cloud-upload"></i> Đồng bộ Bảng Tổng kết';
   }
 }
+window.capNhatNutDongBoGhepCX5 = capNhatNutDongBoGhepCX5;
 
 function toggleGhepCX5(key, idx) {
   const d = tongKgDataCX5[key];
@@ -3646,6 +3955,8 @@ function xoaUngVienGhepCX5(key, idx) {
   if (!candidate) return;
 
   moXacNhanCX5("Ẩn ứng viên ghép pallet này khỏi danh sách? Muốn khôi phục phải sửa lại từ sheet gốc.", () => {
+    // Xóa cache 30s để ứng viên vừa ẩn không xuất hiện lại từ bộ nhớ đệm
+    xoaCacheUngVienCX5_();
     // Optimistic UI update: Ẩn ngay lập tức trên UI
     Object.keys(tongKgDataCX5).forEach(function (keyKhoi) {
       tongKgDataCX5[keyKhoi].cu = tongKgDataCX5[keyKhoi].cu.filter(function (c) { return c.row !== candidate.row; });
@@ -3675,7 +3986,8 @@ function toggleGhepCX5ByB64(b64Key, idx) {
 }
 window.toggleGhepCX5ByB64 = toggleGhepCX5ByB64;
 
-function xoaUngVienGhepCX5ByB64(b64Key, idx) {
+function xoaUngVienGhepCX5ByB64(b64Key, idx, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
   try {
     const key = decodeURIComponent(atob(b64Key));
     xoaUngVienGhepCX5(key, idx);
@@ -3749,8 +4061,15 @@ async function dongBoGhepCX5() {
       payload: { dateStr: ngayCX5, groups: payloadGroups, sessionEntries: sessionEntries }
     });
     showLoading(false);
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="ti ti-refresh"></i> Đồng bộ Bảng Tổng kết'; }
-    if (!r.success) { showCanhBaoCX5("Lỗi đồng bộ LSC5: " + (r.message || "không rõ nguyên nhân")); return; }
+    if (!r.success) {
+      dangDongBoGhepCX5Lock = false;
+      capNhatNutDongBoGhepCX5();
+      showCanhBaoCX5("Lỗi đồng bộ LSC5: " + (r.message || "không rõ nguyên nhân"));
+      return;
+    }
+
+    // Xóa cache 30s sau khi đồng bộ thành công để lần tải lại phản ánh đúng Sheet LSC5 mới nhất
+    xoaCacheUngVienCX5_();
 
     // Đánh dấu các dòng phienCX5 đã đồng bộ LSC5 thành công
     chuaDongBoLSC5Rows.forEach(r => { r.daDongBoLSC5 = true; });
@@ -3802,11 +4121,13 @@ async function dongBoGhepCX5() {
     });
 
     showCanhBaoCX5("Đồng bộ LSC5 thành công!", "success");
+    dangDongBoGhepCX5Lock = false;
     renderTongKgCX5();
     luuPhienDoDangCX5();
   } catch (e) {
     showLoading(false);
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="ti ti-refresh"></i> Đồng bộ Bảng Tổng kết'; }
+    dangDongBoGhepCX5Lock = false;
+    capNhatNutDongBoGhepCX5();
     const msgLow = String(e && e.message || "").toLowerCase();
     if (msgLow.includes("timeout") || msgLow.includes("mạng") || msgLow.includes("chậm")) {
       showCanhBaoCX5("Mạng chậm hoặc gián đoạn khi đồng bộ LSC5. Vui lòng kiểm tra kết nối rồi bấm Đồng bộ lại.", "warning");
@@ -3815,6 +4136,7 @@ async function dongBoGhepCX5() {
     }
   } finally {
     dangDongBoGhepCX5Lock = false;
+    capNhatNutDongBoGhepCX5();
   }
 }
 window.dongBoGhepCX5 = dongBoGhepCX5;
@@ -3834,7 +4156,8 @@ window.boQuaTongKgCX5 = boQuaTongKgCX5;
 
 // Bấm vào số kg của 1 dòng "ngày cũ" -> xổ chi tiết theo từng dòng nguồn gốc
 // (chính dòng đó + mọi dòng trong cột W, đã làm phẳng sẵn ở phía server).
-async function xemNguonGocCX5(row) {
+async function xemNguonGocCX5(row, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
   showLoading(true);
   let res;
   try {
@@ -4387,13 +4710,7 @@ function xemChiTietLichSuCX5(idPhien) {
       trangThaiHtml = '<i class="ti ti-check" style="color:var(--success);font-size:18px" title="Đã đồng bộ"></i>';
     }
 
-    let bagInfo = "";
-    if (rows.length >= 1) {
-      bagInfo = rows[0].kg.toFixed(1);
-      if (rows.length >= 6) {
-        bagInfo += "-" + rows[5].kg.toFixed(1);
-      }
-    }
+    const bagInfo = formatBagPreviewCX5_(rows);
 
     danhSach.push({
       ten: first.ten,
@@ -4437,13 +4754,7 @@ function xemChiTietLichSuCX5(idPhien) {
       trangThaiHtml = '<i class="ti ti-check" style="color:var(--success);font-size:18px" title="OK (≥10 bao)"></i>';
     }
 
-    let bagInfo = "";
-    if (homNay.rows && homNay.rows.length >= 1) {
-      bagInfo = homNay.rows[0].kg.toFixed(1);
-      if (homNay.rows.length >= 6) {
-        bagInfo += "-" + homNay.rows[5].kg.toFixed(1);
-      }
-    }
+    const bagInfo = formatBagPreviewCX5_(homNay.rows);
 
     danhSach.push({
       ten: card.ten,

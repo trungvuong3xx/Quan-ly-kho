@@ -34,8 +34,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" crossorigin="anonymous" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="style.css?v=20261205-v192">
-  <link rel="stylesheet" href="themes.css?v=20261205-v192">
+  <link rel="stylesheet" href="style.css?v=20261205-v193">
+  <link rel="stylesheet" href="themes.css?v=20261205-v193">
   <link rel="stylesheet" href="lib/tabler-icons.min.css">
   <script src="lib/qrcode.min.js" defer></script>
   <script src="lib/zxing.min.js" defer></script>
@@ -1833,9 +1833,17 @@
   </div>
 
   <div id="cx5-tongkg" class="card" style="display:none">
-    <h3>Tổng kg pallet</h3>
+    <div class="cx5-pl-head">
+      <h3 class="cx5-pl-title">Tổng kg pallet</h3>
+      <div class="cx5-pl-head-actions">
+        <button type="button" id="cx5-pl-refresh-btn" class="cx5-pl-head-btn" onclick="taiLaiUngVienGhepCX5(true)" title="Tải lại ứng viên ngày cũ từ Sheet" aria-label="Tải lại ứng viên ngày cũ"><i class="ti ti-refresh"></i></button>
+        <button type="button" class="cx5-pl-head-btn" onclick="cuonXuongTongKetCX5()" title="Xuống Bảng Tổng kết"><i class="ti ti-arrow-down"></i> Tổng kết</button>
+      </div>
+    </div>
+    <div id="cx5-tongkg-summary"></div>
+    <div id="cx5-tongkg-filters"></div>
     <div id="cx5-tongkg-list"></div>
-    <div class="cx5-box" style="margin-top:16px">
+    <div id="cx5-box-tongket" class="cx5-box" style="margin-top:16px">
       <div class="cx5-box-top" style="margin-bottom:6px;">
         <div class="cx5-box-title" style="color:var(--brass); font-weight:700; font-size:13px; text-transform:uppercase;">Bảng Tổng kết</div>
         <button class="cx5-xoay-btn" onclick="xoayBangCX5('cx5-bang-tongkg-phien')" title="Xoay ngang"><i class="ti ti-maximize"></i></button>
@@ -1851,7 +1859,7 @@
       </div>
     </div>
     <div class="kq-actions">
-      <button id="cx5-btn-ghep" class="kq-btn kq-btn--send is-pending" onclick="dongBoGhepCX5()"><i class="ti ti-cloud-upload"></i> Đồng bộ Bảng Tổng kết</button>
+      <button id="cx5-btn-ghep" class="kq-btn kq-btn--send" onclick="dongBoGhepCX5()"><i class="ti ti-cloud-upload"></i> Đồng bộ Bảng Tổng kết</button>
       <div class="row">
         <button class="kq-btn kq-btn--next" onclick="chuyenTrangCX5Nhap()"><i class="ti ti-pencil"></i> Sửa / Nhập thêm</button>
         <button class="kq-btn kq-btn--new" onclick="quayLaiDoiChieuCX5()"><i class="ti ti-arrow-left"></i> Đối chiếu</button>
@@ -2046,11 +2054,11 @@
 <script src="quetqr.js?v=20261205-v191" defer></script>
 <script src="kiemke.js?v=20261205-v190" defer></script>
 <script src="cx1.js?v=20261205-v191" defer></script>
-<script src="cx5.js?v=20261205-v191" defer></script>
+<script src="cx5.js?v=20261205-v193" defer></script>
 <script src="btp.js?v=20261126-v178" defer></script>
 <script src="tp.js?v=20261126-v178" defer></script>
 <script src="tonkho.js?v=20261125-v169" defer></script>
-<script src="perf-lab.js?v=20261205-v192" defer></script>
+<script src="perf-lab.js?v=20261205-v193" defer></script>
 
 <!-- BOTTOM SHEET MODAL LỊCH SỬ -->
 <div class="modal-overlay" id="modal-overlay" onclick="closeLichSuModal(event)">

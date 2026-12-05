@@ -634,6 +634,34 @@ html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-key {
   border-color: #bae6fd;
 }
 
+/* ── ĐỒNG BỘ THẺ TỔNG KG PALLET (.cx5-pl-*) VỚI CÁC SKIN ĐẶC THÙ ── */
+html[data-theme="light"][data-skin="pa7"] .cx5-pl-card {
+  border: 2px solid #111827;
+  box-shadow: 3px 3px 0 #111827;
+}
+html[data-theme="light"][data-skin="pa7"] .cx5-pl-chip.active {
+  background: #fde047;
+  color: #111827;
+  border: 2px solid #111827;
+}
+html[data-theme="light"][data-skin="pa8"] .cx5-pl-card {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+}
+html[data-theme="light"][data-skin="pa11"] .cx5-pl-card {
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+}
+html[data-theme="light"][data-skin="pa12"] .cx5-pl-card {
+  border-radius: 4px;
+  border-left: 3px solid #00b4d8;
+}
+html[data-theme="light"][data-skin="pa12"] .cx5-pl-kpi,
+html[data-theme="light"][data-skin="pa12"] .cx5-pl-head-btn,
+html[data-theme="light"][data-skin="pa12"] .cx5-pl-cand-row {
+  border-radius: 4px;
+}
+
 /* ── BẢO VỆ HIỆU NĂNG K20 PRO KHI ĐANG QUÉT CAMERA ────────── */
 /* Chỉ tạm dừng hiệu ứng nền trang trí của PA10; KHÔNG dùng `body.cam-active *` vì sẽ làm đứng popup xóa (.overlay-card slideUp) */
 html[data-theme="light"][data-skin="pa10"] body.cam-active .kq-btn--primary,
