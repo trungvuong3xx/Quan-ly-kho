@@ -994,5 +994,154 @@ test('CX5 Nhập SX (v2.74): có nút Đổi loại / Mới gọi quayVeFormCX5 
   assert.ok(closedQc && closedKg && closedBp && scrolled, 'quayVeFormCX5 phải đóng dropdown, bàn phím ảo và cuộn lên đầu');
 });
 
+// 23. Bàn phím ảo (v2.75): Enter rõ trên PA9/PA12 (không mất chữ trắng/trắng), đổi vị trí 0 và ., chống bấm xuyên xuống .bottom-nav
+test('Virtual Keyboard (v2.75): Enter nổi bật ở PA9/PA12, đổi vị trí 0/. ở bàn phím kg, chặn bấm xuyên .bottom-nav', () => {
+  const vkSrc = fs.readFileSync(path.join(ROOT, 'virtual-keyboard.js'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const themesCss = fs.readFileSync(path.join(ROOT, 'themes.css'), 'utf8');
+
+  // 1) PA9 & PA12 có rule riêng cho Enter (nền tương phản + chữ trắng) và rule nền trắng không đè .cx5-bp-key-enter
+  assert.ok(
+    themesCss.includes('html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-enter') &&
+    themesCss.includes('background: #d9480f;'),
+    'PA9 thiếu màu nền cam nổi bật cho nút Enter'
+  );
+  assert.ok(
+    themesCss.includes('html[data-theme="light"][data-skin="pa12"] .cx5-bp-key-enter') &&
+    themesCss.includes('background: #0077b6;'),
+    'PA12 thiếu màu nền xanh đậm nổi bật cho nút Enter'
+  );
+  assert.ok(
+    !themesCss.includes('html[data-theme="light"][data-skin="pa9"] .cx5-bp-key,\r\n') &&
+    !themesCss.includes('html[data-theme="light"][data-skin="pa9"] .cx5-bp-key,\n'),
+    'PA9 không được ghi đè nền trắng trực tiếp lên mọi .cx5-bp-key làm mất nút Enter'
+  );
+
+  // 2) Vị trí phím 0 đứng trước dấu . trên bàn phím số kg
+  const idxZero = vkSrc.indexOf('cx5-bp-key-zero-kg" data-action="so" data-val="0">0</div>');
+  const idxDot = vkSrc.indexOf('data-slot="aux" data-action="so" data-val=".">.</div>');
+  assert.ok(idxZero > 0 && idxDot > 0 && idxZero < idxDot, 'Trên bàn phím số kg, phím 0 phải đứng trước phím .');
+
+  // 3) CSS khóa .bottom-nav khi bàn phím mở hoặc trong pha chống ghost-click + swap tức thì không hở khe
+  assert.ok(
+    styleCss.includes('body.vk-open .bottom-nav') &&
+    styleCss.includes('body.vk-shield .bottom-nav') &&
+    styleCss.includes('pointer-events: none !important;'),
+    'style.css thiếu khóa pointer-events trên .bottom-nav khi mở/đóng bàn phím ảo'
+  );
+  assert.ok(styleCss.includes('.cx5-bp-panel.vk-instant'), 'style.css thiếu .vk-instant chống hở khe khi đổi panel');
+
+  // 4) Kiểm chứng VM thực thi: bấm Enter đổi panel -> chặn touchend synthetic click & chặn capture click vào .bottom-nav
+  function mkClassList() {
+    const set = new Set();
+    return {
+      add: c => set.add(c),
+      remove: c => set.delete(c),
+      contains: c => set.has(c),
+      toggle: (c, f) => (f ? set.add(c) : set.delete(c))
+    };
+  }
+  const docCaptureClicks = [];
+  const createdPanels = [];
+  function mkPanel() {
+    const handlers = {};
+    const p = {
+      id: '',
+      innerHTML: '',
+      style: {},
+      classList: mkClassList(),
+      offsetHeight: 260,
+      setAttribute() {},
+      addEventListener(ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); },
+      querySelector() { return { style: {}, textContent: '', setAttribute() {}, classList: mkClassList() }; },
+      querySelectorAll() { return []; },
+      _handlers: handlers
+    };
+    createdPanels.push(p);
+    return p;
+  }
+  const bodyClassList = mkClassList();
+  const qcInput = { tagName: 'INPUT', id: 'cx5-ten', value: '50', classList: mkClassList(), getAttribute: a => (a === 'data-vk' ? 'qc' : null), isConnected: true, focus() {}, blur() {} };
+  const kgInput = { tagName: 'INPUT', id: 'cx5-kg', value: '', classList: mkClassList(), getAttribute: a => (a === 'data-vk' ? 'decimal' : null), isConnected: true, focus() {}, blur() {} };
+  const sb = {
+    window: {},
+    innerHeight: 740,
+    chonQCActiveTrongCX5_: () => { sb.VirtualKeyboard.open(kgInput, 'decimal'); },
+    document: {
+      readyState: 'complete',
+      visibilityState: 'visible',
+      body: { style: { paddingBottom: '' }, offsetHeight: 0, classList: bodyClassList, appendChild() {} },
+      getElementById: id => (id === 'cx5-kg' ? kgInput : (id === 'cx5-ten' ? qcInput : null)),
+      createElement: () => mkPanel(),
+      querySelectorAll: () => [],
+      addEventListener(ev, fn, opts) { if (ev === 'click' && opts === true) docCaptureClicks.push(fn); }
+    },
+    addEventListener() {},
+    localStorage: { getItem: () => null, setItem() {} },
+    Event: function (t) { this.type = t; },
+    KeyboardEvent: function (t, o) { this.type = t; this.key = o && o.key; },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, Object, Array, String, Number, Set, Map, RegExp, parseInt, isNaN
+  };
+  sb.window = sb;
+  sb.globalThis = sb;
+  vm.runInNewContext(vkSrc, sb);
+
+  const [numPanel, qcPanel] = createdPanels;
+  sb.VirtualKeyboard.open(qcInput, 'qc');
+  assert.strictEqual(bodyClassList.contains('vk-open'), true, 'Mở bàn phím phải bật class body.vk-open');
+
+  // Bấm Enter trên qcPanel (tọa độ góc dưới phải ngay trên nút BTP/CX1) -> đổi sang numPanel
+  let pdPrevented = false, pdStopped = false;
+  const enterKeyStub = {
+    classList: mkClassList(),
+    getAttribute: a => (a === 'data-action' ? 'enter' : null),
+    closest: sel => (sel === '[data-action]' ? enterKeyStub : null)
+  };
+  qcPanel._handlers.pointerdown[0]({
+    target: enterKeyStub,
+    clientX: 330,
+    clientY: 720,
+    preventDefault() { pdPrevented = true; },
+    stopPropagation() { pdStopped = true; }
+  });
+  assert.ok(pdPrevented && pdStopped, 'pointerdown trên bàn phím phải preventDefault + stopPropagation');
+  assert.strictEqual(bodyClassList.contains('vk-shield'), true, 'Bấm Enter phải kích hoạt lá chắn vk-shield');
+  assert.strictEqual(numPanel.classList.contains('show'), true, 'Đổi sang numPanel phải hiện ngay lập tức');
+  assert.strictEqual(numPanel.classList.contains('vk-instant'), true, 'Đổi panel phải gắn vk-instant tránh trượt tạo khe hở');
+
+  // Kiểm tra touchend trên panel chặn synthetic click
+  let tePrevented = false;
+  qcPanel._handlers.touchend[0]({
+    cancelable: true,
+    preventDefault() { tePrevented = true; },
+    stopPropagation() {}
+  });
+  assert.strictEqual(tePrevented, true, 'touchend trên panel phải gọi preventDefault để chặn synthetic click');
+
+  // Giả lập ghost-click rơi vào .bottom-nav ngay sau Enter -> phải bị chặn ở capture phase
+  let ghostBlocked = false;
+  docCaptureClicks[0]({
+    target: { closest: sel => (sel === '.bottom-nav' ? {} : null) },
+    clientX: 330,
+    clientY: 720,
+    preventDefault() { ghostBlocked = true; },
+    stopImmediatePropagation() {},
+    stopPropagation() {}
+  });
+  assert.strictEqual(ghostBlocked, true, 'Ghost-click rơi xuống .bottom-nav sau khi bấm Enter phải bị chặn tuyệt đối');
+
+  // Giả lập click hợp lệ vào nút khác ở xa phía trên (không nằm trong .bottom-nav) -> KHÔNG bị chặn
+  let legitBlocked = false;
+  docCaptureClicks[0]({
+    target: { tagName: 'BUTTON', closest: () => null },
+    clientX: 180,
+    clientY: 220,
+    preventDefault() { legitBlocked = true; },
+    stopImmediatePropagation() {},
+    stopPropagation() {}
+  });
+  assert.strictEqual(legitBlocked, false, 'Click hợp lệ vào nút trên trang ở tọa độ khác không được bị chặn nhầm');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

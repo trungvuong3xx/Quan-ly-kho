@@ -42,6 +42,29 @@
   let holdTimeout = null;
   let holdInterval = null;
   let pressedKeyEl = null;
+  let shieldTimer = null;
+  let lastPanelTapTs = 0;
+  let lastPanelTapX = -9999;
+  let lastPanelTapY = -9999;
+  let lastPanelTapHandled = false;
+
+  function setBodyVkOpen(isOpen) {
+    if (typeof document === 'undefined' || !document.body || !document.body.classList) return;
+    if (isOpen) document.body.classList.add('vk-open');
+    else document.body.classList.remove('vk-open');
+  }
+
+  function activateGhostClickShield(durationMs) {
+    if (typeof document === 'undefined' || !document.body || !document.body.classList) return;
+    document.body.classList.add('vk-shield');
+    if (shieldTimer) clearTimeout(shieldTimer);
+    shieldTimer = setTimeout(() => {
+      shieldTimer = null;
+      if (typeof document !== 'undefined' && document.body && document.body.classList) {
+        document.body.classList.remove('vk-shield');
+      }
+    }, durationMs || 400);
+  }
 
   function resolveMode(el, explicitMode) {
     if (!el || el.tagName !== 'INPUT') return null;
@@ -626,20 +649,43 @@
       activeEl.classList.remove('vk-active-input');
     }
 
+    const wasOpen = isOpenState;
+    const switchingPanel = wasOpen && ((mode === 'qc' && activeMode !== 'qc') || (mode !== 'qc' && activeMode === 'qc'));
+
     activeEl = el;
     activeMode = mode;
     isOpenState = true;
+    setBodyVkOpen(true);
     if (activeEl.classList) activeEl.classList.add('vk-active-input');
+
+    const incomingPanel = (mode === 'qc') ? qcPanel : numPanel;
+    const outgoingPanel = (mode === 'qc') ? numPanel : qcPanel;
 
     if (mode === 'qc') {
       setQcSubMode('fast');
       updateQcPanelUI(el);
-      if (numPanel) numPanel.classList.remove('show');
-      if (qcPanel) qcPanel.classList.add('show');
     } else {
       updateNumPanelUI(el, mode);
-      if (qcPanel) qcPanel.classList.remove('show');
-      if (numPanel) numPanel.classList.add('show');
+    }
+
+    if (switchingPanel) {
+      // Đổi panel tức thì (không trượt xuống/lên gây khoảng trống xuyên qua .bottom-nav)
+      activateGhostClickShield(400);
+      if (incomingPanel && incomingPanel.classList) {
+        incomingPanel.classList.add('vk-instant');
+        incomingPanel.classList.add('show');
+      }
+      if (outgoingPanel && outgoingPanel.classList) {
+        outgoingPanel.classList.add('vk-instant');
+        outgoingPanel.classList.remove('show');
+      }
+      setTimeout(() => {
+        if (incomingPanel && incomingPanel.classList) incomingPanel.classList.remove('vk-instant');
+        if (outgoingPanel && outgoingPanel.classList) outgoingPanel.classList.remove('vk-instant');
+      }, 30);
+    } else {
+      if (outgoingPanel && outgoingPanel.classList) outgoingPanel.classList.remove('show');
+      if (incomingPanel && incomingPanel.classList) incomingPanel.classList.add('show');
     }
 
     syncLayoutPadding();
@@ -675,6 +721,8 @@
       scrollTimer = null;
     }
 
+    if (isOpenState) activateGhostClickShield(400);
+    setBodyVkOpen(false);
     if (numPanel) numPanel.classList.remove('show');
     if (qcPanel) qcPanel.classList.remove('show');
     clearLayoutPadding();
@@ -731,8 +779,8 @@
         '<div class="cx5-bp-key" data-action="so" data-val="2">2</div>' +
         '<div class="cx5-bp-key" data-action="so" data-val="3">3</div>' +
         '<div class="cx5-bp-key cx5-bp-key-enter" data-action="enter">Enter</div>' +
-        '<div class="cx5-bp-key" data-slot="aux" data-action="so" data-val=".">.</div>' +
         '<div class="cx5-bp-key cx5-bp-key-zero-kg" data-action="so" data-val="0">0</div>' +
+        '<div class="cx5-bp-key" data-slot="aux" data-action="so" data-val=".">.</div>' +
         '<div class="cx5-bp-key cx5-bp-key-next" data-slot="next" data-action="next">QC ⇦</div>' +
       '</div>';
 
@@ -822,6 +870,12 @@
     panel.addEventListener('pointerdown', function (e) {
       // Chặn toàn bộ sự kiện mousedown/focus trên panel để KHÔNG BAO GIỜ giật mất con trỏ khỏi <input>
       e.preventDefault();
+      e.stopPropagation();
+      lastPanelTapTs = Date.now();
+      lastPanelTapX = typeof e.clientX === 'number' ? e.clientX : -9999;
+      lastPanelTapY = typeof e.clientY === 'number' ? e.clientY : -9999;
+      lastPanelTapHandled = true;
+
       const target = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
       if (!target) return;
 
@@ -833,6 +887,7 @@
       const val = target.getAttribute('data-val');
 
       if (act === 'close') {
+        activateGhostClickShield(420);
         close();
         return;
       }
@@ -845,6 +900,7 @@
         return;
       }
       if (act === 'syskb') {
+        activateGhostClickShield(420);
         switchToSystemKeyboard();
         return;
       }
@@ -886,13 +942,27 @@
         return;
       }
       if (act === 'enter') {
+        activateGhostClickShield(420);
         if (kind === 'qc') handleQcEnter();
         else handleNumEnter();
         return;
       }
       if (act === 'next') {
+        activateGhostClickShield(420);
         handleNumNext();
       }
+    });
+
+    // Chặn trình duyệt tự sinh synthetic click sau khi nhấc tay khỏi bàn phím (tránh xuyên xuống .bottom-nav)
+    panel.addEventListener('touchend', function (e) {
+      stopPointerInteractions();
+      if (e && e.cancelable) e.preventDefault();
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    }, { passive: false });
+
+    panel.addEventListener('click', function (e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
     });
 
     panel.addEventListener('pointerup', stopPointerInteractions);
@@ -905,6 +975,28 @@
 
     document.addEventListener('pointerup', stopPointerInteractions, { passive: true });
     document.addEventListener('pointercancel', stopPointerInteractions, { passive: true });
+
+    // 0. Lá chắn ghost-click (capture phase): chặn triệt để click rơi xuống .bottom-nav (BTP/CX1)
+    // hoặc cùng tọa độ phím Enter ngay sau khi bàn phím xử lý pointerdown/chuyển panel/đóng
+    document.addEventListener('click', function (e) {
+      if (!lastPanelTapHandled) return;
+      const elapsed = Date.now() - lastPanelTapTs;
+      if (elapsed > 420) {
+        lastPanelTapHandled = false;
+        return;
+      }
+      const t = e && e.target;
+      if (!t || (t.closest && t.closest('.cx5-bp-panel'))) return;
+      const hitBottomNav = !!(t.closest && t.closest('.bottom-nav'));
+      const dx = (typeof e.clientX === 'number' && lastPanelTapX > -9000) ? Math.abs(e.clientX - lastPanelTapX) : 9999;
+      const dy = (typeof e.clientY === 'number' && lastPanelTapY > -9000) ? Math.abs(e.clientY - lastPanelTapY) : 9999;
+      const sameSpot = dx < 48 && dy < 48;
+      if (hitBottomNav || (sameSpot && !isVkEligible(t))) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      }
+    }, true);
 
     // 1. Focusin tập trung: mở VK cho ô có data-vk; đóng ngay VK nếu người dùng focus vào input hệ thống (chống chồng 2 bàn phím)
     document.addEventListener('focusin', function (e) {

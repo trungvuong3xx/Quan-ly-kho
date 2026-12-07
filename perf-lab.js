@@ -11,7 +11,7 @@
   const DB_VERSION = 1;
   const STORE_NAME = 'perf_runs';
   const MAX_HISTORY = 50;
-  const APP_VERSION = 'v2.74';
+  const APP_VERSION = 'v2.75';
 
   let activeTab = 'overview'; // overview | testing | functions | history
   let selectedMode = 'quick'; // quick | deep | full

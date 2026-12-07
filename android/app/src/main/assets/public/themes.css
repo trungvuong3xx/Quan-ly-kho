@@ -518,17 +518,24 @@ html[data-theme="light"][data-skin="pa7"] .cx5-bp-panel {
 html[data-theme="light"][data-skin="pa7"] .cx5-bp-key,
 html[data-theme="light"][data-skin="pa7"] .cx5-bp-letter-key,
 html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-key {
-  background: #ffffff;
-  color: #111827;
   border: 2px solid #111827;
   box-shadow: 2px 2px 0 #111827;
 }
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
+  background: #ffffff;
+  color: #111827;
+}
 html[data-theme="light"][data-skin="pa7"] .cx5-bp-key-fn,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-key-next,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-letter-key,
 html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-fn {
   background: #fef08a;
+  color: #111827;
 }
 html[data-theme="light"][data-skin="pa7"] .cx5-bp-key-enter,
 html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-enter,
+html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-fn.active,
 html[data-theme="light"][data-skin="pa7"] .cx5-bp-onehand-btn.active {
   background: #fde047;
   color: #111827;
@@ -551,8 +558,8 @@ html[data-theme="light"][data-skin="pa8"] .cx5-bp-panel {
   -webkit-backdrop-filter: blur(14px);
   border-top: 1.5px solid rgba(255, 255, 255, 0.92);
 }
-html[data-theme="light"][data-skin="pa8"] .cx5-bp-key,
-html[data-theme="light"][data-skin="pa8"] .cx5-bp-abc-key {
+html[data-theme="light"][data-skin="pa8"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
+html[data-theme="light"][data-skin="pa8"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
   background: rgba(255, 255, 255, 0.92);
   border-color: rgba(148, 163, 184, 0.42);
 }
@@ -563,28 +570,49 @@ html[data-theme="light"][data-skin="pa8"] .cx5-bp-abc-enter {
   border-color: transparent;
 }
 
-/* PA9: Industrial Neon Xưởng — tương phản phím trắng/xanh chanh sắc gọn */
+/* PA9: Industrial Neon Xưởng — tương phản phím trắng/xanh chanh sắc gọn + Enter cam nổi bật */
 html[data-theme="light"][data-skin="pa9"] .cx5-bp-panel {
   background: #f3f3ee;
   border-top: 2px solid #171717;
 }
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-key,
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-key {
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
   background: #ffffff;
   border-color: #d4d4d4;
 }
 html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-fn,
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-fn:not(.active),
 html[data-theme="light"][data-skin="pa9"] .cx5-bp-letter-key {
   background: #ecfccb;
   color: #171717;
+}
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-next {
+  background: #bef264;
+  color: #171717;
+  border-color: #84cc16;
+}
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-enter,
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-enter,
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-fn.active {
+  background: #d9480f;
+  color: #ffffff;
+  border-color: #b83b0a;
+}
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-enter:active,
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-enter.is-pressed,
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-enter:active,
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-enter.is-pressed {
+  background: #b83b0a;
+  color: #ffffff;
+  border-color: #9a3412;
 }
 
 /* PA10: Holographic Foil — phím trắng sạch + Enter lăng kính sắc nét (không animation nặng) */
 html[data-theme="light"][data-skin="pa10"] .cx5-bp-panel {
   border-top: 2px solid #a5b4fc;
 }
-html[data-theme="light"][data-skin="pa10"] .cx5-bp-key,
-html[data-theme="light"][data-skin="pa10"] .cx5-bp-abc-key {
+html[data-theme="light"][data-skin="pa10"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
+html[data-theme="light"][data-skin="pa10"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
   background: #ffffff;
 }
 html[data-theme="light"][data-skin="pa10"] .cx5-bp-key-enter,
@@ -602,10 +630,13 @@ html[data-theme="light"][data-skin="pa11"] .cx5-bp-panel {
 html[data-theme="light"][data-skin="pa11"] .cx5-bp-key,
 html[data-theme="light"][data-skin="pa11"] .cx5-bp-letter-key,
 html[data-theme="light"][data-skin="pa11"] .cx5-bp-abc-key {
-  background: #ffffff;
   border-radius: 13px;
   border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow: 0 3px 6px rgba(148, 163, 184, 0.28), inset 0 2px 3px rgba(255, 255, 255, 0.95);
+}
+html[data-theme="light"][data-skin="pa11"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
+html[data-theme="light"][data-skin="pa11"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
+  background: #ffffff;
 }
 html[data-theme="light"][data-skin="pa11"] .cx5-bp-key-enter,
 html[data-theme="light"][data-skin="pa11"] .cx5-bp-abc-enter {
@@ -614,7 +645,7 @@ html[data-theme="light"][data-skin="pa11"] .cx5-bp-abc-enter {
   border-color: transparent;
 }
 
-/* PA12: Mecha Sci-Fi — góc cạnh kỹ thuật 4px + viền cyan HUD */
+/* PA12: Mecha Sci-Fi — góc cạnh kỹ thuật 4px + viền cyan HUD + Enter xanh đậm */
 html[data-theme="light"][data-skin="pa12"] .cx5-bp-panel {
   border-radius: 6px 6px 0 0;
   border-top: 2px solid #00b4d8;
@@ -628,10 +659,25 @@ html[data-theme="light"][data-skin="pa12"] .cx5-bp-onehand-btn,
 html[data-theme="light"][data-skin="pa12"] .cx5-bp-close {
   border-radius: 4px;
 }
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-key,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-key {
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
   background: #ffffff;
   border-color: #bae6fd;
+}
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-key-enter,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-enter,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-fn.active {
+  background: #0077b6;
+  color: #ffffff;
+  border-color: #0369a1;
+}
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-key-enter:active,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-key-enter.is-pressed,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-enter:active,
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-enter.is-pressed {
+  background: #0369a1;
+  color: #ffffff;
+  border-color: #075985;
 }
 
 /* ── ĐỒNG BỘ THẺ TỔNG KG PALLET (.cx5-pl-*) VỚI CÁC SKIN ĐẶC THÙ ── */
