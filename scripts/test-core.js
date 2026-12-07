@@ -884,5 +884,31 @@ test('Tổng kg pallet PA1 (v2.70): Preload khi vào CX5, GAS đính sẵn nguon
   assert.strictEqual(sb.taoPreviewKgLSC5_([51.9, 51.4, 52.1, 51.6, 52.0, 51.7, 51.8, 51.6]), '51.9-52.0');
 });
 
+// 20. Sửa 3 lỗi CX5 Xuất (v2.71): Thứ tự lượt liên tục + đồng bộ Chi tiết/Tổng hợp, Phóng to toàn màn hình không bị che, Xóa nhanh tồn 0ms + gom batch
+test('CX5 Xuất (v2.71): lượt liên tục không nhảy cóc, Tổng hợp cùng chiều mới nhất, Phóng to z-index>pill mạng, Xóa tồn 0ms batch', () => {
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+
+  // 1) Thứ tự lượt: chonQCX5 KHÔNG pre-increment luotDemCX5; Chi tiết sort & đánh STT liên tục; Tổng hợp sort theo lastLuot giảm dần
+  const chonFn = cx5Src.match(/function chonQCX5\(item\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(chonFn, 'Không tìm thấy chonQCX5');
+  assert.ok(!chonFn[0].includes('luotDemCX5 += 1'), 'chonQCX5 không được tăng luotDemCX5 sớm gây nhảy cóc số lượt khi Xuất');
+  assert.ok(cx5Src.includes('const sttHienThi = thuTuLuot.length - idx;'), 'Bảng Chi tiết thiếu STT lượt liên tục không lủng lỗ');
+  assert.ok(cx5Src.includes('gom[b].lastLuot || 0') && cx5Src.includes('gom[a].lastLuot || 0'), 'Bảng Tổng hợp thiếu sắp xếp cùng chiều mới nhất với Chi tiết');
+
+  // 2) Phóng to toàn màn hình không bị che: topbar riêng + safe-area + z-index 100050 > .mang-status (99998) + nút xoay ngang tùy chọn
+  assert.ok(htmlSrc.includes('class="cx5-xoay-topbar"') && htmlSrc.includes('onclick="toggleXoayNgangCX5()"'), 'Overlay phóng to thiếu topbar cố định hoặc nút Xoay ngang');
+  assert.ok(cssSrc.includes('z-index: 100050;'), '.cx5-xoay-overlay phải có z-index > 99998 để không bị pill mạng che nút Đóng');
+  assert.ok(cssSrc.includes('.cx5-xoay-overlay.is-landscape .cx5-xoay-rotor'), 'Thiếu chế độ xoay ngang tùy chọn an toàn dưới topbar');
+  assert.ok(cx5Src.includes('function toggleXoayNgangCX5()'), 'Thiếu hàm toggleXoayNgangCX5');
+
+  // 3) Xóa số lượng tồn nhanh 0ms + gom batch 1 lần gọi + nút Xóa hết + batch pendingMarks
+  assert.ok(cx5Src.includes('const quickMarkBufferCX5 ='), 'Thiếu bộ đệm gom batch quickMarkBufferCX5');
+  assert.ok(cx5Src.includes('function flushQuickMarksCX5_()') || cx5Src.includes('async function flushQuickMarksCX5_()'), 'Thiếu hàm flushQuickMarksCX5_');
+  assert.ok(cx5Src.includes('function xoaTatCaTonKgQCCX5()'), 'Thiếu nút/hàm Xóa hết tồn theo quy cách');
+  assert.ok(cx5Src.includes('const pureMarkGroups = new Map();'), 'dongBoOfflineCX5 chưa gom batch pendingMarks thành 1 lần gọi API');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

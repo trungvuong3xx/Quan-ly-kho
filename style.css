@@ -2042,77 +2042,172 @@ table thead th,
    n�t d�ng n?m ngo�i ph?n t? b? xoay n�n lu�n b?m du?c. */
 .cx5-xoay-overlay {
   display: none;
-  position: fixed; inset: 0;
-  background: rgba(0, 0, 0, .5);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-  z-index: 10000;
+  position: fixed;
+  inset: 0;
+  background: var(--bg-body);
+  z-index: 100050;
+  flex-direction: column;
+  overflow: hidden;
 }
-.cx5-xoay-overlay.show { display: block; }
+.cx5-xoay-overlay.show {
+  display: flex;
+}
 
-#cx5-xoay-dong {
-  position: fixed; top: 16px; right: 16px;
-  z-index: 10002;
-  width: 42px; height: 42px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  background: var(--card);
-  color: var(--cream);
-  font-size: 16px;
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+.cx5-xoay-topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 24px) + 8px) 12px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-card);
+  z-index: 2;
 }
 
 #cx5-xoay-tieude {
-  position: fixed; top: 24px; left: 18px;
-  z-index: 10002;
-  color: var(--cream);
-  background: var(--card);
-  padding: 8px 14px;
-  border-radius: 999px;
-  font-family: 'IBM Plex Sans', sans-serif;
-  font-weight: 600;
-  font-size: 12px;
+  color: var(--text-main);
+  font-family: var(--font-display, 'Space Grotesk', sans-serif);
+  font-weight: 700;
+  font-size: 14px;
   text-transform: uppercase;
-  letter-spacing: .05em;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cx5-xoay-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cx5-xoay-mode-btn {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-card);
+  background: var(--surface-2);
+  color: var(--text-main);
+  font-family: var(--font-sans, 'IBM Plex Sans', sans-serif);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cx5-xoay-overlay.is-landscape .cx5-xoay-mode-btn {
+  background: var(--primary-solid);
+  border-color: var(--primary-solid);
+  color: var(--on-primary);
+}
+
+#cx5-xoay-dong {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border-card);
+  background: var(--surface-2);
+  color: var(--text-main);
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#cx5-xoay-dong:active,
+.cx5-xoay-mode-btn:active {
+  transform: scale(0.95);
 }
 
 .cx5-xoay-scrollzone {
-  position: absolute; inset: 0;
-  display: flex; align-items: center; justify-content: center;
-  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 10px 10px calc(env(safe-area-inset-bottom, 12px) + 10px);
+  overflow: hidden;
 }
 
 .cx5-xoay-rotor {
-  transform: rotate(90deg);
-  transform-origin: center center;
-  width: 88vh;
-  max-width: 88vh;
-  max-height: 88vw;
-  flex-shrink: 0;
-  margin: auto;
-  background: var(--card);
-  border-radius: 20px;
-  padding: 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--surface);
+  border-radius: 14px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
+
+/* Chế độ xoay ngang 90° tùy chọn nằm gọn tuyệt đối bên dưới topbar */
+.cx5-xoay-overlay.is-landscape .cx5-xoay-scrollzone {
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+.cx5-xoay-overlay.is-landscape .cx5-xoay-rotor {
+  transform: rotate(90deg);
+  transform-origin: center center;
+  width: calc(100dvh - env(safe-area-inset-top, 24px) - env(safe-area-inset-bottom, 12px) - 78px);
+  height: calc(100vw - 20px);
+  max-width: calc(100dvh - 80px);
+  max-height: calc(100vw - 20px);
+  flex-shrink: 0;
+  border: 1px solid var(--border-card);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+}
+
 .cx5-xoay-rotor .cx5-table th,
 .cx5-xoay-rotor .cx5-table td { font-size: 14px; padding: 10px 8px; }
 .cx5-xoay-rotor .cx5-scroll {
   max-height: none;
   overflow-y: auto;
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
+  -webkit-overflow-scrolling: touch;
 }
 
 .cx5-xoay-rotor .table-sticky-wrap,
 .cx5-xoay-rotor .kq-card-wrap {
-  max-height: none;
+  max-height: none !important;
   height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+}
+
+.cx5-kg-dropdown-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cx5-kg-clear-all-btn {
+  border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 40%, transparent);
+  background: color-mix(in srgb, var(--danger, #dc2626) 10%, transparent);
+  color: var(--danger, #dc2626);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cx5-kg-clear-all-btn:active {
+  transform: scale(0.95);
 }
 
 /* ============================================================

@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" crossorigin="anonymous" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="style.css?v=20261205-v194">
+  <link rel="stylesheet" href="style.css?v=20261207-v195">
   <link rel="stylesheet" href="themes.css?v=20261205-v194">
   <link rel="stylesheet" href="lib/tabler-icons.min.css">
   <script src="lib/qrcode.min.js" defer></script>
@@ -1937,8 +1937,13 @@
 </div>
 
 <div class="cx5-xoay-overlay" id="cx5-overlay-xoay">
-  <button id="cx5-xoay-dong" onclick="dongXoayCX5()" title="Đóng"><i class="ti ti-x"></i></button>
-  <span id="cx5-xoay-tieude"></span>
+  <div class="cx5-xoay-topbar">
+    <span id="cx5-xoay-tieude"></span>
+    <div class="cx5-xoay-top-actions">
+      <button type="button" id="cx5-xoay-mode-btn" class="cx5-xoay-mode-btn" onclick="toggleXoayNgangCX5()" title="Xoay ngang 90°"><i class="ti ti-rotate-clockwise-2"></i><span>Xoay ngang</span></button>
+      <button type="button" id="cx5-xoay-dong" onclick="dongXoayCX5()" title="Đóng" aria-label="Đóng"><i class="ti ti-x"></i></button>
+    </div>
+  </div>
   <div class="cx5-xoay-scrollzone">
     <div id="cx5-overlay-xoay-content" class="cx5-xoay-rotor"></div>
   </div>
@@ -2054,11 +2059,11 @@
 <script src="quetqr.js?v=20261205-v191" defer></script>
 <script src="kiemke.js?v=20261205-v190" defer></script>
 <script src="cx1.js?v=20261205-v191" defer></script>
-<script src="cx5.js?v=20261205-v194" defer></script>
+<script src="cx5.js?v=20261207-v195" defer></script>
 <script src="btp.js?v=20261126-v178" defer></script>
 <script src="tp.js?v=20261126-v178" defer></script>
 <script src="tonkho.js?v=20261125-v169" defer></script>
-<script src="perf-lab.js?v=20261205-v194" defer></script>
+<script src="perf-lab.js?v=20261207-v195" defer></script>
 
 <!-- BOTTOM SHEET MODAL LỊCH SỬ -->
 <div class="modal-overlay" id="modal-overlay" onclick="closeLichSuModal(event)">

@@ -851,9 +851,10 @@ function chonQCX5(item) {
   closeDropdownCX5();
   khoaQCCX5(item.msp, item.ten, itemVung);
 
-  // Mỗi lần chọn quy cách (kể cả chọn lại đúng QC cũ sau khi bấm "Đổi") là 1 lượt mới
-  luotDemCX5 += 1;
-  luotHienTaiCX5 = { msp: item.msp, ten: item.ten, vung: itemVung, id: luotDemCX5 };
+  // Đặt lại luotHienTaiCX5 = null để khi thực sự bấm "Thêm vào đợt" mới tăng luotDemCX5 đúng 1 lần
+  // (tránh nhảy cóc lượt rỗng ở Xuất & khi bấm Đổi QC mà chưa thêm dòng nào)
+  luotHienTaiCX5 = null;
+  flushQuickMarksCX5_();
 
   const kgEl = document.getElementById("cx5-kg");
   if (kgEl) {
@@ -1071,15 +1072,30 @@ function renderDropdownKgCX5() {
     el.innerHTML = "";
     return;
   }
-  const titleHtml = '<div class="cx5-dropdown-title">Tồn chưa xuất — chọn hoặc bấm X nếu đã xuất</div>';
+  const titleHtml =
+    '<div class="cx5-dropdown-title cx5-kg-dropdown-head">' +
+      '<span>Tồn chưa xuất (' + filteredKgCandidatesCX5.length + ')</span>' +
+      (filteredKgCandidatesCX5.length >= 2
+        ? '<button type="button" class="cx5-kg-clear-all-btn" title="Đánh dấu đã xuất toàn bộ danh sách đang hiển thị">Xóa hết (' + filteredKgCandidatesCX5.length + ')</button>'
+        : '') +
+    '</div>';
   el.innerHTML = titleHtml + filteredKgCandidatesCX5.map((cand, idx) => {
     const tagBag = cand.kind === "BAG" ? ' <span style="font-size:11px;color:var(--brass);font-weight:600;">(bao lẻ)</span>' : '';
     return '<div class="cx5-dropdown-item" data-idx="' + idx + '" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
       '<span class="cx5-kg-cand-text" style="flex:1;font-family:var(--font-mono);font-weight:700;">' + escHtmlCX5(cand.label) + tagBag + '</span>' +
-      '<button type="button" class="cx5-kg-del-btn" data-del-idx="' + idx + '" title="Đánh dấu đã xuất / xóa khỏi gợi ý" style="background:rgba(239,68,68,0.12);color:#ef4444;border:none;border-radius:6px;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;cursor:pointer;flex-shrink:0;">✕</button>' +
+      '<button type="button" class="cx5-kg-del-btn" data-del-idx="' + idx + '" title="Đánh dấu đã xuất / xóa khỏi gợi ý" style="background:rgba(239,68,68,0.12);color:#ef4444;border:none;border-radius:6px;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;cursor:pointer;flex-shrink:0;">✕</button>' +
       '</div>';
   }).join("");
   el.classList.add("open");
+
+  const clearAllBtn = el.querySelector(".cx5-kg-clear-all-btn");
+  if (clearAllBtn) {
+    clearAllBtn.addEventListener("mousedown", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      xoaTatCaTonKgQCCX5();
+    });
+  }
 
   Array.from(el.querySelectorAll(".cx5-dropdown-item")).forEach(rowEl => {
     rowEl.addEventListener("mousedown", e => {
@@ -1105,6 +1121,7 @@ function closeDropdownKgCX5() {
     el.classList.remove("open");
     el.innerHTML = "";
   }
+  flushQuickMarksCX5_();
 }
 window.closeDropdownKgCX5 = closeDropdownKgCX5;
 
@@ -1140,60 +1157,162 @@ function xoaBoUngVienKhoiCacheLocalCX5(cand) {
   }
 }
 
-async function xoaNhanhTonKgCX5(cand) {
-  if (!cand) return;
+// Bộ đệm gom batch đánh dấu xóa tồn nhanh (0ms UI + gom 1 lần gọi API chống tranh LockService)
+const quickMarkBufferCX5 = { lsc5: [], cx1: [], dateStr: "", loaiText: "" };
+let quickMarkTimerCX5 = null;
+let quickMarkFlushingCX5 = false;
 
-  const markItem = cand.kind === "BAG"
-    ? { type: "BAG", source: cand.source, msp: cand.msp || "", row: cand.lotRow, lotRow: cand.lotRow, bagRow: cand.bagRow, bagCol: cand.bagCol, bao: 1, kg: cand.kg }
-    : { type: "LOT", source: cand.source, msp: cand.msp || "", row: cand.row, lotRow: cand.row, bao: cand.bao, kg: cand.kg };
+function taoMarkItemTuCandCX5_(cand) {
+  return cand.kind === "BAG"
+    ? { type: "BAG", source: cand.source, msp: cand.msp || "", row: cand.lotRow, lotRow: cand.lotRow, bagRow: cand.bagRow, bagCol: cand.bagCol, bao: 1, kg: cand.kg, label: cand.label }
+    : { type: "LOT", source: cand.source, msp: cand.msp || "", row: cand.row, lotRow: cand.row, bao: cand.bao, kg: cand.kg, label: cand.label };
+}
 
-  const loaiText = layNhanLoaiCX5(loaiCX5);
+function xepHangQuickMarkCX5_(candList, guiNgay) {
+  const arr = Array.isArray(candList) ? candList : [];
+  if (arr.length === 0) return;
+
+  quickMarkBufferCX5.dateStr = ngayCX5 || quickMarkBufferCX5.dateStr;
+  quickMarkBufferCX5.loaiText = layNhanLoaiCX5(loaiCX5);
+
+  arr.forEach(cand => {
+    if (!cand) return;
+    const markItem = taoMarkItemTuCandCX5_(cand);
+    // 1. Xóa NGAY LẬP TỨC 0ms trên cache & giao diện dropdown
+    xoaBoUngVienKhoiCacheLocalCX5(cand);
+    if (cand.source === "CX1") quickMarkBufferCX5.cx1.push(markItem);
+    else quickMarkBufferCX5.lsc5.push(markItem);
+  });
+
+  onInputKgCX5();
+
+  if (quickMarkTimerCX5) {
+    clearTimeout(quickMarkTimerCX5);
+    quickMarkTimerCX5 = null;
+  }
+
+  if (guiNgay) {
+    flushQuickMarksCX5_();
+  } else {
+    // Đợi 650ms để gom toàn bộ các lần bấm ✕ liên tiếp thành 1 API batch duy nhất
+    quickMarkTimerCX5 = setTimeout(() => {
+      quickMarkTimerCX5 = null;
+      flushQuickMarksCX5_();
+    }, 650);
+  }
+}
+
+async function flushQuickMarksCX5_() {
+  if (quickMarkTimerCX5) {
+    clearTimeout(quickMarkTimerCX5);
+    quickMarkTimerCX5 = null;
+  }
+  if (quickMarkFlushingCX5) return;
+  if (quickMarkBufferCX5.lsc5.length === 0 && quickMarkBufferCX5.cx1.length === 0) return;
+
+  quickMarkFlushingCX5 = true;
+  const lsc5Batch = quickMarkBufferCX5.lsc5.splice(0);
+  const cx1Batch = quickMarkBufferCX5.cx1.splice(0);
+  const dateStr = quickMarkBufferCX5.dateStr || ngayCX5;
+  const loaiText = quickMarkBufferCX5.loaiText || layNhanLoaiCX5(loaiCX5);
+  const totalCount = lsc5Batch.length + cx1Batch.length;
+  const singleLabel = totalCount === 1 ? ((lsc5Batch[0] || cx1Batch[0]).label || "") : "";
+
   const reqId = (window.ScannerCore && typeof window.ScannerCore.taoRequestId === "function")
-    ? window.ScannerCore.taoRequestId("cx5_qmark")
-    : ("cx5_qmark_" + Date.now());
+    ? window.ScannerCore.taoRequestId("cx5_qbatch")
+    : ("cx5_qbatch_" + Date.now());
+
+  const failedLsc5 = [];
+  const failedCx1 = [];
 
   try {
-    let res;
-    if (cand.source === "CX1") {
-      res = await callApiCX1FromCX5_({
-        action: "danhDauXuatCX1",
-        requestId: reqId,
-        payload: { marks: [markItem], dateStr: ngayCX5, loaiText: loaiText }
-      }, 20000);
-    } else {
-      res = await callApiCX5({
-        action: "danhDauXuatLSC5",
-        requestId: reqId,
-        payload: { marks: [markItem], dateStr: ngayCX5, loaiText: loaiText }
-      }, 20000);
+    if (lsc5Batch.length > 0) {
+      try {
+        const res = await callApiCX5({
+          action: "danhDauXuatLSC5",
+          requestId: reqId + "_lsc5",
+          payload: { marks: lsc5Batch, dateStr: dateStr, loaiText: loaiText }
+        }, 25000);
+        if (!res || res.success === false || res.error) {
+          failedLsc5.push(...lsc5Batch);
+        }
+      } catch (e1) {
+        failedLsc5.push(...lsc5Batch);
+      }
     }
 
-    if (res && res.success !== false && !res.error) {
-      xoaBoUngVienKhoiCacheLocalCX5(cand);
-      onInputKgCX5();
-      showCanhBaoCX5("✅ Đã đánh dấu xuất: " + cand.label, "success");
-    } else {
-      showCanhBaoCX5("❌ Không thể đánh dấu xuất: " + ((res && (res.message || res.error)) || "Máy chủ từ chối"), "error");
+    if (cx1Batch.length > 0) {
+      try {
+        const resCx1 = await callApiCX1FromCX5_({
+          action: "danhDauXuatCX1",
+          requestId: reqId + "_cx1",
+          payload: { marks: cx1Batch, dateStr: dateStr, loaiText: loaiText }
+        }, 25000);
+        if (!resCx1 || resCx1.success === false || resCx1.error) {
+          failedCx1.push(...cx1Batch);
+        }
+      } catch (e2) {
+        failedCx1.push(...cx1Batch);
+      }
     }
-  } catch (err) {
-    // Mất mạng / timeout -> xếp hàng chờ pending marks và thông báo rõ trạng thái chờ đồng bộ
-    try {
-      const pendingMarks = docPendingMarksCX5();
-      pendingMarks.push({
-        id: reqId,
-        requestId: reqId,
-        dateStr: ngayCX5,
-        loaiText: loaiText,
-        lsc5Marks: cand.source === "CX1" ? [] : [markItem],
-        cx1Marks: cand.source === "CX1" ? [markItem] : []
-      });
-      luuPendingMarksCX5(pendingMarks);
-      if (typeof capNhatTrangThaiMang === "function") capNhatTrangThaiMang();
-    } catch (eP) {}
-    xoaBoUngVienKhoiCacheLocalCX5(cand);
-    onInputKgCX5();
-    showCanhBaoCX5("⚠️ Mất mạng — đã xếp hàng chờ đánh dấu xuất: " + cand.label, "warning");
+
+    const failedCount = failedLsc5.length + failedCx1.length;
+    if (failedCount === 0) {
+      showCanhBaoCX5(
+        totalCount === 1
+          ? ("✅ Đã xóa tồn: " + singleLabel)
+          : ("✅ Đã xóa " + totalCount + " mục tồn trên Sheet"),
+        "success"
+      );
+    } else {
+      // Mất mạng / lỗi -> gom toàn bộ cụm lỗi vào ĐÚNG 1 bản ghi chờ để đồng bộ bù trong 1 lần gọi
+      try {
+        const pendingMarks = docPendingMarksCX5();
+        pendingMarks.push({
+          id: reqId,
+          requestId: reqId,
+          dateStr: dateStr,
+          loaiText: loaiText,
+          lsc5Marks: failedLsc5,
+          cx1Marks: failedCx1
+        });
+        luuPendingMarksCX5(pendingMarks);
+        if (typeof capNhatTrangThaiMang === "function") capNhatTrangThaiMang();
+      } catch (eP) {}
+      showCanhBaoCX5("⚠️ Mất mạng — đã lưu hàng chờ xóa " + failedCount + " mục tồn", "warning");
+    }
+  } finally {
+    quickMarkFlushingCX5 = false;
+    // Nếu trong lúc đang gửi người dùng tiếp tục bấm xóa thêm -> xả tiếp ngay
+    if (quickMarkBufferCX5.lsc5.length > 0 || quickMarkBufferCX5.cx1.length > 0) {
+      flushQuickMarksCX5_();
+    }
   }
+}
+
+function xoaNhanhTonKgCX5(cand) {
+  if (!cand) return;
+  xepHangQuickMarkCX5_([cand], false);
+}
+
+function xoaTatCaTonKgQCCX5() {
+  const ds = filteredKgCandidatesCX5.slice();
+  if (ds.length === 0) return;
+  const ten = document.getElementById("cx5-ten") ? document.getElementById("cx5-ten").value.trim() : "";
+  moXacNhanCX5(
+    "Đánh dấu ĐÃ XUẤT toàn bộ " + ds.length + " mục tồn đang hiển thị" + (ten ? (" của " + ten) : "") + "?",
+    () => {
+      xepHangQuickMarkCX5_(ds, true);
+    },
+    "Xóa hết"
+  );
+}
+window.xoaTatCaTonKgQCCX5 = xoaTatCaTonKgQCCX5;
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") flushQuickMarksCX5_();
+  });
 }
 
 function timMarkTuDongKhiThemCX5(msp, vung, bao, kg) {
@@ -1514,9 +1633,11 @@ function renderBangChiTietCX5() {
     if (!luotMap.has(r.luot)) { luotMap.set(r.luot, []); thuTuLuot.push(r.luot); }
     luotMap.get(r.luot).push(r);
   });
+  thuTuLuot.sort((a, b) => (Number(a) || 0) - (Number(b) || 0));
 
   if (tbody) {
     tbody.innerHTML = thuTuLuot.slice().reverse().map((lid, idx) => {
+      const sttHienThi = thuTuLuot.length - idx;
       const flashClass = idx === 0 ? " scan-flash-new" : "";
       const rows = luotMap.get(lid);
       const first = rows[0];
@@ -1578,7 +1699,7 @@ function renderBangChiTietCX5() {
         '<div class="kq-swipe-row-wrap">' +
           actionsHtml +
           '<div class="kq-swipe-content" onclick="toggleChiTietLuotCX5(' + lid + ', event)">' +
-            '<span class="kq-col-dot" style="flex:0.65;">' + lid + '</span>' +
+            '<span class="kq-col-dot" style="flex:0.65;">' + sttHienThi + '</span>' +
             '<div class="kq-col-name" style="flex:2;"><span>' + escHtmlCX5(first.ten) + '</span>' + x1Tag + '</div>' +
             '<span class="kq-col-count" style="flex:0.65;">' + bao + '</span>' +
             '<span class="kq-col-kg" style="flex:0.95;">' + kg.toFixed(1) + '</span>' +
@@ -1928,9 +2049,11 @@ function tomTatCX5() {
     const vungNorm = (r.vung === "FOR") ? "FOR" : "NORMAL";
     const key = keyQCX5(mspNorm, tenNorm);
     const soBao = soBaoDongCX5_(r);
-    if (!gom[key]) gom[key] = { msp: mspNorm, ten: tenNorm, vung: vungNorm, bao: 0, kg: 0, baoDaDongBo: 0, kgDaDongBo: 0 };
+    if (!gom[key]) gom[key] = { msp: mspNorm, ten: tenNorm, vung: vungNorm, bao: 0, kg: 0, baoDaDongBo: 0, kgDaDongBo: 0, lastLuot: 0, lastSeq: 0 };
     gom[key].bao += soBao;
     gom[key].kg += Number(r.kg) || 0;
+    gom[key].lastLuot = Math.max(gom[key].lastLuot, Number(r.luot) || 0);
+    gom[key].lastSeq = Math.max(gom[key].lastSeq, Number(r.seq) || 0);
     if (r.daDongBo) { gom[key].baoDaDongBo += soBao; gom[key].kgDaDongBo += Number(r.kg) || 0; }
   });
   return gom;
@@ -1940,7 +2063,11 @@ function renderBangTongHopCX5() {
   const gom = tomTatCX5();
   const tbody = document.getElementById("cx5-tbody-tonghop");
   const tfoot = document.getElementById("cx5-tfoot-tonghop");
-  const keys = Object.keys(gom);
+  // Sắp xếp đồng nhất theo thứ tự mới xuất/nhập gần nhất lên đầu (khớp chiều Bảng Chi Tiết)
+  const keys = Object.keys(gom).sort((a, b) =>
+    ((gom[b].lastLuot || 0) - (gom[a].lastLuot || 0)) ||
+    ((gom[b].lastSeq || 0) - (gom[a].lastSeq || 0))
+  );
   if (keys.length === 0) {
     if (tbody) tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--row-muted);font-style:italic">Chưa có dữ liệu</td></tr>';
     if (tfoot) tfoot.innerHTML = '';
@@ -1975,10 +2102,24 @@ function renderBangTongHopCX5() {
   }
 }
 
-// ── Xem rộng (xoay ngang): chuyển hẳn bảng vào overlay toàn màn hình,
-// chỉ 1 bảng được xoay tại 1 thời điểm nên không thể đè lên nhau, và nút
-// đóng luôn nổi cố định trên cùng nên không bao giờ bị che ──
+// ── Phóng to toàn màn hình (mặc định dọc gọn gàng, có nút Xoay ngang 90° tùy chọn),
+// topbar cố định tôn trọng safe-area và z-index nổi trên pill mạng nên không bao giờ bị che ──
 let cx5XoayMocGoc = null;
+
+function capNhatNutXoayNgangCX5_(isLandscape) {
+  const modeBtn = document.getElementById("cx5-xoay-mode-btn");
+  if (!modeBtn) return;
+  const span = modeBtn.querySelector("span");
+  if (span) span.textContent = isLandscape ? "Xem dọc" : "Xoay ngang";
+}
+
+function toggleXoayNgangCX5() {
+  const overlay = document.getElementById("cx5-overlay-xoay");
+  if (!overlay) return;
+  const isLand = overlay.classList.toggle("is-landscape");
+  capNhatNutXoayNgangCX5_(isLand);
+}
+window.toggleXoayNgangCX5 = toggleXoayNgangCX5;
 
 function xoayBangCX5(id) {
   const wrap = document.getElementById(id + "-wrap");
@@ -1986,13 +2127,23 @@ function xoayBangCX5(id) {
   const content = document.getElementById("cx5-overlay-xoay-content");
   if (!wrap || !overlay || !content) return;
 
+  if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
+  if (cx5XoayMocGoc) dongXoayCX5();
+
   wrap.querySelectorAll(".kq-swipe-content.swiped").forEach(el => {
     el.style.transform = "translateX(0px)";
     el.classList.remove("swiped");
   });
 
   const tieude = document.getElementById("cx5-xoay-tieude");
-  if (tieude) tieude.textContent = id === "cx5-bang-chitiet" ? "Chi tiết" : "Tổng hợp";
+  if (tieude) {
+    if (id === "cx5-bang-chitiet") tieude.textContent = isXuatCX5(loaiCX5) ? "Chi tiết xuất kho" : "Chi tiết lượt nhập";
+    else if (id === "cx5-bang-tongkg-phien") tieude.textContent = "Bảng Tổng kết";
+    else tieude.textContent = "Tổng hợp theo QC";
+  }
+
+  overlay.classList.remove("is-landscape");
+  capNhatNutXoayNgangCX5_(false);
 
   cx5XoayMocGoc = document.createComment("cx5-xoay-moc:" + id);
   wrap.parentNode.insertBefore(cx5XoayMocGoc, wrap);
@@ -2010,7 +2161,8 @@ function dongXoayCX5() {
     cx5XoayMocGoc.parentNode.removeChild(cx5XoayMocGoc);
   }
   cx5XoayMocGoc = null;
-  overlay.classList.remove("show");
+  overlay.classList.remove("show", "is-landscape");
+  capNhatNutXoayNgangCX5_(false);
 }
 window.dongXoayCX5 = dongXoayCX5;
 
@@ -4608,40 +4760,80 @@ async function dongBoOfflineCX5() {
     }
 
     // Đồng bộ bù các đánh dấu LSC5 / CX1 và các lô NHAP_TRA LSC5 bị lưu hàng chờ khi mất mạng
+    // Gom batch các bản ghi thuần đánh dấu (cùng ngày & loại) vào 1 lần gọi API thay vì gửi lẻ từng cái
     const doneLsc5Sessions = [];
     if (pendingMarks && pendingMarks.length > 0) {
       const doneMarkIds = new Set();
-      for (const mk of pendingMarks) {
+      const pureMarkGroups = new Map();
+      const sessionMarkList = [];
+
+      pendingMarks.forEach(mk => {
+        if (!mk) return;
+        if (mk.lsc5SessionEntries && mk.lsc5SessionEntries.length > 0) {
+          sessionMarkList.push(mk);
+        } else {
+          const gKey = String(mk.dateStr || "") + "|" + String(mk.loaiText || "");
+          if (!pureMarkGroups.has(gKey)) {
+            pureMarkGroups.set(gKey, { dateStr: mk.dateStr, loaiText: mk.loaiText, lsc5Marks: [], cx1Marks: [], ids: [] });
+          }
+          const g = pureMarkGroups.get(gKey);
+          if (Array.isArray(mk.lsc5Marks)) g.lsc5Marks.push(...mk.lsc5Marks);
+          if (Array.isArray(mk.cx1Marks)) g.cx1Marks.push(...mk.cx1Marks);
+          if (mk.id) g.ids.push(mk.id);
+        }
+      });
+
+      for (const [, g] of pureMarkGroups.entries()) {
         try {
           let ok = true;
-          const fixedMarkReqId = mk.requestId || mk.id || ("cx5_mk_" + Date.now());
-          if (mk.lsc5SessionEntries && mk.lsc5SessionEntries.length > 0) {
-            const rGhep = await callApiCX5({
-              action: "ghiGhepCX5",
-              requestId: fixedMarkReqId + "_ghep",
-              payload: { dateStr: mk.dateStr, sessionEntries: mk.lsc5SessionEntries, groups: [] }
-            });
-            if (!rGhep || rGhep.success === false) ok = false;
-            else if (mk.idPhien) doneLsc5Sessions.push(mk.idPhien);
-          }
-          if (mk.lsc5Marks && mk.lsc5Marks.length > 0) {
+          const batchReqId = "cx5_mkb_" + g.ids.join("_").slice(0, 60);
+          if (g.lsc5Marks.length > 0) {
             const rLsc = await callApiCX5({
               action: "danhDauXuatLSC5",
-              requestId: fixedMarkReqId + "_lsc5",
-              payload: { marks: mk.lsc5Marks, dateStr: mk.dateStr, loaiText: mk.loaiText }
+              requestId: batchReqId + "_lsc5",
+              payload: { marks: g.lsc5Marks, dateStr: g.dateStr, loaiText: g.loaiText }
             });
             if (!rLsc || rLsc.success === false) ok = false;
           }
-          if (mk.cx1Marks && mk.cx1Marks.length > 0) {
+          if (g.cx1Marks.length > 0) {
             const rCx1 = await callApiCX1FromCX5_({
               action: "danhDauXuatCX1",
-              requestId: fixedMarkReqId + "_cx1",
-              payload: { marks: mk.cx1Marks, dateStr: mk.dateStr, loaiText: mk.loaiText }
+              requestId: batchReqId + "_cx1",
+              payload: { marks: g.cx1Marks, dateStr: g.dateStr, loaiText: g.loaiText }
             }, 25000).catch(() => null);
             if (!rCx1 || rCx1.success === false) ok = false;
           }
-          if (ok && mk.id) doneMarkIds.add(mk.id);
-        } catch (eMk) {}
+          if (ok) {
+            g.ids.forEach(id => doneMarkIds.add(id));
+            thanhCong += g.ids.length;
+          } else {
+            thatBai += g.ids.length;
+          }
+        } catch (eGrp) {
+          thatBai += g.ids.length;
+        }
+      }
+
+      for (const mk of sessionMarkList) {
+        try {
+          let ok = true;
+          const fixedMarkReqId = mk.requestId || mk.id || ("cx5_mk_" + Date.now());
+          const rGhep = await callApiCX5({
+            action: "ghiGhepCX5",
+            requestId: fixedMarkReqId + "_ghep",
+            payload: { dateStr: mk.dateStr, sessionEntries: mk.lsc5SessionEntries, groups: [] }
+          });
+          if (!rGhep || rGhep.success === false) ok = false;
+          else if (mk.idPhien) doneLsc5Sessions.push(mk.idPhien);
+          if (ok && mk.id) {
+            doneMarkIds.add(mk.id);
+            thanhCong++;
+          } else {
+            thatBai++;
+          }
+        } catch (eMk) {
+          thatBai++;
+        }
       }
       if (doneMarkIds.size > 0) {
         const curMarks = docPendingMarksCX5();
