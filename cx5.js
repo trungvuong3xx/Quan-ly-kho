@@ -913,15 +913,47 @@ function resolveMspFromTenCX5(mspVal, tenVal) {
   return mspClean;
 }
 
+function parseNgayTonToNumCX5_(dStr) {
+  const s = String(dStr == null ? "" : dStr).trim();
+  if (!s) return 0;
+  let p = s.split("-");
+  if (p.length === 3) {
+    if (p[0].length === 4) return parseInt(p[0] + p[1].padStart(2, "0") + p[2].padStart(2, "0"), 10) || 0;
+    return parseInt(p[2] + p[1].padStart(2, "0") + p[0].padStart(2, "0"), 10) || 0;
+  }
+  p = s.split("/");
+  if (p.length === 3) {
+    if (p[0].length === 4) return parseInt(p[0] + p[1].padStart(2, "0") + p[2].padStart(2, "0"), 10) || 0;
+    return parseInt(p[2] + p[1].padStart(2, "0") + p[0].padStart(2, "0"), 10) || 0;
+  }
+  return 0;
+}
+
 function layUngVienKgChoQCCX5(msp, vung, queryStr) {
   const tenEl = document.getElementById("cx5-ten");
   const tenClean = tenEl ? tenEl.value.trim() : "";
   const mspClean = resolveMspFromTenCX5(msp, tenClean);
   if (!mspClean && !tenClean) return [];
   const isFor = (vung === "FOR");
-  const rawLots = isFor
-    ? ((mspClean && tonChuaXuatCX1Map[mspClean]) || (tenClean && tonChuaXuatCX1Map[tenClean]) || [])
-    : ((mspClean && tonChuaXuatLSC5Map[mspClean]) || (tenClean && tonChuaXuatLSC5Map[tenClean]) || []);
+  const sourceMap = isFor ? tonChuaXuatCX1Map : tonChuaXuatLSC5Map;
+  const rawLots = [];
+  const seenLotRows = new Set();
+  const keysToRead = [];
+  if (mspClean) keysToRead.push(mspClean);
+  if (tenClean && tenClean !== mspClean) keysToRead.push(tenClean);
+  keysToRead.forEach(k => {
+    const arr = sourceMap[k];
+    if (!Array.isArray(arr)) return;
+    arr.forEach(lot => {
+      if (!lot) return;
+      const rNum = Number(lot.row);
+      if (rNum > 0) {
+        if (seenLotRows.has(rNum)) return;
+        seenLotRows.add(rNum);
+      }
+      rawLots.push({ lot: lot, cacheKey: k });
+    });
+  });
   const q = String(queryStr || "").trim().toLowerCase();
 
   // Tập các lô và bao lẻ đã được chọn vào phienCX5 trong phiên hiện tại
@@ -944,7 +976,9 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
   const bagCandidates = [];
 
   for (let i = 0; i < rawLots.length; i++) {
-    const lot = rawLots[i];
+    const entry = rawLots[i];
+    const lot = entry && entry.lot;
+    const cacheKey = (entry && entry.cacheKey) || mspClean || tenClean;
     if (!lot) continue;
     const lotRow = Number(lot.row);
     if (usedLotRows.has(lotRow)) continue;
@@ -964,6 +998,7 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
     if (effBao <= 0 || effKg <= 0) continue;
 
     const ngayNgan = lot.ngayNgan || "";
+    const ngayNum = parseNgayTonToNumCX5_(lot.ngay);
     const lotLabel = effKg + "(" + effBao + ")" + (ngayNgan ? " " + ngayNgan : "");
 
     if (!q || String(effKg).includes(q) || lotLabel.toLowerCase().includes(q)) {
@@ -972,9 +1007,11 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
         source: isFor ? "CX1" : "LSC5",
         row: lotRow,
         lotRow: lotRow,
-        msp: mspClean,
+        msp: mspClean || cacheKey,
+        cacheKey: cacheKey,
         bao: effBao,
         kg: effKg,
+        ngayNum: ngayNum,
         ngayNgan: ngayNgan,
         label: lotLabel
       });
@@ -996,9 +1033,11 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
             lotRow: lotRow,
             bagRow: Number(b.row),
             bagCol: Number(b.col),
-            msp: mspClean,
+            msp: mspClean || cacheKey,
+            cacheKey: cacheKey,
             bao: 1,
             kg: bKg,
+            ngayNum: ngayNum,
             ngayNgan: bNgay,
             label: bLabel
           });
@@ -1007,7 +1046,19 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
     }
   }
 
-  return lotCandidates.concat(bagCandidates).slice(0, 35);
+  // Sắp xếp mới nhất lên trên (ngày giảm dần -> số dòng giảm dần) và hiện đầy đủ toàn bộ tồn chưa xuất
+  lotCandidates.sort((a, b) => {
+    if (b.ngayNum !== a.ngayNum) return b.ngayNum - a.ngayNum;
+    return (Number(b.row) || 0) - (Number(a.row) || 0);
+  });
+  bagCandidates.sort((a, b) => {
+    if ((Number(b.bagRow) || 0) !== (Number(a.bagRow) || 0)) {
+      return (Number(b.bagRow) || 0) - (Number(a.bagRow) || 0);
+    }
+    return (Number(b.bagCol) || 0) - (Number(a.bagCol) || 0);
+  });
+
+  return lotCandidates.concat(bagCandidates);
 }
 
 function hienGoiYKgCX5() {
@@ -1138,24 +1189,34 @@ function chonUngVienKgCX5(cand) {
 }
 
 function xoaBoUngVienKhoiCacheLocalCX5(cand) {
-  if (!cand || !cand.msp) return;
+  if (!cand) return;
+  const keys = [];
+  if (cand.cacheKey) keys.push(cand.cacheKey);
+  if (cand.msp && cand.msp !== cand.cacheKey) keys.push(cand.msp);
+  if (keys.length === 0) return;
   if (cand.source === "CX1") {
-    const list = tonChuaXuatCX1Map[cand.msp] || [];
-    tonChuaXuatCX1Map[cand.msp] = list.filter(it => Number(it.row) !== Number(cand.row));
+    keys.forEach(k => {
+      const list = tonChuaXuatCX1Map[k];
+      if (!Array.isArray(list)) return;
+      tonChuaXuatCX1Map[k] = list.filter(it => Number(it.row) !== Number(cand.row));
+    });
   } else {
-    const list = tonChuaXuatLSC5Map[cand.msp] || [];
-    if (cand.kind === "BAG") {
-      list.forEach(lot => {
-        if (Number(lot.row) === Number(cand.lotRow) && Array.isArray(lot.bags)) {
-          lot.bags = lot.bags.filter(b => !(Number(b.row) === Number(cand.bagRow) && Number(b.col) === Number(cand.bagCol)));
-          lot.bao = lot.bags.length;
-          lot.kg = Math.round(lot.bags.reduce((s, b) => s + (Number(b.kg) || 0), 0) * 100) / 100;
-        }
-      });
-      tonChuaXuatLSC5Map[cand.msp] = list.filter(lot => (Number(lot.bao) || 0) > 0 && (Number(lot.kg) || 0) > 0);
-    } else {
-      tonChuaXuatLSC5Map[cand.msp] = list.filter(lot => Number(lot.row) !== Number(cand.row));
-    }
+    keys.forEach(k => {
+      const list = tonChuaXuatLSC5Map[k];
+      if (!Array.isArray(list)) return;
+      if (cand.kind === "BAG") {
+        list.forEach(lot => {
+          if (Number(lot.row) === Number(cand.lotRow) && Array.isArray(lot.bags)) {
+            lot.bags = lot.bags.filter(b => !(Number(b.row) === Number(cand.bagRow) && Number(b.col) === Number(cand.bagCol)));
+            lot.bao = lot.bags.length;
+            lot.kg = Math.round(lot.bags.reduce((s, b) => s + (Number(b.kg) || 0), 0) * 100) / 100;
+          }
+        });
+        tonChuaXuatLSC5Map[k] = list.filter(lot => (Number(lot.bao) || 0) > 0 && (Number(lot.kg) || 0) > 0);
+      } else {
+        tonChuaXuatLSC5Map[k] = list.filter(lot => Number(lot.row) !== Number(cand.row));
+      }
+    });
   }
 }
 
@@ -3470,12 +3531,12 @@ function apDungKetQuaUngVienCX5_(dsQC, res) {
     const duLieuQC = res[key] || res[q.msp + "|" + q.ten] || { homNay: [], cu: [] };
 
     const homNayList = (duLieuQC.homNay || []).filter(function (c) {
-      return c.v !== "X";
+      return c.v !== "X" && c.v !== "AN";
     });
 
     const cu = (duLieuQC.cu || []).filter(function (c) {
       const effBao = c.effBao !== undefined ? c.effBao : c.bao;
-      return effBao > 0 && effBao < 10 && c.v !== "X";
+      return effBao > 0 && effBao < 10 && c.v !== "X" && c.v !== "AN";
     });
 
     const luotMapLocal = new Map();

@@ -688,6 +688,27 @@ function chuanHoaNgayLSC5_(v) {
   return String(v == null ? "" : v).trim();
 }
 
+function parseNgayLSC5ToNum_(dStr) {
+  if (!dStr) return 0;
+  const s = String(dStr).trim();
+  let parts = s.split("-");
+  if (parts.length === 3) {
+    if (parts[0].length === 4) return parseInt(parts[0] + parts[1].padStart(2, "0") + parts[2].padStart(2, "0"), 10) || 0;
+    return parseInt(parts[2] + parts[1].padStart(2, "0") + parts[0].padStart(2, "0"), 10) || 0;
+  }
+  parts = s.split("/");
+  if (parts.length === 3) {
+    if (parts[0].length === 4) return parseInt(parts[0] + parts[1].padStart(2, "0") + parts[2].padStart(2, "0"), 10) || 0;
+    return parseInt(parts[2] + parts[1].padStart(2, "0") + parts[0].padStart(2, "0"), 10) || 0;
+  }
+  return 0;
+}
+
+function isDaAnGhepLSC5_(v) {
+  const u = String(v == null ? "" : v).trim().toUpperCase();
+  return u === "X" || u === "AN";
+}
+
 function docCacKhoiLSC5_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sh = ss.getSheetByName("LSC5");
@@ -751,6 +772,7 @@ function docCacKhoiLSC5_() {
         baoGhep: null,
         kgGhep: null,
         daAn: false,
+        vRaw: "",
         daXuatHet: false,
         w: "",
         rowDauTien: rowNum,
@@ -776,7 +798,9 @@ function docCacKhoiLSC5_() {
       }
       if (baoGhepCell !== "" && baoGhepCell !== null) cur.baoGhep = Number(baoGhepCell) || 0;
       if (kgGhepCell !== "" && kgGhepCell !== null) cur.kgGhep = Number(kgGhepCell) || 0;
-      if (String(anCell == null ? "" : anCell).trim().toUpperCase() === "X") cur.daAn = true;
+      const vUpper = String(anCell == null ? "" : anCell).trim().toUpperCase();
+      if (vUpper) cur.vRaw = vUpper;
+      if (isDaAnGhepLSC5_(vUpper)) cur.daAn = true;
       const xUpper = String(xCell == null ? "" : xCell).trim().toUpperCase();
       if (xUpper === "ĐÃ XUẤT" || xUpper === "DA XUAT") cur.daXuatHet = true;
       if (wCell !== "" && wCell !== null) cur.w = String(wCell).trim();
@@ -856,14 +880,14 @@ function layUngVienGhepCX5(payload) {
         kg: Math.round(b.kg * 100) / 100,
         effBao: b.baoHieuLuc,
         effKg: Math.round(b.kgHieuLuc * 100) / 100,
-        v: b.daAn ? "X" : ""
+        v: b.vRaw || (b.daAn ? "X" : "")
       };
 
       if (isToday) {
         result[key].homNay.push(item);
       } else if (isOldCand) {
         // Đính sẵn chi tiết từng bao (nguon + preview) để frontend bấm xem 0ms không cần gọi API phụ
-        const dsDongRaw = [b.rowCuoiCung].concat(chuoiThanhDsSo_(b.w));
+        const dsDongRaw = [b.rowCuoiCung].concat(layTatCaDongGhepLSC5_(b, blockByRowCuoi));
         const seenRows = {};
         const nguon = [];
         for (let i = 0; i < dsDongRaw.length; i++) {
@@ -898,12 +922,74 @@ function layUngVienGhepCX5(payload) {
   }
 }
 
-function chuoiThanhDsSo_(v) {
+function chuoiThanhDsSo_(v, maxRow, blockByRowCuoi, parentBlock) {
   const s = String(v == null ? "" : v).trim();
   if (!s) return [];
-  return s.split(",")
-    .map(function (x) { return Number(String(x).trim()); })
-    .filter(function (n) { return Number.isInteger(n) && n > 0; });
+  if (s.indexOf(",") !== -1 || s.indexOf(";") !== -1) {
+    return s.split(/[,;\s]+/)
+      .map(function (x) { return Number(String(x).trim()); })
+      .filter(function (n) { return Number.isInteger(n) && n > 0 && (!maxRow || n <= maxRow); });
+  }
+  const num = Number(s);
+  if (Number.isInteger(num) && num > 0 && (!maxRow || num <= maxRow)) {
+    return [num];
+  }
+  // Phục hồi chuỗi số dòng bị Google Sheets nuốt dấu phẩy khi cột W định dạng số (#,##0)
+  // VD: "1636,1625" -> 16361625, "1549,1532,1599" -> 154915321599, hoặc bị làm tròn đuôi 000 khi vượt 15 chữ số IEEE-754
+  const digits = s.replace(/\D/g, "");
+  if (!digits || !maxRow || !blockByRowCuoi) return [];
+  const allowZeroTail = digits.length >= 15;
+  const memo = {};
+  function solve(pos, strictMatch) {
+    const key = pos + ":" + (strictMatch ? 1 : 0);
+    if (key in memo) return memo[key];
+    if (pos === digits.length) return [];
+    if (allowZeroTail && /^0+$/.test(digits.slice(pos))) return [];
+    if (digits.charAt(pos) === "0") {
+      memo[key] = null;
+      return null;
+    }
+    for (let len = 5; len >= 1; len--) {
+      if (pos + len > digits.length) continue;
+      const cand = Number(digits.slice(pos, pos + len));
+      if (cand < 3 || cand >= maxRow) continue;
+      const blk = blockByRowCuoi[cand];
+      if (!blk) continue;
+      if (strictMatch && parentBlock && blk.msp && parentBlock.msp && blk.msp !== parentBlock.msp) continue;
+      const rest = solve(pos + len, strictMatch);
+      if (rest !== null) {
+        const res = [cand].concat(rest);
+        memo[key] = res;
+        return res;
+      }
+    }
+    memo[key] = null;
+    return null;
+  }
+  return solve(0, true) || solve(0, false) || [];
+}
+
+function layTatCaDongGhepLSC5_(block, blockByRowCuoi) {
+  const res = [];
+  if (!block || !block.w) return res;
+  const seen = {};
+  seen[block.rowCuoiCung] = true;
+  const queue = chuoiThanhDsSo_(block.w, block.rowCuoiCung, blockByRowCuoi, block);
+  let head = 0;
+  while (head < queue.length) {
+    const r = queue[head++];
+    if (seen[r]) continue;
+    seen[r] = true;
+    res.push(r);
+    const blk = blockByRowCuoi ? blockByRowCuoi[r] : null;
+    if (blk && blk.w) {
+      const sub = chuoiThanhDsSo_(blk.w, blk.rowCuoiCung, blockByRowCuoi, blk);
+      for (let i = 0; i < sub.length; i++) {
+        if (!seen[sub[i]]) queue.push(sub[i]);
+      }
+    }
+  }
+  return res;
 }
 
 function ghiGhepCX5(payload, hasOuterLock) {
@@ -1031,6 +1117,7 @@ function ghiGhepCX5(payload, hasOuterLock) {
             baoHieuLuc: lotBao,
             kgHieuLuc: lotKg,
             daAn: false,
+            vRaw: "",
             w: "",
             rowDauTien: dongDauLot,
             rowCuoiCung: dongCuoiLot,
@@ -1095,18 +1182,18 @@ function ghiGhepCX5(payload, hasOuterLock) {
       groups.forEach(function (g) {
         if (g.rowNeo) {
           const blkNeo = blockByRowCuoi[g.rowNeo];
-          const wHienCo = chuoiThanhDsSo_(blkNeo ? blkNeo.w : "");
+          const wHienCo = chuoiThanhDsSo_(blkNeo ? blkNeo.w : "", g.rowNeo, blockByRowCuoi, blkNeo);
           const wMoi = new Set(wHienCo);
 
           (g.cuList || []).forEach(function (item) {
             wMoi.add(Number(item.row));
             const blkCu = blockByRowCuoi[item.row];
             if (blkCu && blkCu.w) {
-              chuoiThanhDsSo_(blkCu.w).forEach(function (r) { wMoi.add(r); });
+              layTatCaDongGhepLSC5_(blkCu, blockByRowCuoi).forEach(function (r) { wMoi.add(r); });
             }
           });
 
-          const vCell = (blkNeo && blkNeo.daAn) ? "X" : "";
+          const vCell = (blkNeo && blkNeo.vRaw) ? blkNeo.vRaw : ((blkNeo && blkNeo.daAn) ? "X" : "");
           const wCell = (wMoi.size > 0) ? Array.from(wMoi).join(",") : (blkNeo ? blkNeo.w : "");
 
           if (blkNeo) {
@@ -1115,6 +1202,8 @@ function ghiGhepCX5(payload, hasOuterLock) {
             blkNeo.w = wCell;
           }
 
+          // Ép cột W (23) về Plain Text "@" trước khi ghi để Google Sheets không nuốt dấu phẩy của danh sách dòng ghép
+          sh.getRange(g.rowNeo, 23).setNumberFormat("@");
           // Ghi cột 20..23 (T, U, V, W) cho dòng neo trong 1 lần gọi
           sh.getRange(g.rowNeo, 20, 1, 4).setValues([[
             g.tongBao,
@@ -1127,7 +1216,10 @@ function ghiGhepCX5(payload, hasOuterLock) {
         (g.cuList || []).forEach(function (item) {
           xRowsList.push("V" + item.row);
           const blkCu = blockByRowCuoi[item.row];
-          if (blkCu) blkCu.daAn = true;
+          if (blkCu) {
+            blkCu.daAn = true;
+            blkCu.vRaw = "X";
+          }
         });
       });
 
@@ -1153,7 +1245,16 @@ function layChiTietNguonGocCX5(payload) {
     const sheetLSC5 = ss.getSheetByName("LSC5");
     if (!sheetLSC5) return { error: "Không tìm thấy sheet LSC5" };
 
-    const dsDong = [row].concat(chuoiThanhDsSo_(sheetLSC5.getRange(row, 23).getValue()));
+    const rawW = sheetLSC5.getRange(row, 23).getValue();
+    let dsPhu = chuoiThanhDsSo_(rawW, row);
+    if (dsPhu.length === 0 && rawW !== "" && rawW !== null && Number(rawW) > row) {
+      const allBlocks = docCacKhoiLSC5_();
+      const byRow = {};
+      allBlocks.forEach(function (b) { byRow[b.rowCuoiCung] = b; });
+      const parentBlk = byRow[row] || { rowCuoiCung: row, w: String(rawW).trim() };
+      dsPhu = layTatCaDongGhepLSC5_(parentBlk, byRow);
+    }
+    const dsDong = [row].concat(dsPhu);
 
     // TỐI ƯU HÓA: Đọc toàn bộ vùng dữ liệu các dòng nguồn gốc trong 1 lần duy nhất
     let minRow = Math.min.apply(null, dsDong) - 20;
@@ -1198,7 +1299,8 @@ function xoaUngVienGhepCX5(payload, hasOuterLock) {
       if (!Number.isInteger(row) || row < 3) return { success: false, message: "Dòng dữ liệu không hợp lệ" };
       const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("LSC5");
       if (!sh) return { success: false, message: "Không tìm thấy sheet LSC5" };
-      sh.getRange(row, 22).setValue("X");
+      // Ghi "AN" (ẩn khỏi danh sách Ghép ngày cũ) thay vì "X" để không nhầm với dòng đã bị ghép và không ẩn mất khi Xuất
+      sh.getRange(row, 22).setValue("AN");
       return { success: true };
     } catch (err) {
       return { success: false, message: "Lỗi: " + err.message };
@@ -1333,6 +1435,7 @@ function docChiTietKhoiLSC5ChoXuat_(sh) {
         baoGhep: null,
         kgGhep: null,
         daAn: false,
+        vRaw: "",
         w: "",
         trangThaiX: "",
         ngayXuatY: "",
@@ -1356,7 +1459,9 @@ function docChiTietKhoiLSC5ChoXuat_(sh) {
       }
       if (baoGhepCell !== "" && baoGhepCell !== null) cur.baoGhep = Number(baoGhepCell) || 0;
       if (kgGhepCell !== "" && kgGhepCell !== null) cur.kgGhep = Number(kgGhepCell) || 0;
-      if (String(anCell == null ? "" : anCell).trim().toUpperCase() === "X") cur.daAn = true;
+      const vUpper = String(anCell == null ? "" : anCell).trim().toUpperCase();
+      if (vUpper) cur.vRaw = vUpper;
+      if (isDaAnGhepLSC5_(vUpper)) cur.daAn = true;
       if (wCell !== "" && wCell !== null) cur.w = String(wCell).trim();
       if (xCell !== "" && xCell !== null) cur.trangThaiX = String(xCell).trim().toUpperCase();
       if (yCell !== "" && yCell !== null) cur.ngayXuatY = chuanHoaNgayLSC5_(yCell);
@@ -1371,12 +1476,14 @@ function docChiTietKhoiLSC5ChoXuat_(sh) {
     blockByRowCuoi[b.rowCuoiCung] = b;
   });
 
-  // Liên kết toàn bộ bao lẻ (bao gồm cả các dòng cũ đã ghép trong cột W)
+  const mergedChildRows = {};
+  // Liên kết toàn bộ bao lẻ (bao gồm cả các dòng cũ đã ghép trong cột W) và tập các dòng con đã bị ghép
   blocks.forEach(function (b) {
     const allCells = b.ownBagCells.slice();
     if (b.w) {
-      const dsCu = chuoiThanhDsSo_(b.w);
+      const dsCu = layTatCaDongGhepLSC5_(b, blockByRowCuoi);
       dsCu.forEach(function (rCu) {
+        mergedChildRows[rCu] = true;
         const blkCu = blockByRowCuoi[rCu];
         if (blkCu && blkCu.ownBagCells) {
           blkCu.ownBagCells.forEach(function (cell) {
@@ -1388,7 +1495,7 @@ function docChiTietKhoiLSC5ChoXuat_(sh) {
     b.allBagCells = allCells;
   });
 
-  return { blocks: blocks, blockByRowCuoi: blockByRowCuoi };
+  return { blocks: blocks, blockByRowCuoi: blockByRowCuoi, mergedChildRows: mergedChildRows };
 }
 
 function layTonChuaXuatLSC5(payload) {
@@ -1400,6 +1507,7 @@ function layTonChuaXuatLSC5(payload) {
     const targetMsp = (payload && payload.msp) ? String(payload.msp).trim() : "";
     const parsed = docChiTietKhoiLSC5ChoXuat_(sh);
     const blocks = parsed.blocks;
+    const mergedChildRows = parsed.mergedChildRows || {};
     const itemsByMsp = {};
 
     for (let i = 0; i < blocks.length; i++) {
@@ -1407,8 +1515,9 @@ function layTonChuaXuatLSC5(payload) {
       const itemKey = b.msp || b.ten;
       if (!itemKey) continue;
       if (targetMsp && b.msp !== targetMsp && b.ten !== targetMsp) continue;
-      // Bỏ qua các dòng đã ghép/ẩn (cột V = X) hoặc đã xuất hết (cột X = ĐÃ XUẤT)
-      if (b.daAn) continue;
+      // Chỉ bỏ qua dòng đã THỰC SỰ bị ghép vào pallet khác (có trong cột W của dòng khác) hoặc đã xuất hết (cột X = ĐÃ XUẤT)
+      // Các dòng chỉ bấm × ẩn khỏi Ghép ngày cũ (V = "AN", hoặc V = "X" cũ không nằm trong W) vẫn hiện đầy đủ để Xuất kho
+      if (mergedChildRows[b.rowCuoiCung]) continue;
       if (b.trangThaiX === "ĐÃ XUẤT" || b.trangThaiX === "DA XUAT") continue;
 
       const allCells = b.allBagCells || [];
@@ -1454,6 +1563,16 @@ function layTonChuaXuatLSC5(payload) {
         })
       });
     }
+
+    // Sắp xếp mới nhất lên trên cho từng quy cách (ngày giảm dần -> số dòng giảm dần)
+    Object.keys(itemsByMsp).forEach(function (k) {
+      itemsByMsp[k].sort(function (a, b) {
+        const da = parseNgayLSC5ToNum_(a.ngay);
+        const db = parseNgayLSC5ToNum_(b.ngay);
+        if (db !== da) return db - da;
+        return (Number(b.row) || 0) - (Number(a.row) || 0);
+      });
+    });
 
     return { success: true, itemsByMsp: itemsByMsp };
   } catch (err) {

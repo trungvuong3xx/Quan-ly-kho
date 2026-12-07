@@ -1263,5 +1263,116 @@ test('Popup Sửa bên Kho CX5 (v2.78): lưới 2 cột Pallet gọn (STT · Kg 
   assert.ok(html12.includes('Tầng 1') && html12.includes('Tầng 2'), 'Hơn 10 bao phải tự tách Tầng 1 và Tầng 2');
 });
 
+// 27. CX5 Xuất kho LSC5 (v2.79): tách cột V ("AN" vs "X"), phục hồi cột W nuốt dấu phẩy, mới nhất lên trên & hiện hết
+test('CX5 Xuất kho LSC5 (v2.79): tách V="AN"/"X", phục hồi W nuốt dấu phẩy, mới nhất lên trên & hiện hết', () => {
+  const gasSrc = fs.readFileSync(path.join(ROOT, 'appscript_cx5', '02_LSC5.js'), 'utf8');
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+
+  // --- Phần A: Backend GAS 02_LSC5.js ---
+  assert.ok(gasSrc.includes('sh.getRange(row, 22).setValue("AN")'), 'xoaUngVienGhepCX5 phải ghi "AN" vào cột V thay vì "X"');
+  assert.ok(gasSrc.includes('sh.getRange(g.rowNeo, 23).setNumberFormat("@")'), 'ghiGhepCX5 phải ép cột W định dạng Plain Text "@"');
+
+  // Chạy VM trực tiếp trên 02_LSC5.js với mock SpreadsheetApp
+  const mockRows = [
+    // row 3: 5.5mm XĐ cũ ngày 2026-11-18, V="X" nhưng nằm trong W của row 6 -> PHẢI BỊ ẨN (đã ghép)
+    ['2026-11-18', '1118000001', '5.5mm XĐ', 68, 69, '', '', '', '', '', '', '', '', '', '', '', 137, '', 2, 137, 'X', '', '', '', '', ''],
+    // row 4: 5.5mm XĐ ngày 2026-11-19, V="X" KHÔNG nằm trong W nào (lỡ bấm ×) -> PHẢI HIỆN LẠI
+    ['2026-11-19', '1118000001', '5.5mm XĐ', 67, 68, '', '', '', '', '', '', '', '', '', '', '', 135, '', 2, 135, 'X', '', '', '', '', ''],
+    // row 5: 5.5mm XĐ ngày 2026-11-20, V="X" nằm trong W bị nuốt dấu phẩy của row 6 (W="35"?? dùng row lớn hơn bên dưới)
+    ['2026-11-20', '1118000001', '5.5mm XĐ', 70, '', '', '', '', '', '', '', '', '', '', '', '', 70, '', 1, 70, 'X', '', '', '', '', ''],
+    // row 6: 5.5mm XĐ ngày 2026-12-01, V="AN" (ẩn ghép mới), W=35 (Sheets nuốt dấu phẩy của "3,5"), X="" -> PHẢI HIỆN và chứa cả bao của row 3 & row 5
+    ['2026-12-01', '1118000001', '5.5mm XĐ', 66, 65, '', '', '', '', '', '', '', '', '', '', '', 131, '', 5, 338, 'AN', 35, '', '', '', ''],
+    // row 7: 5.5mm XĐ ngày 2026-12-02, X="ĐÃ XUẤT" -> PHẢI BỊ ẨN
+    ['2026-12-02', '1118000001', '5.5mm XĐ', 69, '', '', '', '', '', '', '', '', '', '', '', '', 69, '', 1, 69, '', '', 'ĐÃ XUẤT', '', '', '']
+  ];
+  const mockBgs = mockRows.map(() => new Array(12).fill('#ffffff'));
+  const mockSheet = {
+    getLastRow: () => 2 + mockRows.length,
+    getRange: (r, c, nr, nc) => ({
+      getValues: () => mockRows.slice(r - 3, r - 3 + nr).map(row => row.slice(c - 2, c - 2 + nc)),
+      getBackgrounds: () => mockBgs.slice(r - 3, r - 3 + nr).map(row => row.slice(c - 5, c - 5 + nc))
+    })
+  };
+  const gasSb = {
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => mockSheet }) },
+    Utilities: { formatDate: () => '07/12/2026' },
+    Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' },
+    Math, Number, String, Array, Object, Set, Date, parseInt, isFinite
+  };
+  vm.runInNewContext(gasSrc, gasSb);
+
+  // Kiểm tra phục hồi W bị nuốt dấu phẩy + đuôi 000 IEEE-754 + bắc cầu
+  const fakeBlocks = {
+    1549: { msp: 'M1', rowCuoiCung: 1549, w: '' },
+    1532: { msp: 'M1', rowCuoiCung: 1532, w: '' },
+    1599: { msp: 'M1', rowCuoiCung: 1599, w: '' },
+    491: { msp: 'M2', rowCuoiCung: 491, w: '' },
+    472: { msp: 'M2', rowCuoiCung: 472, w: '' },
+    490: { msp: 'M2', rowCuoiCung: 490, w: '' },
+    531: { msp: 'M2', rowCuoiCung: 531, w: '490472491' },
+    554: { msp: 'M2', rowCuoiCung: 554, w: '' },
+    587: { msp: 'M2', rowCuoiCung: 587, w: '' },
+    612: { msp: 'M2', rowCuoiCung: 612, w: '587554531490472000' }
+  };
+  const rec1 = Array.from(gasSb.chuoiThanhDsSo_(154915321599, 1615, fakeBlocks, { msp: 'M1' }));
+  assert.deepStrictEqual(rec1, [1549, 1532, 1599], 'Phải tách đúng chuỗi 154915321599 -> [1549, 1532, 1599]');
+  const rec612 = Array.from(gasSb.layTatCaDongGhepLSC5_(fakeBlocks[612], fakeBlocks)).sort((a, b) => a - b);
+  assert.deepStrictEqual(rec612, [472, 490, 491, 531, 554, 587], 'Phải phục hồi đủ cả dòng 491 bị làm tròn 000 qua bắc cầu 531');
+
+  // Kiểm tra layTonChuaXuatLSC5
+  const tonRes = gasSb.layTonChuaXuatLSC5({});
+  const list55 = Array.from((tonRes.itemsByMsp && tonRes.itemsByMsp['1118000001']) || []);
+  assert.deepStrictEqual(
+    list55.map(it => it.row),
+    [6, 4],
+    'Phải hiện row 6 (V=AN, mới nhất lên trên) và row 4 (V=X cũ chưa bị ghép), ẩn row 3 & 5 (đã ghép trong W=35) và row 7 (ĐÃ XUẤT)'
+  );
+  assert.strictEqual(list55[0].bags.length, 5, 'Row 6 phải liên kết đủ 5 bao gồm cả row 3 và row 5 từ W bị nuốt dấu phẩy');
+
+  // --- Phần B: Frontend cx5.js ---
+  assert.ok(cx5Src.includes('c.v !== "X" && c.v !== "AN"'), 'apDungKetQuaUngVienCX5_ phải lọc cả v === "AN" ở danh sách Ghép');
+  const fnParse = cx5Src.match(/function parseNgayTonToNumCX5_\(dStr\)\s*\{[\s\S]*?\n\}/);
+  const fnLay = cx5Src.match(/function layUngVienKgChoQCCX5\(msp, vung, queryStr\)\s*\{[\s\S]*?\n\}/);
+  const fnXoa = cx5Src.match(/function xoaBoUngVienKhoiCacheLocalCX5\(cand\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnParse && fnLay && fnXoa, 'Thiếu hàm parseNgayTonToNumCX5_, layUngVienKgChoQCCX5 hoặc xoaBoUngVienKhoiCacheLocalCX5');
+
+  // Tạo 45 lô (vượt mốc cũ 35) gồm 44 lô ở key MSP + 1 lô thiếu MSP ở key tên
+  const lotsMsp = [];
+  for (let i = 1; i <= 44; i++) {
+    const day = String(((i - 1) % 28) + 1).padStart(2, '0');
+    const mon = i <= 28 ? '11' : '12';
+    lotsMsp.push({ row: 100 + i, ngay: `2026-${mon}-${day}`, ngayNgan: `${day}/${mon}`, bao: 8, kg: 500 + i, bags: [] });
+  }
+  const lotsTen = [
+    { row: 999, ngay: '2026-12-20', ngayNgan: '20/12', bao: 8, kg: 599.9, bags: [] }
+  ];
+  const feSb = {
+    document: { getElementById: () => ({ value: '5.5mm XĐ' }) },
+    resolveMspFromTenCX5: (m) => m,
+    tonChuaXuatLSC5Map: { '1118000001': lotsMsp, '5.5mm XĐ': lotsTen },
+    tonChuaXuatCX1Map: {
+      '1118000001': [
+        { row: 10, ngay: '01/11/2026', ngayNgan: '01/11', bao: 5, kg: 300, bags: [] },
+        { row: 25, ngay: '05/12/2026', ngayNgan: '05/12', bao: 6, kg: 360, bags: [] }
+      ]
+    },
+    phienCX5: [],
+    Set, Array, Number, String, Math, parseInt
+  };
+  vm.runInNewContext(fnParse[0] + '\n' + fnLay[0] + '\n' + fnXoa[0], feSb);
+  const cands = Array.from(feSb.layUngVienKgChoQCCX5('1118000001', 'NORMAL', ''));
+  assert.strictEqual(cands.length, 45, 'Phải hiện ĐẦY ĐỦ cả 45 pallet (không cắt ở 35) và gộp đủ cả key MSP + key tên');
+  assert.strictEqual(cands[0].row, 999, 'Pallet mới nhất (20/12, row 999) phải đứng đầu danh sách');
+  assert.strictEqual(cands[1].row, 144, 'Pallet mới nhì (16/12, row 144) phải đứng kế tiếp');
+
+  // Kiểm tra vùng FOR (CX1 dùng định dạng DD/MM/YYYY) cũng sắp mới nhất lên trên
+  const candsFor = Array.from(feSb.layUngVienKgChoQCCX5('1118000001', 'FOR', ''));
+  assert.deepStrictEqual(candsFor.map(c => c.row), [25, 10], 'Vùng FOR (CX1, DD/MM/YYYY) cũng phải xếp mới nhất lên trên');
+
+  // Xóa nhanh ứng viên xuất phát từ bucket tên (cacheKey)
+  feSb.xoaBoUngVienKhoiCacheLocalCX5(cands[0]);
+  assert.strictEqual(feSb.tonChuaXuatLSC5Map['5.5mm XĐ'].length, 0, 'Xóa nhanh phải xóa đúng bucket cacheKey (key tên)');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);
