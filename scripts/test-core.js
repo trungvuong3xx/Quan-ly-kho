@@ -1226,5 +1226,42 @@ test('Tổng kg pallet (v2.77): gom nhóm theo QC, nhập trước nằm trên -
   );
 });
 
+// 26. Popup Sửa bên Kho CX5 (v2.78): lưới 2 cột kiểu Pallet gọn (STT · Kg · Xóa/Khóa, không giờ) + nút thu gọn từng lượt
+test('Popup Sửa bên Kho CX5 (v2.78): lưới 2 cột Pallet gọn (STT · Kg · Xóa/Khóa) và nút thu gọn từng lượt', () => {
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+
+  assert.ok(cx5Src.includes('function renderLuoiBaoSuaLuotCX5_(rows)'), 'Thiếu hàm renderLuoiBaoSuaLuotCX5_');
+  assert.ok(cx5Src.includes('function toggleThuGonSuaLuotCX5('), 'Thiếu hàm toggleThuGonSuaLuotCX5');
+  assert.ok(cx5Src.includes('class="cx5-sl-lot-toggle"'), 'Thiếu nút thu gọn .cx5-sl-lot-toggle trên thẻ lượt');
+  assert.ok(
+    cssSrc.includes('.cx5-sl-lot-toggle') && cssSrc.includes('.cx5-pallet-del--right') && cssSrc.includes('.cx5-pallet-lock'),
+    'Thiếu CSS lưới gọn hoặc nút thu gọn trong style.css'
+  );
+
+  // Kiểm chứng VM thực thi renderLuoiBaoSuaLuotCX5_ (6 bao = 2 cột 3+3, có .toFixed(1), có khóa cho bao đã ĐB, không có giờ)
+  const fnGrid = cx5Src.match(/function renderLuoiBaoSuaLuotCX5_\(rows\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnGrid, 'Không trích xuất được renderLuoiBaoSuaLuotCX5_');
+  const sb = { Array, Math, Number };
+  vm.runInNewContext(fnGrid[0], sb);
+  const html6 = sb.renderLuoiBaoSuaLuotCX5_([
+    { seq: 1, kg: 60.8, daDongBo: false },
+    { seq: 2, kg: 70.3, daDongBo: false },
+    { seq: 3, kg: 56.9, daDongBo: false },
+    { seq: 4, kg: 54, daDongBo: true },
+    { seq: 5, kg: 61.7, daDongBo: false },
+    { seq: 6, kg: 58, daDongBo: false }
+  ]);
+  assert.ok(html6.includes('cx5-pallet-grid') && html6.includes('>54.0<') && html6.includes('>58.0<'), 'Lưới 2 cột phải định dạng số kg chuẩn 1 số thập phân');
+  assert.ok(html6.includes('cx5-pallet-del--right') && html6.includes('xoaDongTrongLuotCX5(1)'), 'Bao chưa đồng bộ phải có nút xóa căn phải');
+  assert.ok(html6.includes('cx5-pallet-lock') && !html6.includes('xoaDongTrongLuotCX5(4)'), 'Bao đã đồng bộ phải hiện biểu tượng khóa thay nút xóa');
+  assert.ok(!html6.includes('cx5-pallet-time'), 'Ô bao gọn không hiển thị giờ quét');
+
+  // Kiểm chứng >10 bao tách Tầng 1 & Tầng 2
+  const rows12 = Array.from({ length: 12 }, (_, i) => ({ seq: i + 1, kg: 60 + i, daDongBo: false }));
+  const html12 = sb.renderLuoiBaoSuaLuotCX5_(rows12);
+  assert.ok(html12.includes('Tầng 1') && html12.includes('Tầng 2'), 'Hơn 10 bao phải tự tách Tầng 1 và Tầng 2');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

@@ -1727,6 +1727,7 @@ function renderBangChiTietCX5() {
 // ── Sửa lượt (Nhập: hỗ trợ 1 lượt hoặc đa lượt từ Đối chiếu SX; Xuất: sửa trực tiếp Bao & Kg) ──
 let luotDangSuaCX5 = null;
 let suaNhieuLuotKeyCX5 = null;
+const collapsedSuaLuotIdsCX5 = new Set();
 
 function capNhatDoiChieuNeuDangMoCX5_() {
   const dcEl = document.getElementById("cx5-doichieu");
@@ -1738,6 +1739,7 @@ function capNhatDoiChieuNeuDangMoCX5_() {
 function moSuaLuotCX5(luotId) {
   suaNhieuLuotKeyCX5 = null;
   luotDangSuaCX5 = luotId;
+  collapsedSuaLuotIdsCX5.clear();
   const wrapDoiQc = document.getElementById("cx5-sl-doi-qc-wrap");
   if (wrapDoiQc) wrapDoiQc.style.display = "none";
   const hint = document.getElementById("cx5-sl-doi-qc-hint");
@@ -1754,13 +1756,56 @@ function dongSuaLuotCX5() {
   document.getElementById("cx5-overlay-luot").classList.remove("show");
   luotDangSuaCX5 = null;
   suaNhieuLuotKeyCX5 = null;
+  collapsedSuaLuotIdsCX5.clear();
 }
 
 function chonLuotThemKgCX5(luotId) {
   luotDangSuaCX5 = luotId;
+  collapsedSuaLuotIdsCX5.delete(luotId);
   renderSuaLuotCX5();
 }
 window.chonLuotThemKgCX5 = chonLuotThemKgCX5;
+
+function toggleThuGonSuaLuotCX5(luotId, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  if (collapsedSuaLuotIdsCX5.has(luotId)) collapsedSuaLuotIdsCX5.delete(luotId);
+  else collapsedSuaLuotIdsCX5.add(luotId);
+  renderSuaLuotCX5();
+}
+window.toggleThuGonSuaLuotCX5 = toggleThuGonSuaLuotCX5;
+
+function renderLuoiBaoSuaLuotCX5_(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return "";
+  const blocksHtml = [];
+  const totalBlocks = Math.ceil(rows.length / 10);
+  const renderCell_ = (r, sttNum) => {
+    const actionHtml = r.daDongBo
+      ? '<span class="cx5-pallet-lock" title="Đã đồng bộ"><i class="ti ti-lock"></i></span>'
+      : '<button type="button" class="cx5-pallet-del cx5-pallet-del--right" onclick="xoaDongTrongLuotCX5(' + r.seq + ')" title="Xóa bao này" aria-label="Xóa"><i class="ti ti-trash"></i></button>';
+    return '<div class="cx5-pallet-cell">' +
+      '<span class="cx5-pallet-stt">' + sttNum + '</span>' +
+      '<span class="cx5-pallet-val">' + Number(r.kg || 0).toFixed(1) + '</span>' +
+      actionHtml +
+    '</div>';
+  };
+  for (let bStart = 0; bStart < rows.length; bStart += 10) {
+    const slice = rows.slice(bStart, bStart + 10);
+    const leftLen = Math.ceil(slice.length / 2);
+    const leftCol = slice.slice(0, leftLen).map((r, i) => renderCell_(r, bStart + i + 1)).join("");
+    const rightCol = slice.slice(leftLen).map((r, i) => renderCell_(r, bStart + leftLen + i + 1)).join("");
+    const tierLbl = totalBlocks > 1 ? '<div class="cx5-pallet-tier-lbl">Tầng ' + (Math.floor(bStart / 10) + 1) + '</div>' : '';
+    blocksHtml.push(
+      '<div class="cx5-pallet-block">' +
+        tierLbl +
+        '<div class="cx5-pallet-grid">' +
+          '<div class="cx5-pallet-col">' + leftCol + '</div>' +
+          '<div class="cx5-pallet-col">' + rightCol + '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+  return '<div class="cx5-sl-lot-body">' + blocksHtml.join("") + '</div>';
+}
 
 function quayLaiDcTuSuaKhoCX5() {
   const k = suaNhieuLuotKeyCX5;
@@ -1857,33 +1902,30 @@ function renderSuaLuotCX5() {
         '<div class="cx5-dc-banner ' + deltaCls + '" style="margin-bottom:8px;padding:7px 10px;font-size:12.5px;"><i class="ti ' + deltaIcon + '"></i><span>' + deltaTxt + '</span></div>';
     }
 
-    // Hiển thị ĐẦY ĐỦ tất cả các lượt nhập của quy cách
+    // Hiển thị ĐẦY ĐỦ tất cả các lượt nhập của quy cách dạng lưới 2 cột Pallet (mở sẵn + nút thu gọn tùy chỉnh)
     if (box) {
       box.innerHTML = thuTuLuot.map(lid => {
         const lRows = luotMap.get(lid);
         const lKg = Math.round(lRows.reduce((s, r) => s + (Number(r.kg) || 0), 0) * 10) / 10;
         const allSynced = lRows.every(r => r.daDongBo);
         const isTarget = thuTuLuot.length >= 2 && lid === luotDangSuaCX5;
+        const isCollapsed = collapsedSuaLuotIdsCX5.has(lid);
 
-        const chips = lRows.map(r => {
-          if (r.daDongBo) {
-            return '<span class="cx5-dc-chip is-synced"><span>' + r.kg + '</span><i class="ti ti-lock" style="font-size:13px"></i></span>';
-          }
-          return '<span class="cx5-dc-chip"><span>' + r.kg + '</span>' +
-            '<button type="button" class="cx5-dc-chip-del" onclick="xoaDongTrongLuotCX5(' + r.seq + ')" title="Xóa bao này" aria-label="Xóa"><i class="ti ti-x"></i></button>' +
-          '</span>';
-        }).join("");
-
-        const rightHead = allSynced
+        const rightAction = allSynced
           ? '<span style="font-size:11.5px;font-weight:700;color:var(--success);display:inline-flex;align-items:center;gap:3px;"><i class="ti ti-lock"></i> Đã ĐB</span>'
-          : '<button type="button" class="cx5-sl-lot-btn-qc" onclick="moDoiQCLuotCX5(' + lid + ')"><i class="ti ti-pencil"></i> Sửa QC</button>';
+          : '<button type="button" class="cx5-sl-lot-btn-qc" onclick="event.stopPropagation();moDoiQCLuotCX5(' + lid + ')"><i class="ti ti-pencil"></i> Sửa QC</button>';
+
+        const toggleBtn =
+          '<button type="button" class="cx5-sl-lot-toggle" onclick="toggleThuGonSuaLuotCX5(' + lid + ', event)" title="' + (isCollapsed ? 'Mở rộng lượt' : 'Thu gọn lượt') + '" aria-label="' + (isCollapsed ? 'Mở rộng' : 'Thu gọn') + '">' +
+            '<i class="ti ti-chevron-down' + (isCollapsed ? '' : ' open') + '"></i>' +
+          '</button>';
 
         return '<div class="cx5-sl-lot-card' + (isTarget ? ' is-target' : '') + '">' +
-          '<div class="cx5-sl-lot-head">' +
+          '<div class="cx5-sl-lot-head is-clickable' + (isCollapsed ? ' is-collapsed' : '') + '" onclick="toggleThuGonSuaLuotCX5(' + lid + ', event)">' +
             '<div><span class="cx5-sl-lot-title">Lượt ' + lid + '</span><span class="cx5-sl-lot-meta">· ' + lRows.length + ' bao · ' + lKg.toFixed(1) + ' kg</span></div>' +
-            rightHead +
+            '<div class="cx5-sl-lot-head-right">' + rightAction + toggleBtn + '</div>' +
           '</div>' +
-          '<div class="cx5-dc-chips-wrap">' + chips + '</div>' +
+          (isCollapsed ? '' : renderLuoiBaoSuaLuotCX5_(lRows)) +
         '</div>';
       }).join("");
     }
@@ -1948,19 +1990,17 @@ function renderSuaLuotCX5() {
 
   if (box) {
     const lKg = Math.round(rows.reduce((s, r) => s + (Number(r.kg) || 0), 0) * 10) / 10;
-    const chips = rows.map(r => {
-      if (r.daDongBo) {
-        return '<span class="cx5-dc-chip is-synced"><span>' + r.kg + '</span><i class="ti ti-lock" style="font-size:13px"></i></span>';
-      }
-      return '<span class="cx5-dc-chip"><span>' + r.kg + '</span>' +
-        '<button type="button" class="cx5-dc-chip-del" onclick="xoaDongTrongLuotCX5(' + r.seq + ')" title="Xóa bao này" aria-label="Xóa"><i class="ti ti-x"></i></button>' +
-      '</span>';
-    }).join("");
+    const isCollapsed = collapsedSuaLuotIdsCX5.has(luotDangSuaCX5);
+    const toggleBtn =
+      '<button type="button" class="cx5-sl-lot-toggle" onclick="toggleThuGonSuaLuotCX5(' + luotDangSuaCX5 + ', event)" title="' + (isCollapsed ? 'Mở rộng lượt' : 'Thu gọn lượt') + '" aria-label="' + (isCollapsed ? 'Mở rộng' : 'Thu gọn') + '">' +
+        '<i class="ti ti-chevron-down' + (isCollapsed ? '' : ' open') + '"></i>' +
+      '</button>';
     box.innerHTML = '<div class="cx5-sl-lot-card">' +
-      '<div class="cx5-sl-lot-head">' +
+      '<div class="cx5-sl-lot-head is-clickable' + (isCollapsed ? ' is-collapsed' : '') + '" onclick="toggleThuGonSuaLuotCX5(' + luotDangSuaCX5 + ', event)">' +
         '<div><span class="cx5-sl-lot-title">Lượt ' + luotDangSuaCX5 + '</span><span class="cx5-sl-lot-meta">· ' + rows.length + ' bao · ' + lKg.toFixed(1) + ' kg</span></div>' +
+        '<div class="cx5-sl-lot-head-right">' + toggleBtn + '</div>' +
       '</div>' +
-      '<div class="cx5-dc-chips-wrap">' + chips + '</div>' +
+      (isCollapsed ? '' : renderLuoiBaoSuaLuotCX5_(rows)) +
     '</div>';
   }
 }
@@ -2033,6 +2073,7 @@ function themKgVaoLuotCX5() {
   const first = rows[0];
   seqCX5 += 1;
   phienCX5.push({ seq: seqCX5, msp: first.msp, ten: first.ten, vung: first.vung || "NORMAL", bao: 1, kg, luot: luotDangSuaCX5, thoiGian: new Date(), daDongBo: false });
+  collapsedSuaLuotIdsCX5.delete(luotDangSuaCX5);
   luuPhienDoDangCX5();
   renderBangChiTietCX5();
   renderBangTongHopCX5();
@@ -2353,6 +2394,7 @@ function moSuaLuotKhoDoiChieuCX5(key) {
   if (rows.length === 0) { showCanhBaoCX5("Chưa có lượt Kho nào cho quy cách này"); return; }
   suaNhieuLuotKeyCX5 = key;
   luotDangSuaCX5 = rows[rows.length - 1].luot;
+  collapsedSuaLuotIdsCX5.clear();
   const wrapDoiQc = document.getElementById("cx5-sl-doi-qc-wrap");
   if (wrapDoiQc) wrapDoiQc.style.display = "none";
   const hint = document.getElementById("cx5-sl-doi-qc-hint");
