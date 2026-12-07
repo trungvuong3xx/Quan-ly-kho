@@ -372,11 +372,16 @@ function capNhatNutDongBoTrucTiepCX5() {
 function quayVeFormCX5() {
   closeDropdownCX5();
   closeDropdownKgCX5();
+  const loaiList = document.getElementById("cx5-loai-list");
+  if (loaiList) loaiList.style.display = "none";
   if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
   document.getElementById("cx5-nhap").style.display = "none";
   document.getElementById("cx5-doichieu").style.display = "none";
   document.getElementById("cx5-tongkg").style.display = "none";
   document.getElementById("cx5-form").style.display = "block";
+  if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+    window.scrollTo(0, 0);
+  }
 }
 window.quayVeFormCX5 = quayVeFormCX5;
 

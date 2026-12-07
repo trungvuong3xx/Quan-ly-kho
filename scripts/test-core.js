@@ -955,5 +955,44 @@ test('BTP & Camera Modules (v2.73): đồng bộ Đợt góc camera khi xóa log
   assert.strictEqual(sb.window.expandedBTPGroups.has('2_EM_100'), true, 'Phải ánh xạ lại key accordion đã mở theo số đợt mới');
 });
 
+// 22. CX5 Nhập SX: có nút Đổi loại / Mới để quay về form chọn loại mà không phải thoát app (v2.74)
+test('CX5 Nhập SX (v2.74): có nút Đổi loại / Mới gọi quayVeFormCX5 và ẩn các màn hình con sạch sẽ', () => {
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+
+  const nhapSxBlock = htmlSrc.match(/<div class="kq-actions" id="cx5-actions-nhapsx">[\s\S]*?<\/div>/);
+  assert.ok(nhapSxBlock, 'Không tìm thấy vùng thao tác #cx5-actions-nhapsx');
+  assert.ok(
+    nhapSxBlock[0].includes('onclick="quayVeFormCX5()"') && nhapSxBlock[0].includes('Đổi loại'),
+    'Vùng #cx5-actions-nhapsx thiếu nút Đổi loại gọi quayVeFormCX5()'
+  );
+
+  const fnMatch = cx5Src.match(/function quayVeFormCX5\(\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'Không tìm thấy hàm quayVeFormCX5() trong cx5.js');
+
+  const els = {
+    'cx5-loai-list': { style: { display: 'block' } },
+    'cx5-nhap': { style: { display: 'block' } },
+    'cx5-doichieu': { style: { display: 'block' } },
+    'cx5-tongkg': { style: { display: 'block' } },
+    'cx5-form': { style: { display: 'none' } }
+  };
+  let closedQc = false, closedKg = false, closedBp = false, scrolled = false;
+  const sb = {
+    closeDropdownCX5: () => { closedQc = true; },
+    closeDropdownKgCX5: () => { closedKg = true; },
+    dongBanPhimCX5: () => { closedBp = true; },
+    document: { getElementById: id => els[id] || null },
+    window: { scrollTo: () => { scrolled = true; } }
+  };
+  vm.runInNewContext(fnMatch[0] + '; quayVeFormCX5();', sb);
+  assert.strictEqual(els['cx5-form'].style.display, 'block', 'quayVeFormCX5 phải hiện lại #cx5-form');
+  assert.strictEqual(els['cx5-nhap'].style.display, 'none', 'quayVeFormCX5 phải ẩn #cx5-nhap');
+  assert.strictEqual(els['cx5-doichieu'].style.display, 'none', 'quayVeFormCX5 phải ẩn #cx5-doichieu');
+  assert.strictEqual(els['cx5-tongkg'].style.display, 'none', 'quayVeFormCX5 phải ẩn #cx5-tongkg');
+  assert.strictEqual(els['cx5-loai-list'].style.display, 'none', 'quayVeFormCX5 phải đóng #cx5-loai-list');
+  assert.ok(closedQc && closedKg && closedBp && scrolled, 'quayVeFormCX5 phải đóng dropdown, bàn phím ảo và cuộn lên đầu');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);
