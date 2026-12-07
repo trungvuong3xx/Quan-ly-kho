@@ -1143,5 +1143,66 @@ test('Virtual Keyboard (v2.75): Enter nổi bật ở PA9/PA12, đổi vị trí
   assert.strictEqual(legitBlocked, false, 'Click hợp lệ vào nút trên trang ở tọa độ khác không được bị chặn nhầm');
 });
 
+// 24. CX5 Đối chiếu (v2.76): popup loại rỗng (Kho=0, SX=0) có nút Xóa dòng & không tính nhầm vào Lệch
+test('CX5 Đối chiếu (v2.76): popup Kho=0 & SX=0 có nút Xóa dòng, xóa được khỏi doiChieuCX5 và không đếm nhầm Lệch', () => {
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+
+  assert.ok(
+    cx5Src.includes('if (kho.bao === 0 && sxTong === 0) { loaiTrangThai = "EMPTY"; }'),
+    'renderDoiChieuCX5 phải tách trạng thái EMPTY cho dòng Kho=0 & SX=0 thay vì đếm nhầm vào LECH'
+  );
+  assert.ok(
+    cx5Src.includes('const coXoaDongRong = !coSuaKho && !coXoaSx && !daDongBoHet && !!doiChieuCX5[key];'),
+    'moDcChiTietCX5 thiếu biến điều kiện coXoaDongRong cho popup trống'
+  );
+
+  // Kiểm chứng VM thực thi moDcChiTietCX5 + xoaHangDoiChieuCX5ByB64 cho dòng 0.0 / 0.0
+  const fnGiaiMa = cx5Src.match(/function giaiMaKeyB64CX5_\(keyB64\)\s*\{[\s\S]*?\n\}/);
+  const fnXoa = cx5Src.match(/function xoaHangDoiChieuCX5ByB64\(keyB64\)\s*\{[\s\S]*?\n\}/);
+  const fnMo = cx5Src.match(/function moDcChiTietCX5\(key\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnGiaiMa && fnXoa && fnMo, 'Không trích xuất đủ các hàm popup Đối chiếu CX5');
+
+  const key = 'MSP01|400d/18 Nâu LH Nâu';
+  const titleEl = { textContent: '' };
+  const bodyEl = { innerHTML: '' };
+  const overlayEl = { classList: { add() {}, remove() {} } };
+  let confirmMsg = '', saved = false, rendered = false, closed = false;
+  const sb = {
+    dcChiTietKeyHienTaiCX5: null,
+    doiChieuCX5: { [key]: { msp: 'MSP01', ten: '400d/18 Nâu LH Nâu', sxEntries: [] } },
+    doiChieuMoKhoaCX5: {},
+    tomTatCX5: () => ({}),
+    laQCBaoKhoaDoiChieuCX5_: () => false,
+    showCanhBaoCX5: () => {},
+    luuPhienDoDangCX5: () => { saved = true; },
+    renderDoiChieuCX5: () => { rendered = true; },
+    dongDcChiTietCX5: () => { closed = true; },
+    moXacNhanCX5: (msg, onOk) => { confirmMsg = msg; onOk(); },
+    btoa: s => Buffer.from(s, 'utf8').toString('base64'),
+    atob: s => Buffer.from(s, 'base64').toString('utf8'),
+    encodeURIComponent, decodeURIComponent, Array, Math,
+    document: {
+      getElementById: id => {
+        if (id === 'cx5-dcc-tieude') return titleEl;
+        if (id === 'cx5-dcc-noidung') return bodyEl;
+        if (id === 'cx5-overlay-dc-chitiet') return overlayEl;
+        return null;
+      }
+    }
+  };
+  vm.runInNewContext(fnGiaiMa[0] + '\n' + fnXoa[0] + '\n' + fnMo[0], sb);
+  sb.moDcChiTietCX5(key);
+  assert.ok(bodyEl.innerHTML.includes('Chưa có số liệu Kho và Sản xuất'), 'Popup phải hiển thị banner chưa có số liệu');
+  assert.ok(
+    bodyEl.innerHTML.includes('xoaHangDoiChieuCX5ByB64(') && bodyEl.innerHTML.includes('Xóa dòng'),
+    'Popup dòng trống phải có nút Xóa dòng gọi xoaHangDoiChieuCX5ByB64'
+  );
+
+  sb.xoaHangDoiChieuCX5ByB64(sb.btoa(encodeURIComponent(key)));
+  assert.ok(confirmMsg.includes('Xóa dòng trống'), 'Hộp thoại xác nhận phải hiện thông báo xóa dòng trống');
+  assert.strictEqual(key in sb.doiChieuCX5, false, 'Sau khi xác nhận phải xóa key khỏi doiChieuCX5');
+  assert.ok(saved && rendered && closed, 'Sau khi xóa phải lưu phiên, render lại bảng Đối chiếu và đóng popup');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

@@ -2397,7 +2397,8 @@ function renderDoiChieuCX5() {
     if ((kho.baoDaDongBo || 0) > 0) coDaDongBoGi = true;
 
     let loaiTrangThai = "OTHER";
-    if (kho.bao === 0 && sxTong > 0) { loaiTrangThai = "SX_ONLY"; countSxOnly++; }
+    if (kho.bao === 0 && sxTong === 0) { loaiTrangThai = "EMPTY"; }
+    else if (kho.bao === 0 && sxTong > 0) { loaiTrangThai = "SX_ONLY"; countSxOnly++; }
     else if (kho.bao > 0 && sxTong === 0) { loaiTrangThai = "KHO_ONLY"; countKhoOnly++; }
     else if (khop) { loaiTrangThai = "KHOP"; countKhop++; }
     else { loaiTrangThai = "LECH"; countLech++; }
@@ -2579,14 +2580,19 @@ function xoaHangDoiChieuCX5ByB64(keyB64) {
     return;
   }
   const dc = doiChieuCX5[realKey];
-  if (!dc || !Array.isArray(dc.sxEntries) || dc.sxEntries.length === 0) return;
-  const soLan = dc.sxEntries.length;
-  const tongKg = Math.round(dc.sxEntries.reduce((s, v) => s + v, 0) * 10) / 10;
+  if (!dc) return;
+  const sxList = Array.isArray(dc.sxEntries) ? dc.sxEntries : [];
+  const soLan = sxList.length;
+  if (soLan === 0 && kho.bao > 0) return;
   const ten = dc.ten || kho.ten || realKey;
+  const msg = soLan > 0
+    ? ("Xóa toàn bộ " + soLan + " lần báo SX (" + (Math.round(sxList.reduce((s, v) => s + v, 0) * 10) / 10).toFixed(1) + " kg) của " + ten + "?")
+    : ("Xóa dòng trống \"" + ten + "\" khỏi danh sách đối chiếu?");
   moXacNhanCX5(
-    "Xóa toàn bộ " + soLan + " lần báo SX (" + tongKg.toFixed(1) + " kg) của " + ten + "?",
+    msg,
     () => {
       delete doiChieuCX5[realKey];
+      delete doiChieuMoKhoaCX5[realKey];
       luuPhienDoDangCX5();
       renderDoiChieuCX5();
       dongDcChiTietCX5();
@@ -2730,6 +2736,7 @@ function moDcChiTietCX5(key) {
   } else {
     const coSuaKho = kho.bao > 0 && !daDongBoHet;
     const coXoaSx = sxEntries.length > 0;
+    const coXoaDongRong = !coSuaKho && !coXoaSx && !daDongBoHet && !!doiChieuCX5[key];
     let footerBtns = "";
     if (daDongBoHet && daMoKhoaThuCong) {
       footerBtns =
@@ -2757,6 +2764,12 @@ function moDcChiTietCX5(key) {
         '<div class="row">' +
           '<button type="button" class="kq-btn kq-btn--new" onclick="dongDcChiTietCX5()">Đóng</button>' +
           '<button type="button" class="kq-btn kq-btn--danger" onclick="xoaHangDoiChieuCX5ByB64(\'' + keyB64 + '\')"><i class="ti ti-trash"></i> Xóa SX</button>' +
+        '</div>';
+    } else if (coXoaDongRong) {
+      footerBtns =
+        '<div class="row">' +
+          '<button type="button" class="kq-btn kq-btn--new" onclick="dongDcChiTietCX5()">Đóng</button>' +
+          '<button type="button" class="kq-btn kq-btn--danger" onclick="xoaHangDoiChieuCX5ByB64(\'' + keyB64 + '\')"><i class="ti ti-trash"></i> Xóa dòng</button>' +
         '</div>';
     } else {
       footerBtns = '<button type="button" class="kq-btn kq-btn--new" onclick="dongDcChiTietCX5()">Đóng</button>';
