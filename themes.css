@@ -685,11 +685,6 @@ html[data-theme="light"][data-skin="pa7"] .cx5-pl-card {
   border: 2px solid #111827;
   box-shadow: 3px 3px 0 #111827;
 }
-html[data-theme="light"][data-skin="pa7"] .cx5-pl-chip.active {
-  background: #fde047;
-  color: #111827;
-  border: 2px solid #111827;
-}
 html[data-theme="light"][data-skin="pa8"] .cx5-pl-card {
   background: rgba(255, 255, 255, 0.88);
   border: 1.5px solid rgba(255, 255, 255, 0.92);
@@ -702,7 +697,6 @@ html[data-theme="light"][data-skin="pa12"] .cx5-pl-card {
   border-radius: 4px;
   border-left: 3px solid #00b4d8;
 }
-html[data-theme="light"][data-skin="pa12"] .cx5-pl-strip,
 html[data-theme="light"][data-skin="pa12"] .cx5-pl-head-btn,
 html[data-theme="light"][data-skin="pa12"] .cx5-pl-src-btn {
   border-radius: 4px;

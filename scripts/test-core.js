@@ -807,30 +807,29 @@ test('Virtual Keyboard P2: 1 Tay Trái/Phải, cache chiều cao panel, CSS cont
   vk.close({ skipBlur: true });
 });
 
-// 18. Trang Tổng kg pallet CX5 (v2.69): P0 sửa logic, P1 UI/UX compact + Smart Match + Expand, P2 cache 30s
-test('Tổng kg pallet CX5 (v2.69): bỏ dòng chết, bảo vệ pallet đủ 10, đồng bộ KPI/lọc/nút sync, cache 30s', () => {
+// 18. Trang Tổng kg pallet CX5 (v2.69/v2.77): bỏ dòng chết, bảo vệ pallet đủ 10, nút làm mới & sync thông minh, cache 30s
+test('Tổng kg pallet CX5 (v2.69/v2.77): bỏ dòng chết, bảo vệ pallet đủ 10, nút làm mới & sync thông minh, cache 30s', () => {
   const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
 
-  // a) HTML có đủ khung KPI, bộ lọc, nút Làm mới & nhảy xuống Tổng kết
+  // a) HTML giữ nút Làm mới, bỏ nút Tổng kết ở header, giữ bảng #cx5-box-tongket
   assert.ok(htmlSrc.includes('id="cx5-pl-refresh-btn"'), 'Thiếu nút làm mới ứng viên ngày cũ');
-  assert.ok(htmlSrc.includes('id="cx5-tongkg-summary"'), 'Thiếu khu vực KPI tổng hợp');
-  assert.ok(htmlSrc.includes('id="cx5-tongkg-filters"'), 'Thiếu khu vực chip lọc nhanh');
-  assert.ok(htmlSrc.includes('id="cx5-box-tongket"'), 'Thiếu neo #cx5-box-tongket để cuộn nhanh');
+  assert.ok(!htmlSrc.includes('cuonXuongTongKetCX5()'), 'Phải bỏ nút Tổng kết ở góc phải tiêu đề');
+  assert.ok(!htmlSrc.includes('id="cx5-tongkg-summary"') && !htmlSrc.includes('id="cx5-tongkg-filters"'), 'Phải bỏ dải KPI và hàng chip lọc gây rối đầu trang');
+  assert.ok(htmlSrc.includes('id="cx5-box-tongket"'), 'Thiếu #cx5-box-tongket cho Bảng Tổng kết');
 
   // b) P0: Bỏ dòng chết "Không có ngày cũ", không hiện ứng viên ghép trên pallet đã đủ >=10 bao, có nút Thử lại, nút sync thông minh
-  assert.ok(!cx5Src.includes("'Không có ngày cũ'"), 'Vẫn còn dòng chết Không có ngày cũ trên thẻ pallet');
+  assert.ok(!cx5Src.includes("'Không có ngày cũ'") && !cx5Src.includes('"Không có ngày cũ"'), 'Vẫn còn dòng chết Không có ngày cũ trên thẻ pallet');
   assert.ok(cx5Src.includes('const hasOld = !daDuGoc && Array.isArray(d.cu) && d.cu.length > 0;'), 'Thiếu khóa chống hiển thị ứng viên ghép trên pallet đã đủ 10 bao');
   assert.ok(cx5Src.includes('taiLaiUngVienGhepCX5(true)'), 'Thiếu nút Thử lại khi mất mạng tải ngày cũ');
   assert.ok(cx5Src.includes('function capNhatNutDongBoGhepCX5()'), 'Thiếu hàm cập nhật thông minh nút Đồng bộ LSC5');
   assert.ok(cx5Src.includes("btnGhep.classList.add(\"is-done\")"), 'Thiếu trạng thái is-done khi đã đồng bộ sạch LSC5');
 
-  // c) P1: Thẻ mở rộng xem lưới bao, Smart Match tròn 10, vùng chạm rộng, CSS .cx5-pl-* chuẩn theme
+  // c) Thẻ mở rộng xem lưới bao hôm nay & CSS .cx5-pl-* sạch gọn không progress bar
   assert.ok(cx5Src.includes('function toggleChiTietPalletTongKgCX5('), 'Thiếu hàm xổ lưới bao chi tiết trên thẻ pallet');
   assert.ok(cx5Src.includes('function renderLuoiBaoPalletChiDocCX5_('), 'Thiếu lưới 2 cột chỉ đọc cho thẻ pallet');
-  assert.ok(cx5Src.includes('Tròn 10'), 'Thiếu gợi ý Smart Match Tròn 10');
-  assert.ok(cssSrc.includes('.cx5-pl-card') && cssSrc.includes('.cx5-pl-cand-row') && cssSrc.includes('.cx5-pl-strip'), 'Thiếu CSS .cx5-pl-* trong style.css');
+  assert.ok(cssSrc.includes('.cx5-pl-card') && cssSrc.includes('.cx5-pl-cand-row') && !cssSrc.includes('.cx5-pl-bar-fill'), 'CSS .cx5-pl-* phải gọn sạch và bỏ progress bar');
 
   // d) P2: Cache nhẹ ứng viên ngày cũ 30s & tự hủy cache sau đồng bộ/ẩn ứng viên
   assert.ok(cx5Src.includes('UNG_VIEN_CACHE_TTL_MS = 30000'), 'Thiếu hằng số TTL cache 30s');
@@ -850,8 +849,8 @@ test('Tổng kg pallet CX5 (v2.69): bỏ dòng chết, bảo vệ pallet đủ 1
   assert.strictEqual(sb.formatBagPreviewCX5_(mk([50, 51, 52, 53, 54, 55.5, 56, 57, 58, 59])), '50.0-55.5');
 });
 
-// 19. Tổng kg pallet PA1 (v2.70): Preload khi vào CX5, chi tiết bao ngày cũ 0ms inline, danh sách phẳng thu gọn theo tab
-test('Tổng kg pallet PA1 (v2.70): Preload khi vào CX5, GAS đính sẵn nguon/preview, xổ bao ngày cũ 0ms & PA A', () => {
+// 19. Tổng kg pallet (v2.70/v2.77): Preload khi vào CX5, GAS đính sẵn nguon/preview, box thả xuống chi tiết bao ngày cũ 0ms
+test('Tổng kg pallet (v2.70/v2.77): Preload khi vào CX5, GAS đính sẵn nguon/preview & box thả xuống chi tiết bao 0ms', () => {
   const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
   const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   const gasLsc5 = fs.readFileSync(path.join(ROOT, 'appscript_cx5', '02_LSC5.js'), 'utf8');
@@ -867,12 +866,10 @@ test('Tổng kg pallet PA1 (v2.70): Preload khi vào CX5, GAS đính sẵn nguon
   assert.ok(cx5Src.includes('function preloadUngVienNgayCuCX5('), 'cx5.js thiếu hàm preloadUngVienNgayCuCX5');
   assert.ok(cx5Src.includes('UNG_VIEN_PRELOAD_LS_KEY'), 'Thiếu lưu preload cache vào localStorage');
 
-  // c) PA1 (PA A): Tab "Có ngày cũ" tự bung, tab "Tất cả" thu gọn thành dải .cx5-pl-old-trigger; xem chi tiết bao ngày cũ inline 0ms
-  assert.ok(cx5Src.includes('function laDanhSachNgayCuDangMoCX5_('), 'Thiếu logic đóng/mở theo tab PA1');
-  assert.ok(cx5Src.includes('function toggleNgayCuPalletCX5('), 'Thiếu hàm toggle danh sách ngày cũ trên thẻ');
+  // c) Box thả xuống chi tiết từng bao ngày cũ 0ms ngay dưới dòng (không chờ popup)
   assert.ok(cx5Src.includes('function toggleChiTietNgayCuCX5('), 'Thiếu hàm xem chi tiết từng bao ngày cũ inline 0ms');
   assert.ok(cx5Src.includes('function renderChiTietNgayCuInlineCX5_('), 'Thiếu renderer chi tiết bao ngày cũ inline');
-  assert.ok(cssSrc.includes('.cx5-pl-old-trigger') && cssSrc.includes('.cx5-pl-cand-detail') && cssSrc.includes('.cx5-pl-kg-chip'), 'Thiếu CSS PA1 phẳng & chi tiết bao inline');
+  assert.ok(cssSrc.includes('.cx5-pl-src-btn') && cssSrc.includes('.cx5-pl-cand-detail') && cssSrc.includes('.cx5-pl-kg-chip'), 'Thiếu CSS nút kg ngày cũ & box thả xuống chi tiết bao');
 
   // d) Kiểm chứng hàm taoPreviewKgLSC5_ ở backend GAS khớp 100% với frontend
   const gasFn = gasLsc5.match(/function taoPreviewKgLSC5_\(kgList\)\s*\{[\s\S]*?\n\}/);
@@ -1202,6 +1199,31 @@ test('CX5 Đối chiếu (v2.76): popup Kho=0 & SX=0 có nút Xóa dòng, xóa �
   assert.ok(confirmMsg.includes('Xóa dòng trống'), 'Hộp thoại xác nhận phải hiện thông báo xóa dòng trống');
   assert.strictEqual(key in sb.doiChieuCX5, false, 'Sau khi xác nhận phải xóa key khỏi doiChieuCX5');
   assert.ok(saved && rendered && closed, 'Sau khi xóa phải lưu phiên, render lại bảng Đối chiếu và đóng popup');
+});
+
+// 25. Tổng kg pallet bản gốc + box thả xuống 0ms (v2.77): gom nhóm cùng QC & trong mỗi nhóm xếp nhập trước nằm trên -> dưới
+test('Tổng kg pallet (v2.77): gom nhóm theo QC, nhập trước nằm trên -> dưới trong nhóm, bỏ dòng Không có ngày cũ', () => {
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const fnSort = cx5Src.match(/function sapXepKeysTongKgTheoQCCX5_\(dataMap\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnSort, 'Không tìm thấy hàm sapXepKeysTongKgTheoQCCX5_ trong cx5.js');
+
+  const sb = { Object, Map, String, isFinite };
+  vm.runInNewContext(fnSort[0], sb);
+
+  // Giả lập dữ liệu bị trộn thứ tự lượt (nhập 5.5mm lượt 1, 330Đen lượt 2, 5.5mm lượt 5, 330Đen lượt 4, 5.5mm lượt 3)
+  const sample = {
+    'B|330Den|1': { msp: 'B', ten: '330Đen', homNay: { luot: 4 } },
+    'A|5.5mm|2':  { msp: 'A', ten: '5.5mm XĐ', homNay: { luot: 5 } },
+    'A|5.5mm|0':  { msp: 'A', ten: '5.5mm XĐ', homNay: { luot: 1 } },
+    'B|330Den|0': { msp: 'B', ten: '330Đen', homNay: { luot: 2 } },
+    'A|5.5mm|1':  { msp: 'A', ten: '5.5mm XĐ', homNay: { luot: 3 } }
+  };
+  const out = Array.from(sb.sapXepKeysTongKgTheoQCCX5_(sample));
+  assert.deepStrictEqual(
+    out,
+    ['A|5.5mm|0', 'A|5.5mm|1', 'A|5.5mm|2', 'B|330Den|0', 'B|330Den|1'],
+    'Phải gom các thẻ cùng QC liền nhau và trong mỗi nhóm xếp lượt nhập trước nằm trên -> nhập sau nằm dưới'
+  );
 });
 
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);

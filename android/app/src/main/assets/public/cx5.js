@@ -74,9 +74,7 @@ let tongKetPhienCX5 = [];
 let dangTaiUngVienCX5 = false;
 let loiTaiUngVienCX5 = false;
 let tokenUngVienCX5 = 0;
-let boLocTongKgCX5 = "all"; // "all" | "has_old" | "need" | "full"
 const expandedPalletKeysCX5 = new Set();
-const expandedOldCardKeysCX5 = new Set();
 const expandedCandDetailCX5 = new Set();
 const nguonGocCacheCX5 = {};
 const UNG_VIEN_CACHE_TTL_MS = 30000;
@@ -657,9 +655,7 @@ function batDauPhienMoiCX5() {
   tongKetPhienCX5 = [];
   dangTaiUngVienCX5 = false;
   loiTaiUngVienCX5 = false;
-  boLocTongKgCX5 = "all";
   expandedPalletKeysCX5.clear();
-  expandedOldCardKeysCX5.clear();
   expandedCandDetailCX5.clear();
   xoaCacheUngVienCX5_(true);
 
@@ -3749,20 +3745,6 @@ function taiLaiUngVienGhepCX5(forceRefresh) {
 }
 window.taiLaiUngVienGhepCX5 = taiLaiUngVienGhepCX5;
 
-function cuonXuongTongKetCX5() {
-  const el = document.getElementById("cx5-box-tongket");
-  if (el && typeof el.scrollIntoView === "function") {
-    try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { el.scrollIntoView(); }
-  }
-}
-window.cuonXuongTongKetCX5 = cuonXuongTongKetCX5;
-
-function chonBoLocTongKgCX5(loai) {
-  boLocTongKgCX5 = loai || "all";
-  renderTongKgCX5();
-}
-window.chonBoLocTongKgCX5 = chonBoLocTongKgCX5;
-
 function toggleChiTietPalletTongKgCX5(b64Key, ev) {
   if (ev && ev.stopPropagation) ev.stopPropagation();
   try {
@@ -3774,30 +3756,56 @@ function toggleChiTietPalletTongKgCX5(b64Key, ev) {
 }
 window.toggleChiTietPalletTongKgCX5 = toggleChiTietPalletTongKgCX5;
 
-// Phương án A (PA1): Ở tab "Có ngày cũ" tự bung sẵn; ở các tab khác mặc định thu gọn (bấm để bung/đóng)
-function laDanhSachNgayCuDangMoCX5_(key) {
-  if (boLocTongKgCX5 === "has_old") {
-    return !expandedOldCardKeysCX5.has("closed:" + key);
-  }
-  return expandedOldCardKeysCX5.has(key);
-}
+// Gom nhóm theo cùng Quy cách (msp|ten); trong mỗi nhóm xếp cái nhập trước nằm trên -> nhập sau nằm dưới
+function sapXepKeysTongKgTheoQCCX5_(dataMap) {
+  const rawKeys = Object.keys(dataMap || {});
+  if (rawKeys.length <= 1) return rawKeys;
 
-function toggleNgayCuPalletCX5(b64Key, ev) {
-  if (ev && ev.stopPropagation) ev.stopPropagation();
-  try {
-    const key = decodeURIComponent(atob(b64Key));
-    if (boLocTongKgCX5 === "has_old") {
-      const ck = "closed:" + key;
-      if (expandedOldCardKeysCX5.has(ck)) expandedOldCardKeysCX5.delete(ck);
-      else expandedOldCardKeysCX5.add(ck);
-    } else {
-      if (expandedOldCardKeysCX5.has(key)) expandedOldCardKeysCX5.delete(key);
-      else expandedOldCardKeysCX5.add(key);
-    }
-    renderTongKgCX5();
-  } catch (e) {}
+  const rawIdxMap = new Map();
+  rawKeys.forEach(function (k, i) { rawIdxMap.set(k, i); });
+
+  const layThuTuNhap = function (k) {
+    const d = dataMap[k];
+    const hn = d && d.homNay;
+    if (hn && typeof hn.luot === "number" && isFinite(hn.luot)) return hn.luot;
+    if (hn && typeof hn.row === "number" && isFinite(hn.row)) return 1000000 + hn.row;
+    return 2000000 + (rawIdxMap.get(k) || 0);
+  };
+
+  const groupsMap = new Map();
+  rawKeys.forEach(function (k) {
+    const d = dataMap[k] || {};
+    const qcKey = String(d.msp || "").trim() + "|" + String(d.ten || "").trim();
+    if (!groupsMap.has(qcKey)) groupsMap.set(qcKey, []);
+    groupsMap.get(qcKey).push(k);
+  });
+
+  const groups = [];
+  groupsMap.forEach(function (keysInGroup) {
+    keysInGroup.sort(function (ka, kb) {
+      const oa = layThuTuNhap(ka);
+      const ob = layThuTuNhap(kb);
+      if (oa !== ob) return oa - ob;
+      return (rawIdxMap.get(ka) || 0) - (rawIdxMap.get(kb) || 0);
+    });
+    groups.push({
+      firstOrder: layThuTuNhap(keysInGroup[0]),
+      firstIdx: rawIdxMap.get(keysInGroup[0]) || 0,
+      keys: keysInGroup
+    });
+  });
+
+  groups.sort(function (ga, gb) {
+    if (ga.firstOrder !== gb.firstOrder) return ga.firstOrder - gb.firstOrder;
+    return ga.firstIdx - gb.firstIdx;
+  });
+
+  const result = [];
+  groups.forEach(function (g) {
+    g.keys.forEach(function (k) { result.push(k); });
+  });
+  return result;
 }
-window.toggleNgayCuPalletCX5 = toggleNgayCuPalletCX5;
 
 // Bấm vào nút số kg trên dòng ngày cũ -> xổ inline chi tiết từng bao 0ms (fallback tải 1 lần nếu GAS cũ)
 function toggleChiTietNgayCuCX5(b64Key, idx, rowNum, ev) {
@@ -3931,8 +3939,6 @@ function renderLuoiBaoPalletChiDocCX5_(rows) {
 
 function renderTongKgCX5() {
   const container = document.getElementById("cx5-tongkg-list");
-  const summaryEl = document.getElementById("cx5-tongkg-summary");
-  const filtersEl = document.getElementById("cx5-tongkg-filters");
   const refreshBtn = document.getElementById("cx5-pl-refresh-btn");
   if (refreshBtn) {
     const icon = refreshBtn.querySelector("i");
@@ -3940,30 +3946,24 @@ function renderTongKgCX5() {
     refreshBtn.disabled = !!dangTaiUngVienCX5;
   }
 
-  const rawKeys = Object.keys(tongKgDataCX5);
-  if (rawKeys.length === 0) {
-    if (summaryEl) summaryEl.innerHTML = "";
-    if (filtersEl) filtersEl.innerHTML = "";
+  const orderedKeys = sapXepKeysTongKgTheoQCCX5_(tongKgDataCX5);
+  if (orderedKeys.length === 0) {
     if (container) container.innerHTML = '<div class="cx5-pl-empty">Phiên này chưa có quy cách nào được quét</div>';
     renderTongKetPhienTongKgCX5();
     return;
   }
 
-  // Sắp xếp thứ tự thẻ đồng nhất 1-1 với Bảng Tổng kết & Bảng chi tiết (lượt mới nhất lên trên, thẻ chỉ từ Sheet xếp sau)
-  const orderedKeys = rawKeys.slice().sort(function (ka, kb) {
-    const a = tongKgDataCX5[ka];
-    const b = tongKgDataCX5[kb];
-    const la = (a && a.homNay && typeof a.homNay.luot === "number") ? a.homNay.luot : -1;
-    const lb = (b && b.homNay && typeof b.homNay.luot === "number") ? b.homNay.luot : -1;
-    if (la !== lb) return lb - la;
-    return rawKeys.indexOf(ka) - rawKeys.indexOf(kb);
-  });
+  let bannerHtml = "";
+  if (loiTaiUngVienCX5) {
+    bannerHtml =
+      '<div class="cx5-pl-banner cx5-pl-banner--error">' +
+        '<i class="ti ti-cloud-off"></i>' +
+        '<span>Không tải được ứng viên ngày cũ (mất mạng hoặc kết nối chậm).</span>' +
+        '<button type="button" class="cx5-pl-retry-btn" onclick="taiLaiUngVienGhepCX5(true)"><i class="ti ti-refresh"></i> Thử lại</button>' +
+      '</div>';
+  }
 
-  // Tính chỉ số từng thẻ và tổng KPI toàn trang
-  let totalPallets = 0, totalBao = 0, totalKg = 0;
-  let cntHasOld = 0, cntNeed = 0, cntFull = 0;
-
-  const cardsMeta = orderedKeys.map(function (key) {
+  const html = orderedKeys.map(function (key) {
     const d = tongKgDataCX5[key];
     const homNay = d.homNay || { bao: 0, kg: 0 };
     const daDuGoc = homNay.bao >= 10;
@@ -3978,233 +3978,81 @@ function renderTongKgCX5() {
     const isFull = tongBao >= 10;
     // Chỉ hiển thị danh sách ngày cũ khi pallet hôm nay chưa đủ 10 bao (chống tick ghép nhầm vào pallet đã đầy)
     const hasOld = !daDuGoc && Array.isArray(d.cu) && d.cu.length > 0;
-
-    totalPallets++;
-    totalBao += tongBao;
-    totalKg += tongKg;
-    if (hasOld) cntHasOld++;
-    if (isFull) cntFull++;
-    else cntNeed++;
-
-    return {
-      key: key,
-      d: d,
-      homNay: homNay,
-      daDuGoc: daDuGoc,
-      checkedCu: checkedCu,
-      extraBao: extraBao,
-      extraKg: extraKg,
-      tongBao: tongBao,
-      tongKg: tongKg,
-      isFull: isFull,
-      hasOld: hasOld
-    };
-  });
-
-  // Dải tóm tắt 1 dòng siêu gọn (tiết kiệm ~45px đầu trang so với 3 ô hộp to)
-  if (summaryEl) {
-    const isPreloadedReady = !dangTaiUngVienCX5 && !loiTaiUngVienCX5 &&
-      ungVienPreloadCX5.data && ungVienPreloadCX5.dateStr === ngayCX5;
-    const rightStatus = dangTaiUngVienCX5
-      ? '<span class="cx5-pl-strip-state is-loading"><i class="ti ti-loader spin"></i> Đang tải</span>'
-      : (isPreloadedReady ? '<span class="cx5-pl-strip-state is-ready"><i class="ti ti-bolt"></i> Sẵn sàng</span>' : '');
-    summaryEl.innerHTML =
-      '<div class="cx5-pl-strip">' +
-        '<span><b>' + totalPallets + '</b> pl · <b>' + totalBao + '</b> bao · <span class="cx5-pl-strip-kg">' + totalKg.toFixed(1) + ' kg</span></span>' +
-        rightStatus +
-      '</div>';
-  }
-
-  // Tự chuyển về "all" nếu bộ lọc đang chọn không còn thẻ nào (vd vừa ghép xong hết)
-  if (
-    (boLocTongKgCX5 === "has_old" && cntHasOld === 0) ||
-    (boLocTongKgCX5 === "need" && cntNeed === 0) ||
-    (boLocTongKgCX5 === "full" && cntFull === 0)
-  ) {
-    boLocTongKgCX5 = "all";
-  }
-
-  // Hàng chip lọc nhanh 1 chạm
-  if (filtersEl) {
-    const chip = (id, label, count, extraCls) =>
-      '<button type="button" class="cx5-pl-chip' + (boLocTongKgCX5 === id ? ' active' : '') + (extraCls ? ' ' + extraCls : '') +
-      '" onclick="chonBoLocTongKgCX5(\'' + id + '\')">' + label + ' <span>' + count + '</span></button>';
-    filtersEl.innerHTML =
-      '<div class="cx5-pl-filters">' +
-        chip("all", "Tất cả", totalPallets, "") +
-        chip("has_old", "Có ngày cũ", cntHasOld, cntHasOld > 0 ? "has-alert" : "") +
-        chip("need", "Cần ghép", cntNeed, "") +
-        chip("full", "Đủ 10", cntFull, "") +
-      '</div>';
-  }
-
-  let bannerHtml = "";
-  if (loiTaiUngVienCX5) {
-    bannerHtml =
-      '<div class="cx5-pl-banner cx5-pl-banner--error">' +
-        '<i class="ti ti-cloud-off"></i>' +
-        '<span>Không tải được ứng viên ngày cũ (mất mạng hoặc kết nối chậm).</span>' +
-        '<button type="button" class="cx5-pl-retry-btn" onclick="taiLaiUngVienGhepCX5(true)"><i class="ti ti-refresh"></i> Thử lại</button>' +
-      '</div>';
-  }
-
-  const filteredMeta = cardsMeta.filter(function (m) {
-    if (boLocTongKgCX5 === "has_old") return m.hasOld;
-    if (boLocTongKgCX5 === "need") return !m.isFull || m.checkedCu.length > 0;
-    if (boLocTongKgCX5 === "full") return m.isFull;
-    return true;
-  });
-
-  const html = filteredMeta.map(function (m) {
-    const key = m.key;
-    const d = m.d;
-    const homNay = m.homNay;
     const b64Key = btoa(encodeURIComponent(key));
     const hasRows = Array.isArray(homNay.rows) && homNay.rows.length > 0;
     const isExpanded = hasRows && expandedPalletKeysCX5.has(key);
-    const oldOpen = m.hasOld && laDanhSachNgayCuDangMoCX5_(key);
     const bagInfoText = formatBagPreviewCX5_(homNay.rows);
-    const gioShort = homNay.thoiGian
-      ? new Date(homNay.thoiGian).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
-      : "";
 
-    // Chỉ gắn pill khi thật sự có tín hiệu hành động (KHÔNG lặp chữ "Cần ghép" trên mọi thẻ <10)
-    let pillHtml = "";
-    if (m.isFull) {
-      pillHtml = '<span class="cx5-pl-badge cx5-pl-badge--ok"><i class="ti ti-check"></i> Đủ 10</span>';
-    } else if (m.checkedCu.length > 0) {
-      pillHtml = '<span class="cx5-pl-badge cx5-pl-badge--pick">+' + m.extraBao + ' bao</span>';
-    } else if (m.hasOld && !oldOpen) {
-      pillHtml = '<span class="cx5-pl-badge cx5-pl-badge--need">' + d.cu.length + ' ngày cũ</span>';
-    }
+    const tagHtml = isFull
+      ? '<span class="cx5-pl-badge cx5-pl-badge--ok"><i class="ti ti-check"></i> Đủ 10 bao</span>'
+      : '<span class="cx5-pl-badge cx5-pl-badge--need"><i class="ti ti-layers-intersect"></i> Cần ghép</span>';
 
-    const baoLabel = homNay.bao < 10 ? (homNay.bao + '/10 bao') : (homNay.bao + ' bao');
-    const pct = Math.min(100, Math.max(0, Math.round((m.tongBao / 10) * 100)));
-    const barCls = m.isFull ? " is-full" : "";
+    let bottomHtml = "";
+    if (hasOld) {
+      const dsCu = d.cu.map(function (c, idx) {
+        const daChonOKhoiKhac = dangDuocChonODauKhacCX5(c.row, key);
+        const disabled = daChonOKhoiKhac ? " disabled" : "";
+        const hienBao = c.effBao !== undefined ? c.effBao : c.bao;
+        const hienKg = c.effKg !== undefined ? c.effKg : c.kg;
+        const parts = String(c.ngay || "").split("-");
+        const ngayHienThi = parts.length === 3 ? parts[2] + "-" + parts[1] : c.ngay;
+        const detailKey = key + "::" + c.row;
+        const isDetailOpen = expandedCandDetailCX5.has(detailKey);
+        const itemCls = "cx5-pl-cand-item" + (daChonOKhoiKhac ? " is-disabled" : "");
 
-    const metaParts = [];
-    if (bagInfoText) metaParts.push('<span>' + bagInfoText + '</span>');
-    if (gioShort) metaParts.push('<span class="cx5-pl-time">' + gioShort + '</span>');
-    if (typeof homNay.luot === "number") metaParts.push('<span class="cx5-pl-lot-txt">#' + homNay.luot + '</span>');
-    const metaLineHtml = metaParts.length > 0
-      ? '<div class="cx5-pl-sub">' + metaParts.join('<span class="cx5-pl-dot">·</span>') + '</div>'
-      : '';
+        return '<div class="' + itemCls + '">' +
+          '<div class="cx5-pl-cand-row">' +
+            '<label class="cx5-pl-cand-label">' +
+              '<input type="checkbox" class="cx5-pl-cand-chk" ' + (c.checked ? "checked" : "") + disabled +
+                ' onchange="toggleGhepCX5ByB64(\'' + b64Key + '\',' + idx + ')">' +
+              '<span class="cx5-pl-cand-date">' + escHtmlCX5(ngayHienThi) + '</span>' +
+              (daChonOKhoiKhac ? '<span class="cx5-pl-used-tag">(đã chọn)</span>' : '') +
+            '</label>' +
+            '<button type="button" class="cx5-pl-src-btn' + (isDetailOpen ? ' open' : '') + '" onclick="toggleChiTietNgayCuCX5(\'' + b64Key + '\',' + idx + ',' + c.row + ', event)" title="Bấm xem số kg từng bao">' +
+              '<span>' + hienKg.toFixed(1) + ' (' + hienBao + ')</span><i class="ti ti-chevron-down"></i>' +
+            '</button>' +
+            '<button type="button" class="cx5-pl-hide-btn"' + disabled + ' title="Ẩn ứng viên khỏi danh sách" aria-label="Ẩn" onclick="xoaUngVienGhepCX5ByB64(\'' + b64Key + '\',' + idx + ', event)"><i class="ti ti-x"></i></button>' +
+          '</div>' +
+          (isDetailOpen ? renderChiTietNgayCuInlineCX5_(c) : '') +
+        '</div>';
+      }).join("");
 
-    const chevHtml = hasRows
-      ? '<i class="ti ti-chevron-down cx5-pl-chev' + (isExpanded ? ' open' : '') + '"></i>'
-      : '';
-
-    // Khu vực ngày cũ theo PA1 (PA A): Tab "Tất cả" thu gọn thành dải 1 dòng, tab "Có ngày cũ" tự bung dạng phẳng
-    let candBoxHtml = "";
-    if (m.hasOld) {
-      const thieuBao = m.tongBao < 10 ? (10 - m.tongBao) : 0;
-      const hasExactMatch = thieuBao > 0 && d.cu.some(function (c) {
-        const hb = c.effBao !== undefined ? c.effBao : c.bao;
-        return !c.checked && !dangDuocChonODauKhacCX5(c.row, key) && hb === thieuBao;
-      });
-
-      if (!oldOpen) {
-        candBoxHtml =
-          '<button type="button" class="cx5-pl-old-trigger" onclick="toggleNgayCuPalletCX5(\'' + b64Key + '\', event)">' +
-            '<span class="cx5-pl-tr-left"><i class="ti ti-history"></i> ' + d.cu.length + ' ngày cũ' +
-              (hasExactMatch ? ' <span class="cx5-pl-match-tag">Có khớp tròn 10</span>' : '') +
-            '</span>' +
-            '<span class="cx5-pl-tr-right">' +
-              (thieuBao > 0 ? '<span class="cx5-pl-tr-need">Thiếu ' + thieuBao + '</span>' : '<span class="cx5-pl-tr-need is-ok">✓ Đủ 10</span>') +
-              '<i class="ti ti-chevron-down"></i>' +
-            '</span>' +
-          '</button>';
-      } else {
-        const dsCu = d.cu.map(function (c, idx) {
-          const daChonOKhoiKhac = dangDuocChonODauKhacCX5(c.row, key);
-          const disabled = daChonOKhoiKhac ? " disabled" : "";
-          const hienBao = c.effBao !== undefined ? c.effBao : c.bao;
-          const hienKg = c.effKg !== undefined ? c.effKg : c.kg;
-          const parts = String(c.ngay || "").split("-");
-          const ngayHienThi = parts.length === 3 ? parts[2] + "-" + parts[1] : c.ngay;
-          const isSmartMatch = !c.checked && !daChonOKhoiKhac && thieuBao > 0 && hienBao === thieuBao;
-          const detailKey = key + "::" + c.row;
-          const isDetailOpen = expandedCandDetailCX5.has(detailKey);
-          const itemCls = "cx5-pl-cand-item" +
-            (c.checked ? " is-checked" : "") +
-            (daChonOKhoiKhac ? " is-disabled" : "") +
-            (isSmartMatch ? " is-match" : "");
-
-          const previewSub = c.preview
-            ? '<span class="cx5-pl-cand-preview">' + escHtmlCX5(c.preview) + '</span>'
-            : '';
-
-          return '<div class="' + itemCls + '">' +
-            '<div class="cx5-pl-cand-row">' +
-              '<label class="cx5-pl-cand-label">' +
-                '<input type="checkbox" class="cx5-pl-cand-chk" ' + (c.checked ? "checked" : "") + disabled +
-                  ' onchange="toggleGhepCX5ByB64(\'' + b64Key + '\',' + idx + ')">' +
-                '<div class="cx5-pl-cand-info">' +
-                  '<div class="cx5-pl-cand-date-line">' +
-                    '<span class="cx5-pl-cand-date">' + escHtmlCX5(ngayHienThi) + '</span>' +
-                    (isSmartMatch ? '<span class="cx5-pl-match-tag">Tròn 10</span>' : '') +
-                    (daChonOKhoiKhac ? '<span class="cx5-pl-used-tag">đã chọn</span>' : '') +
-                  '</div>' +
-                  previewSub +
-                '</div>' +
-              '</label>' +
-              '<button type="button" class="cx5-pl-src-btn' + (isDetailOpen ? ' open' : '') + '" onclick="toggleChiTietNgayCuCX5(\'' + b64Key + '\',' + idx + ',' + c.row + ', event)" title="Xem nhanh số kg từng bao">' +
-                '<span>' + hienKg.toFixed(1) + ' · ' + hienBao + 'b</span><i class="ti ti-chevron-' + (isDetailOpen ? 'up' : 'down') + '"></i>' +
-              '</button>' +
-              '<button type="button" class="cx5-pl-hide-btn"' + disabled + ' title="Ẩn ứng viên khỏi danh sách" aria-label="Ẩn" onclick="xoaUngVienGhepCX5ByB64(\'' + b64Key + '\',' + idx + ', event)"><i class="ti ti-x"></i></button>' +
-            '</div>' +
-            (isDetailOpen ? renderChiTietNgayCuInlineCX5_(c) : '') +
-          '</div>';
-        }).join("");
-
-        const needHint = thieuBao > 0
-          ? '<span class="cx5-pl-tr-need">Thiếu ' + thieuBao + ' bao</span>'
-          : '<span class="cx5-pl-tr-need is-ok">✓ Tròn pallet</span>';
-
-        const mergeTotalHtml = m.checkedCu.length > 0
-          ? '<div class="cx5-pl-merge-foot">Sau ghép: <b>' + m.tongKg.toFixed(1) + ' kg</b> (' + m.tongBao + ' bao)</div>'
-          : '';
-
-        candBoxHtml =
-          '<div class="cx5-pl-cand-wrap">' +
-            '<div class="cx5-pl-cand-head is-clickable" onclick="toggleNgayCuPalletCX5(\'' + b64Key + '\', event)" role="button" tabindex="0">' +
-              '<span><i class="ti ti-history"></i> Ghép ngày cũ (' + d.cu.length + ') <i class="ti ti-chevron-up"></i></span>' +
-              needHint +
-            '</div>' +
-            '<div class="cx5-pl-cand-list">' + dsCu + '</div>' +
-            mergeTotalHtml +
-          '</div>';
-      }
+      bottomHtml =
+        '<div class="cx5-pl-cand-wrap">' +
+          '<div class="cx5-pl-cand-head"><i class="ti ti-history"></i> Ghép với:</div>' +
+          '<div class="cx5-pl-cand-list">' + dsCu + '</div>' +
+          '<div class="cx5-pl-merge-foot">Tổng: <b>' + tongKg.toFixed(1) + ' (' + tongBao + ')</b></div>' +
+        '</div>';
+    } else if (dangTaiUngVienCX5 && !daDuGoc) {
+      bottomHtml =
+        '<div class="cx5-pl-loading-line"><i class="ti ti-loader spin"></i> Đang tìm ngày cũ từ Sheet...</div>';
     }
 
     const bagsDrawerHtml = isExpanded ? renderLuoiBaoPalletChiDocCX5_(homNay.rows) : "";
     const topClickAttr = hasRows ? ' onclick="toggleChiTietPalletTongKgCX5(\'' + b64Key + '\', event)" role="button" tabindex="0"' : '';
 
-    return '<div class="cx5-pl-card' + (m.hasOld ? ' has-old' : '') + (m.isFull ? ' is-full' : '') + '">' +
+    return '<div class="cx5-pl-card">' +
       '<div class="cx5-pl-top' + (hasRows ? ' is-clickable' : '') + '"' + topClickAttr + '>' +
         '<div class="cx5-pl-left">' +
           '<div class="cx5-pl-name-row">' +
+            '<i class="ti ti-box cx5-pl-box-icon"></i>' +
             '<span class="cx5-pl-name">' + escHtmlCX5(d.ten) + '</span>' +
-            pillHtml +
+            tagHtml +
           '</div>' +
-          metaLineHtml +
+          (bagInfoText ? '<div class="cx5-pl-kg-preview">KG: ' + bagInfoText + '</div>' : '') +
         '</div>' +
         '<div class="cx5-pl-right">' +
           '<div class="cx5-pl-kg">' + homNay.kg.toFixed(1) + ' kg</div>' +
-          '<div class="cx5-pl-bao-row' + (m.isFull ? ' is-ok' : '') + '">' +
-            '<span class="cx5-pl-bao">' + baoLabel + '</span>' +
-            chevHtml +
-          '</div>' +
+          '<div class="cx5-pl-bao' + (isFull ? ' is-ok' : '') + '">' + homNay.bao + ' bao</div>' +
         '</div>' +
       '</div>' +
-      '<div class="cx5-pl-bar"><div class="cx5-pl-bar-fill' + barCls + '" style="width:' + pct + '%"></div></div>' +
       bagsDrawerHtml +
-      candBoxHtml +
+      bottomHtml +
     '</div>';
   }).join("");
 
   if (container) {
-    container.innerHTML = bannerHtml + (html || '<div class="cx5-pl-empty">Không có pallet nào thuộc bộ lọc này</div>');
+    container.innerHTML = bannerHtml + html;
   }
   renderTongKetPhienTongKgCX5();
 }
