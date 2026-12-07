@@ -443,6 +443,8 @@ function xoaNhomTP(key, ev) {
     daXuatExcelTP = false;
     revisionTP++;
     capNhatLucTP = new Date().toISOString();
+    const maxDotTP = phienTP.length > 0 ? Math.max(0, ...phienTP.map(r => r.dotQuet || 1)) : 0;
+    demSoDotTP = maxDotTP > 0 ? maxDotTP : 1;
 
     luuPhienDoDangTPNgay();
     luuVaoLichSuTP();
@@ -457,6 +459,10 @@ function xoaNhomTP(key, ev) {
     }
     const demEl = document.getElementById("tp-dem");
     if (demEl) demEl.textContent = "Đã quét: " + phienTP.length + " mã";
+    const statusTpEl = document.getElementById("tp-status");
+    if (statusTpEl) {
+      statusTpEl.innerHTML = '<div class="cam-status-dot' + (dangQuetTP ? '' : ' paused') + '"></div><span>Đợt ' + demSoDotTP + '</span>';
+    }
 
     if (document.getElementById("tp-ketqua") && document.getElementById("tp-ketqua").style.display !== "none") {
       locKetQuaTP();
@@ -498,6 +504,8 @@ function xoaMaTP(uid, ev) {
     daXuatExcelTP = false;
     revisionTP++;
     capNhatLucTP = new Date().toISOString();
+    const maxDotTP = phienTP.length > 0 ? Math.max(0, ...phienTP.map(r => r.dotQuet || 1)) : 0;
+    demSoDotTP = maxDotTP > 0 ? maxDotTP : 1;
 
     luuPhienDoDangTPNgay();
     luuVaoLichSuTP();
@@ -512,6 +520,10 @@ function xoaMaTP(uid, ev) {
     }
     const demEl = document.getElementById("tp-dem");
     if (demEl) demEl.textContent = "Đã quét: " + phienTP.length + " mã";
+    const statusTpEl = document.getElementById("tp-status");
+    if (statusTpEl) {
+      statusTpEl.innerHTML = '<div class="cam-status-dot' + (dangQuetTP ? '' : ' paused') + '"></div><span>Đợt ' + demSoDotTP + '</span>';
+    }
 
     if (document.getElementById("tp-ketqua") && document.getElementById("tp-ketqua").style.display !== "none") {
       locKetQuaTP();

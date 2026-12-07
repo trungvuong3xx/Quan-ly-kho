@@ -793,6 +793,12 @@ function xoaNhomQR(groupKey, event) {
     phienQuetQR = phienQuetQR.filter(item => !((item.dotQuet || 1) === dotNum && String(item.qc || item.msp || '—') === qcVal));
     const maxDot = phienQuetQR.length > 0 ? Math.max(0, ...phienQuetQR.map(r => r.dotQuet || 1)) : 0;
     demSoDotQR = maxDot > 0 ? maxDot : 1;
+    const demEl = document.getElementById("qr-dem");
+    if (demEl) demEl.textContent = "Đã quét: " + phienQuetQR.length + " bao";
+    const statusEl = document.getElementById("qr-status");
+    if (statusEl) {
+      statusEl.innerHTML = '<div class="cam-status-dot' + (dangQuetQR ? '' : ' paused') + '"></div><span>Đợt ' + demSoDotQR + '</span>';
+    }
     const lastItem = phienQuetQR.length > 0 ? phienQuetQR[phienQuetQR.length - 1] : null;
     maQRVuaQuetQR = lastItem ? (lastItem.id || "") : "";
     const lockStatusEl = document.getElementById("qr-lock-status");
@@ -825,8 +831,8 @@ function xoaMaTrongLiveLogQR(originalIndex, event) {
       const demEl = document.getElementById("qr-dem");
       if (demEl) demEl.textContent = "Đã quét: " + phienQuetQR.length + " bao";
       const statusEl = document.getElementById("qr-status");
-      if (statusEl && !dangQuetQR) {
-        statusEl.innerHTML = '<div class="cam-status-dot paused"></div><span>Đợt ' + demSoDotQR + '</span>';
+      if (statusEl) {
+        statusEl.innerHTML = '<div class="cam-status-dot' + (dangQuetQR ? '' : ' paused') + '"></div><span>Đợt ' + demSoDotQR + '</span>';
       }
       const lastItem = phienQuetQR.length > 0 ? phienQuetQR[phienQuetQR.length - 1] : null;
       maQRVuaQuetQR = lastItem ? (lastItem.id || "") : "";

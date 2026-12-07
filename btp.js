@@ -6,6 +6,67 @@ let zxingReaderBTP = null;
 let dangQuetBTP = false;
 let phienBTP = [];
 let demSoDotBTP = 0;
+let choDotMoiBTP = false;
+
+function capNhatStatusDotBTP_() {
+  const statusEl = document.getElementById("btp-status");
+  if (!statusEl) return;
+  const dotCls = dangQuetBTP ? "cam-status-dot" : "cam-status-dot paused";
+  statusEl.innerHTML = '<div class="' + dotCls + '"></div><span>Đợt ' + (demSoDotBTP || 1) + '</span>';
+}
+
+// Chuẩn hóa số đợt liên tục 1..N và đồng bộ tức thì góc camera với Nhật ký & Trang Kết quả
+function chuanHoaVaDongBoDotBTP_(soDotTruocKhiXoa) {
+  if (!Array.isArray(phienBTP) || phienBTP.length === 0) {
+    demSoDotBTP = 1;
+    choDotMoiBTP = false;
+    capNhatStatusDotBTP_();
+    return;
+  }
+
+  const uniqueDots = Array.from(new Set(phienBTP.map(r => r.dotQuet || 1))).sort((a, b) => a - b);
+  const dotMap = new Map();
+  let coThayDoiSo = false;
+  uniqueDots.forEach((oldDot, i) => {
+    const newDot = i + 1;
+    dotMap.set(oldDot, newDot);
+    if (oldDot !== newDot) coThayDoiSo = true;
+  });
+
+  if (coThayDoiSo) {
+    phienBTP.forEach(r => {
+      const oldDot = r.dotQuet || 1;
+      if (dotMap.has(oldDot)) r.dotQuet = dotMap.get(oldDot);
+    });
+    const remapSet = (setObj) => {
+      if (!setObj || typeof setObj.forEach !== "function") return;
+      const next = [];
+      setObj.forEach(k => {
+        const idxSep = String(k).indexOf("_");
+        if (idxSep > 0) {
+          const oldD = parseInt(String(k).slice(0, idxSep), 10);
+          const newD = dotMap.get(oldD);
+          if (newD !== undefined) next.push(newD + String(k).slice(idxSep));
+          else next.push(k);
+        } else {
+          next.push(k);
+        }
+      });
+      setObj.clear();
+      next.forEach(k => setObj.add(k));
+    };
+    remapSet(window.expandedBTPGroups);
+    remapSet(window.expandedKQBTP);
+  }
+
+  const soDotThucTe = uniqueDots.length;
+  demSoDotBTP = soDotThucTe > 0 ? soDotThucTe : 1;
+  // Nếu thao tác xóa làm mất trọn 1 đợt -> mã quét mới tiếp theo sẽ tự mở đợt mới (soDotThucTe + 1), không dính vào đợt cũ
+  if (typeof soDotTruocKhiXoa === "number" && soDotThucTe < soDotTruocKhiXoa) {
+    choDotMoiBTP = true;
+  }
+  capNhatStatusDotBTP_();
+}
 let denPinBatBTP = false;
 let ngayBTP = null;
 let phienSoBTP = 1;
@@ -333,6 +394,18 @@ function themMaVaoPhienBTP(data, rawText, src) {
     }
   }
 
+  // Nếu đang chờ mở đợt mới sau khi Dừng/Quét tiếp/Xóa trọn đợt -> chỉ tăng đợt khi thực sự quét được mã đầu tiên
+  if (choDotMoiBTP && phienBTP.length > 0) {
+    const maxDotNow = Math.max(0, ...phienBTP.map(r => r.dotQuet || 1));
+    demSoDotBTP = maxDotNow + 1;
+    choDotMoiBTP = false;
+    capNhatStatusDotBTP_();
+  } else if (!demSoDotBTP || demSoDotBTP < 1) {
+    demSoDotBTP = 1;
+  choDotMoiBTP = false;
+    capNhatStatusDotBTP_();
+  }
+
   // Tạo UID duy nhất cho mỗi dòng quét (phục vụ xóa lẻ chính xác 100%)
   const uid = "btp_item_" + Date.now() + "_" + Math.random().toString(36).slice(2, 9);
   const recordId = "btp_rec_" + Date.now() + "_" + Math.random().toString(36).slice(2, 9);
@@ -465,6 +538,7 @@ function xoaNhomBTP(key, ev) {
   if (count === 0) return;
 
   const doXoa = () => {
+    const soDotTruoc = new Set(phienBTP.map(r => r.dotQuet || 1)).size;
     phienBTP = phienBTP.filter(item => {
       const dot = item.dotQuet || 1;
       const msp = (item.msp || item.rawQR || 'KHAC').toUpperCase();
@@ -473,10 +547,7 @@ function xoaNhomBTP(key, ev) {
     });
     window.expandedBTPGroups.delete(targetKey);
 
-    // [BẢO VỆ MỤC 6.7]: KHÔNG lùi demSoDotBTP khi xóa hết mã của đợt hiện tại!
-    if (phienBTP.length === 0 && demSoDotBTP <= 0) {
-      demSoDotBTP = 1;
-    }
+    chuanHoaVaDongBoDotBTP_(soDotTruoc);
 
     luuPhienDoDangBTPNgay();
     capNhatLogBTP();
@@ -489,12 +560,8 @@ function xoaNhomBTP(key, ev) {
     }
     const demEl = document.getElementById("btp-dem");
     if (demEl) demEl.textContent = "Đã quét: " + phienBTP.length + " mã";
-    const statusEl = document.getElementById("btp-status");
-    if (statusEl && !dangQuetBTP) {
-      statusEl.innerHTML = '<div class="cam-status-dot paused"></div><span>Đợt ' + demSoDotBTP + '</span>';
-    }
     if (document.getElementById("btp-ketqua") && document.getElementById("btp-ketqua").style.display !== "none") {
-      locKetQuaBTP();
+      thucHienLocKetQuaBTP();
     }
     showCanhBaoBTP("Đã xóa nhóm mã", "info");
   };
@@ -523,12 +590,10 @@ function xoaMaBTP(uid, ev) {
   const tenMa = item ? (item.msp || item.rawQR) : "mã này";
 
   const doXoa = () => {
+    const soDotTruoc = new Set(phienBTP.map(r => r.dotQuet || 1)).size;
     phienBTP.splice(index, 1);
 
-    // [BẢO VỆ MỤC 6.7]: Giữ nguyên đợt quét hiện tại
-    if (phienBTP.length === 0 && demSoDotBTP <= 0) {
-      demSoDotBTP = 1;
-    }
+    chuanHoaVaDongBoDotBTP_(soDotTruoc);
 
     luuPhienDoDangBTPNgay();
     capNhatLogBTP();
@@ -541,12 +606,8 @@ function xoaMaBTP(uid, ev) {
     }
     const demEl = document.getElementById("btp-dem");
     if (demEl) demEl.textContent = "Đã quét: " + phienBTP.length + " mã";
-    const statusEl = document.getElementById("btp-status");
-    if (statusEl && !dangQuetBTP) {
-      statusEl.innerHTML = '<div class="cam-status-dot paused"></div><span>Đợt ' + demSoDotBTP + '</span>';
-    }
     if (document.getElementById("btp-ketqua") && document.getElementById("btp-ketqua").style.display !== "none") {
-      locKetQuaBTP();
+      thucHienLocKetQuaBTP();
     }
     showCanhBaoBTP("Đã xóa " + tenMa, "info");
   };
@@ -887,6 +948,7 @@ async function batDauPhienMoiBTP() {
   if (typeof khoaCuonTrangQuet === "function") khoaCuonTrangQuet(true); else document.body.classList.add("cam-active");
   phienBTP = [];
   demSoDotBTP = 1;
+  choDotMoiBTP = false;
   dangQuetBTP = true;
   window.dangQuetBTP = true;
   denPinBatBTP = false;
@@ -951,13 +1013,13 @@ function dungBTP() {
 async function tiepTucBTP() {
   if (typeof khoaCuonTrangQuet === "function") khoaCuonTrangQuet(true); else document.body.classList.add("cam-active");
   const maxDot = phienBTP.length > 0 ? Math.max(0, ...phienBTP.map(r => r.dotQuet || 1)) : 0;
-  demSoDotBTP = maxDot > 0 ? maxDot + 1 : 1;
+  demSoDotBTP = maxDot > 0 ? maxDot : 1;
+  choDotMoiBTP = maxDot > 0;
   dangQuetBTP = true;
   window.dangQuetBTP = true;
 
   luuPhienDoDangBTPNgay();
-  const statusEl = document.getElementById("btp-status");
-  if (statusEl) statusEl.innerHTML = '<div class="cam-status-dot"></div><span>Đợt ' + demSoDotBTP + '</span>';
+  capNhatStatusDotBTP_();
   const btn = document.getElementById("btn-dung-tieptuc-btp");
   if (btn) {
     btn.innerHTML = SVG_SHUTTER_PAUSE;
@@ -1859,14 +1921,15 @@ function hienKetQuaBTP() {
 async function quetTiepBTP() {
   if (typeof khoaCuonTrangQuet === "function") khoaCuonTrangQuet(true); else document.body.classList.add("cam-active");
   const maxDot = phienBTP.length > 0 ? Math.max(0, ...phienBTP.map(r => r.dotQuet || 1)) : 0;
-  demSoDotBTP = maxDot > 0 ? maxDot + 1 : 1;
+  demSoDotBTP = maxDot > 0 ? maxDot : 1;
+  choDotMoiBTP = maxDot > 0;
   dangQuetBTP = true;
   window.dangQuetBTP = true;
   denPinBatBTP = false;
 
   document.getElementById("btp-ketqua").style.display = "none";
   document.getElementById("btp-cam").style.display = "block";
-  document.getElementById("btp-status").innerHTML = '<div class="cam-status-dot"></div><span>Đợt ' + demSoDotBTP + '</span>';
+  capNhatStatusDotBTP_();
 
   const lastItemBTP = phienBTP.length > 0 ? phienBTP[phienBTP.length - 1] : null;
   maQRVuaQuetBTP = lastItemBTP ? (lastItemBTP.rawQR || lastItemBTP.id || lastItemBTP.msp || "") : "";
@@ -1996,6 +2059,8 @@ async function khoiPhucBTP(state) {
   dangQuetBTP = true;
   window.dangQuetBTP = true;
   denPinBatBTP = false;
+  chuanHoaVaDongBoDotBTP_();
+  choDotMoiBTP = phienBTP.length > 0;
 
   luuPhienDoDangBTPNgay();
 
@@ -2003,8 +2068,7 @@ async function khoiPhucBTP(state) {
   document.getElementById("btp-cam").style.display = "block";
   document.getElementById("btp-ketqua").style.display = "none";
   document.getElementById("btp-dem").textContent = "Đã quét: " + phienBTP.length + " mã";
-  const statusEl = document.getElementById("btp-status");
-  if (statusEl) statusEl.innerHTML = '<div class="cam-status-dot"></div><span>Đợt ' + demSoDotBTP + '</span>';
+  capNhatStatusDotBTP_();
 
   const lastItemBTP = phienBTP.length > 0 ? phienBTP[phienBTP.length - 1] : null;
   maQRVuaQuetBTP = lastItemBTP ? (lastItemBTP.rawQR || lastItemBTP.id || lastItemBTP.msp || "") : "";

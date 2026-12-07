@@ -915,5 +915,45 @@ test('CX5 Xuất (v2.71): lượt liên tục không nhảy cóc, Tổng hợp c
   assert.ok(cx5Src.includes('window.layNhanLoaiCX5 = layNhanLoaiCX5;'), 'cx5.js chưa export window.layNhanLoaiCX5');
 });
 
+// 21. Đồng bộ số Đợt BTP (và QR/CX1/TP) giữa góc camera, Nhật ký log & Trang Kết quả (v2.73)
+test('BTP & Camera Modules (v2.73): đồng bộ Đợt góc camera khi xóa log & Quét tiếp (lazy increment + chuẩn hóa 1..N)', () => {
+  const btpSrc = fs.readFileSync(path.join(ROOT, 'btp.js'), 'utf8');
+  const qrSrc = fs.readFileSync(path.join(ROOT, 'quetqr.js'), 'utf8');
+  const cx1Src = fs.readFileSync(path.join(ROOT, 'cx1.js'), 'utf8');
+  const tpSrc = fs.readFileSync(path.join(ROOT, 'tp.js'), 'utf8');
+
+  // a) BTP có hàm chuẩn hóa đợt, lazy increment choDotMoiBTP, và cập nhật #btp-status bất kể dangQuetBTP true/false
+  assert.ok(btpSrc.includes('function capNhatStatusDotBTP_()'), 'btp.js thiếu capNhatStatusDotBTP_');
+  assert.ok(btpSrc.includes('function chuanHoaVaDongBoDotBTP_('), 'btp.js thiếu chuanHoaVaDongBoDotBTP_');
+  assert.ok(btpSrc.includes('let choDotMoiBTP = false;'), 'btp.js thiếu cờ lazy increment choDotMoiBTP');
+  assert.ok(!btpSrc.includes('if (statusEl && !dangQuetBTP)'), 'btp.js vẫn chặn cập nhật #btp-status khi camera đang bật');
+
+  // b) QR / CX1 / TP đều cập nhật status góc camera ngay khi xóa nhóm/mã ở Live Log
+  assert.ok(!qrSrc.includes('if (statusEl && !dangQuetQR)'), 'quetqr.js vẫn chặn cập nhật #qr-status khi đang quét');
+  assert.ok(!cx1Src.includes('if (statusEl && !dangQuetCX1)'), 'cx1.js vẫn chặn cập nhật #cx1-status khi đang quét');
+  assert.ok(tpSrc.includes('const statusTpEl = document.getElementById("tp-status");'), 'tp.js thiếu cập nhật #tp-status khi xóa');
+
+  // c) Kiểm chứng VM thực thi chuanHoaVaDongBoDotBTP_: xóa đợt giữa -> nén 1..N, đồng bộ #btp-status kể cả khi dangQuetBTP=true
+  const statusStub = { innerHTML: '' };
+  const helperCode = btpSrc.slice(btpSrc.indexOf('let demSoDotBTP = 0;'), btpSrc.indexOf('function capNhatStatusDotBTP_()') + 2400)
+    .match(/let demSoDotBTP = 0;[\s\S]*?function chuanHoaVaDongBoDotBTP_\([\s\S]*?\n\}/);
+  assert.ok(helperCode, 'Không trích xuất được hàm chuanHoaVaDongBoDotBTP_');
+  const sb = {
+    phienBTP: [{ dotQuet: 1 }, { dotQuet: 3 }, { dotQuet: 5 }],
+    dangQuetBTP: true,
+    window: { expandedBTPGroups: new Set(['3_EM_100']), expandedKQBTP: new Set() },
+    document: { getElementById: id => (id === 'btp-status' ? statusStub : null) },
+    Array, Set, Map, Math, String, parseInt
+  };
+  const out = vm.runInNewContext(helperCode[0] + '; chuanHoaVaDongBoDotBTP_(4); ({ demSoDotBTP, choDotMoiBTP });', sb);
+  assert.strictEqual(sb.phienBTP[0].dotQuet, 1);
+  assert.strictEqual(sb.phienBTP[1].dotQuet, 2, 'Đợt 3 phải nén thành Đợt 2');
+  assert.strictEqual(sb.phienBTP[2].dotQuet, 3, 'Đợt 5 phải nén thành Đợt 3');
+  assert.strictEqual(out.demSoDotBTP, 3, 'demSoDotBTP phải khớp số đợt thực tế = 3');
+  assert.strictEqual(out.choDotMoiBTP, true, 'Khi mất trọn 1 đợt phải bật choDotMoiBTP để mã quét tiếp theo mở đợt mới');
+  assert.ok(statusStub.innerHTML.includes('Đợt 3') && !statusStub.innerHTML.includes('paused'), '#btp-status phải cập nhật Đợt 3 ngay cả khi camera đang bật');
+  assert.strictEqual(sb.window.expandedBTPGroups.has('2_EM_100'), true, 'Phải ánh xạ lại key accordion đã mở theo số đợt mới');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

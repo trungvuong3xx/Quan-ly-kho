@@ -1280,8 +1280,8 @@ function xoaMaCX1(index, ev) {
     const demEl = document.getElementById("cx1-dem");
     if (demEl) demEl.textContent = "Đã quét: " + phienCX1.length + " mã";
     const statusEl = document.getElementById("cx1-status");
-    if (statusEl && !dangQuetCX1) {
-      statusEl.textContent = "Đã dừng Đợt " + demSoDot;
+    if (statusEl) {
+      statusEl.innerHTML = '<div class="cam-status-dot' + (dangQuetCX1 ? '' : ' paused') + '"></div><span>Đợt ' + demSoDot + '</span>';
     }
     if (document.getElementById("cx1-ketqua") && document.getElementById("cx1-ketqua").style.display !== "none") {
       hienKetQuaCX1();
@@ -1370,6 +1370,12 @@ function xoaNhomCX1(groupKey, event) {
     phienCX1 = phienCX1.filter(item => !((item.dotQuet || 1) === dotNum && String(item.qc || item.msp || '—') === qcVal));
     const maxDot = phienCX1.length > 0 ? Math.max(0, ...phienCX1.map(r => r.dotQuet || 1)) : 0;
     demSoDot = maxDot > 0 ? maxDot : 1;
+    const demEl = document.getElementById("cx1-dem");
+    if (demEl) demEl.textContent = "Đã quét: " + phienCX1.length + " mã";
+    const statusEl = document.getElementById("cx1-status");
+    if (statusEl) {
+      statusEl.innerHTML = '<div class="cam-status-dot' + (dangQuetCX1 ? '' : ' paused') + '"></div><span>Đợt ' + demSoDot + '</span>';
+    }
     const lastItem = phienCX1.length > 0 ? phienCX1[phienCX1.length - 1] : null;
     maQRVuaQuetCX1 = lastItem ? lastItem.id : "";
     const lockStatusEl = document.getElementById("cx1-lock-status");
@@ -1399,8 +1405,8 @@ function xoaMaTrongLiveLogCX1(originalIndex, event) {
       const demEl = document.getElementById("cx1-dem");
       if (demEl) demEl.textContent = "Đã quét: " + phienCX1.length + " mã";
       const statusEl = document.getElementById("cx1-status");
-      if (statusEl && !dangQuetCX1) {
-        statusEl.textContent = "Đã dừng Đợt " + demSoDot;
+      if (statusEl) {
+        statusEl.innerHTML = '<div class="cam-status-dot' + (dangQuetCX1 ? '' : ' paused') + '"></div><span>Đợt ' + demSoDot + '</span>';
       }
       const lastItem = phienCX1.length > 0 ? phienCX1[phienCX1.length - 1] : null;
       maQRVuaQuetCX1 = lastItem ? lastItem.id : "";
