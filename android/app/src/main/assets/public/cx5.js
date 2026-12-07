@@ -231,6 +231,7 @@ function layNhanLoaiCX5(loai) {
   const k = chuanHoaLoaiCX5_(loai || loaiCX5 || "NHAP_SX");
   return (CX5_LOAI_META[k] && CX5_LOAI_META[k].label) ? CX5_LOAI_META[k].label : k;
 }
+window.layNhanLoaiCX5 = layNhanLoaiCX5;
 
 function locMspTheoLoaiCX5_(fullList, loai) {
   const arr = Array.isArray(fullList) ? fullList : [];

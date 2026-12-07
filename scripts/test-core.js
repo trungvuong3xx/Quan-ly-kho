@@ -908,6 +908,11 @@ test('CX5 Xuất (v2.71): lượt liên tục không nhảy cóc, Tổng hợp c
   assert.ok(cx5Src.includes('function flushQuickMarksCX5_()') || cx5Src.includes('async function flushQuickMarksCX5_()'), 'Thiếu hàm flushQuickMarksCX5_');
   assert.ok(cx5Src.includes('function xoaTatCaTonKgQCCX5()'), 'Thiếu nút/hàm Xóa hết tồn theo quy cách');
   assert.ok(cx5Src.includes('const pureMarkGroups = new Map();'), 'dongBoOfflineCX5 chưa gom batch pendingMarks thành 1 lần gọi API');
+
+  // 4) Phiên dở dang Trang Chủ hiện rõ loại Chỉ X5 (Nhập SX / Xuất SX / ...) và chế độ Chỉ X1
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  assert.ok(appSrc.includes('tenLoaiX5') && appSrc.includes('tk-badge-xuat'), 'Thẻ phiên Chỉ X5 dở dang trên Trang Chủ chưa hiện tên loại');
+  assert.ok(cx5Src.includes('window.layNhanLoaiCX5 = layNhanLoaiCX5;'), 'cx5.js chưa export window.layNhanLoaiCX5');
 });
 
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);

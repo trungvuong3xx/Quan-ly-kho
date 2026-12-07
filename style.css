@@ -1061,6 +1061,7 @@ table thead th,
 
 .tk-badge-thuong { background: var(--success-bg); color: var(--success); }
 .tk-badge-for { background: var(--danger-bg); color: var(--danger); }
+.tk-badge-xuat { background: var(--brass-bg); color: var(--warning-text, var(--brass)); }
 
 .fake-select {
   height: 52px; display: flex; align-items: center;
@@ -5365,6 +5366,7 @@ body.cam-active #chiFor.active {
 .ps-compact-title {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   font-size: 14px;
   color: var(--row-text);

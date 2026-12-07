@@ -2276,10 +2276,11 @@ function capNhatTrangChu() {
       const gioCapNhat = state.capNhat
         ? new Date(state.capNhat).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
         : "—";
+      const cheDoX1 = state.cheDoCX1 === "nhap" ? "Nhập tay" : "Quét QR";
       noidung.innerHTML = `
         <div class="ps-compact-row">
           <div class="ps-compact-left">
-            <div class="ps-compact-title"><span class="tk-badge tk-badge-thuong">Dở dang</span> <b>Chỉ For</b></div>
+            <div class="ps-compact-title"><span class="tk-badge tk-badge-thuong">Dở dang</span> <b>Chỉ X1</b> <span class="tk-badge tk-badge-xuat">${cheDoX1}</span></div>
             <div class="ps-compact-meta">Ngày: <b>${safeEsc(state.ngayCX1 || "—")}</b> • Lúc ${safeEsc(gioCapNhat)}</div>
           </div>
           <div class="ps-compact-count">${Number(state.phienCX1.length) || 0} <small>mã</small></div>
@@ -2301,10 +2302,21 @@ function capNhatTrangChu() {
       const gioCapNhatX5 = stateX5.capNhat
         ? new Date(stateX5.capNhat).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
         : "—";
+      const CX5_LOAI_FALLBACK = {
+        NHAP_SX: "Nhập SX", NHAP_TRA: "Nhập Trả", NHAP_FOR: "Nhập For",
+        XUAT_SX: "Xuất SX", XUAT_TRA: "Xuất Trả", XUAT_GIACONG: "Xuất Gia Công",
+        XUAT_VA: "Xuất Vá", XUAT_PHE: "Xuất Vá", XUAT_BAN: "Xuất Bán",
+        XUAT_BT: "Bình Thuận", XUAT_FOR: "Xuất For"
+      };
+      const loaiCodeX5 = String(stateX5.loaiCX5 || "NHAP_SX").trim();
+      const tenLoaiX5 = (typeof window.layNhanLoaiCX5 === "function")
+        ? window.layNhanLoaiCX5(loaiCodeX5)
+        : (CX5_LOAI_FALLBACK[loaiCodeX5] || loaiCodeX5);
+      const loaiBadgeCls = loaiCodeX5.startsWith("XUAT_") ? "tk-badge-xuat" : "tk-badge-thuong";
       noidungX5.innerHTML = `
         <div class="ps-compact-row">
           <div class="ps-compact-left">
-            <div class="ps-compact-title"><span class="tk-badge tk-badge-for">Dở dang</span> <b>Chỉ X5</b></div>
+            <div class="ps-compact-title"><span class="tk-badge tk-badge-for">Dở dang</span> <b>Chỉ X5</b> <span class="tk-badge ${loaiBadgeCls}">${safeEsc(tenLoaiX5)}</span></div>
             <div class="ps-compact-meta">Ngày: <b>${safeEsc(stateX5.ngayCX5 || "—")}</b> • Lúc ${safeEsc(gioCapNhatX5)}</div>
           </div>
           <div class="ps-compact-count">${Number(stateX5.phienCX5.length) || 0} <small>dòng</small></div>
