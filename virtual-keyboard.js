@@ -140,21 +140,48 @@
     return { type: 'close', label: 'Xong' };
   }
 
+  function isElementVisible(el) {
+    if (!el) return false;
+    if (typeof el.isConnected === 'boolean' && !el.isConnected) return false;
+    if (typeof el.closest === 'function') {
+      const parentOverlay = el.closest('.overlay');
+      if (parentOverlay && parentOverlay.classList && !parentOverlay.classList.contains('show')) {
+        return false;
+      }
+    }
+    if (typeof global !== 'undefined' && typeof global.getComputedStyle === 'function' && typeof el.offsetParent !== 'undefined') {
+      try {
+        let cur = el;
+        while (cur && cur !== document.body && cur !== document.documentElement) {
+          const st = global.getComputedStyle(cur);
+          if (st && (st.display === 'none' || st.visibility === 'hidden')) return false;
+          cur = cur.parentElement;
+        }
+        if (el.offsetParent === null) {
+          const selfSt = global.getComputedStyle(el);
+          if (!selfSt || selfSt.position !== 'fixed') return false;
+        }
+      } catch (e) {}
+    }
+    return true;
+  }
+
   function resolveLiveActiveEl() {
     if (!activeEl) return null;
     if (typeof activeEl.isConnected === 'boolean' && !activeEl.isConnected) {
       // Bảo vệ Detached DOM: nếu popup vừa re-render innerHTML (vd #cx5-dcc-add-sx) thì tự bắt lại đúng ô mới
       const oldId = activeEl.id;
       const fresh = oldId && typeof document !== 'undefined' ? document.getElementById(oldId) : null;
-      if (fresh && fresh.isConnected) {
-        const parentOverlay = fresh.closest ? fresh.closest('.overlay') : null;
-        if (!parentOverlay || parentOverlay.classList.contains('show')) {
-          activeEl = fresh;
-          activeEl.classList.add('vk-active-input');
-          try { activeEl.focus({ preventScroll: true }); } catch (e) { try { activeEl.focus(); } catch (e2) {} }
-          return activeEl;
-        }
+      if (fresh && fresh.isConnected && isElementVisible(fresh)) {
+        activeEl = fresh;
+        activeEl.classList.add('vk-active-input');
+        try { activeEl.focus({ preventScroll: true }); } catch (e) { try { activeEl.focus(); } catch (e2) {} }
+        return activeEl;
       }
+      close({ skipBlur: true });
+      return null;
+    }
+    if (!isElementVisible(activeEl)) {
       close({ skipBlur: true });
       return null;
     }
@@ -319,10 +346,10 @@
       if (typeof global.luuSuaLuotXuatCX5 === 'function') global.luuSuaLuotXuatCX5();
     } else if (id === 'cx5-dcc-add-sx') {
       if (typeof global.themSoSXTrongPopupCX5 === 'function') global.themSoSXTrongPopupCX5();
-      // Sau khi popup re-render, tự gắn lại vào ô mới để nhập tiếp nhanh
+      // Sau khi popup re-render, tự gắn lại vào ô mới để nhập tiếp nhanh (chỉ khi popup vẫn đang hiện)
       setTimeout(() => {
         const fresh = document.getElementById('cx5-dcc-add-sx');
-        if (fresh && fresh.isConnected) {
+        if (fresh && fresh.isConnected && isElementVisible(fresh)) {
           focusAndOpen(fresh, 'decimal');
         }
       }, 30);
@@ -458,9 +485,23 @@
     activateGhostClickShield(durationMs || 420);
   }
 
+  let tempSysState = null;
+
+  function clearStaleTempSys_(incomingEl) {
+    if (!tempSysState || !tempSysState.el) return;
+    const prevEl = tempSysState.el;
+    const isSameStillActive = (incomingEl && prevEl === incomingEl && isElementVisible(prevEl) && typeof document !== 'undefined' && document.activeElement === prevEl);
+    if (isSameStillActive) return;
+    if (!incomingEl && isElementVisible(prevEl) && typeof document !== 'undefined' && document.activeElement === prevEl) return;
+    const restoreFn = tempSysState.restore;
+    tempSysState = null;
+    if (typeof restoreFn === 'function') restoreFn();
+  }
+
   function switchToSystemKeyboard() {
     const el = resolveLiveActiveEl();
     if (!el) return;
+    clearStaleTempSys_(null);
     const prevMode = (el.getAttribute && el.getAttribute('inputmode')) || 'none';
     if (el.dataset) el.dataset.vkTempSys = '1';
     if (typeof el.setAttribute === 'function') el.setAttribute('inputmode', 'text');
@@ -471,10 +512,15 @@
     try { if (typeof el.blur === 'function') el.blur(); } catch (e) {}
     try { if (typeof el.focus === 'function') el.focus(); } catch (e) {}
 
+    let restored = false;
     const restoreOnce = () => {
+      if (restored) return;
+      restored = true;
+      if (tempSysState && tempSysState.el === el) tempSysState = null;
       if (el.dataset) delete el.dataset.vkTempSys;
       if (typeof el.setAttribute === 'function') el.setAttribute('inputmode', prevMode);
     };
+    tempSysState = { el: el, restore: restoreOnce };
     if (typeof el.addEventListener === 'function') {
       el.addEventListener('blur', restoreOnce, { once: true });
     }
@@ -677,6 +723,8 @@
     ensureInit();
     if (!el || el.tagName !== 'INPUT') return false;
     if (el.disabled || el.readOnly) return false;
+    clearStaleTempSys_(el);
+    if (!isElementVisible(el)) return false;
     if (el.dataset && el.dataset.vkTempSys === '1') return false;
 
     const mode = resolveMode(el, explicitMode);
@@ -1152,6 +1200,7 @@
         stopPointerInteractions();
       } else if (document.visibilityState === 'visible') {
         invalidateHeightCache();
+        clearStaleTempSys_(null);
         if (isOpenState) {
           const live = resolveLiveActiveEl();
           if (!live) {

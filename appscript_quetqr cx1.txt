@@ -488,10 +488,10 @@ function formatNgayNganCX1_(val) {
   if (val instanceof Date) {
     return Utilities.formatDate(val, Session.getScriptTimeZone(), "dd/MM");
   }
-  const s = String(val).trim();
+  const s = String(val).trim().split(/[\sT]/)[0];
   let p = s.split("/");
   if (p.length >= 2) {
-    if (p[0].length === 4) return p[2].padStart(2, "0") + "/" + p[1].padStart(2, "0");
+    if (p.length >= 3 && p[0].length === 4) return p[2].padStart(2, "0") + "/" + p[1].padStart(2, "0");
     return p[0].padStart(2, "0") + "/" + p[1].padStart(2, "0");
   }
   p = s.split("-");
@@ -500,6 +500,25 @@ function formatNgayNganCX1_(val) {
     return p[0].padStart(2, "0") + "/" + p[1].padStart(2, "0");
   }
   return s;
+}
+
+function parseNgayCX1ToNum_(val) {
+  if (!val) return 0;
+  if (val instanceof Date) {
+    return parseInt(Utilities.formatDate(val, Session.getScriptTimeZone(), "yyyyMMdd"), 10) || 0;
+  }
+  const s = String(val).trim().split(/[\sT]/)[0];
+  let p = s.split("/");
+  if (p.length === 3) {
+    if (p[0].length === 4) return parseInt(p[0] + p[1].padStart(2, "0") + p[2].padStart(2, "0"), 10) || 0;
+    return parseInt(p[2] + p[1].padStart(2, "0") + p[0].padStart(2, "0"), 10) || 0;
+  }
+  p = s.split("-");
+  if (p.length === 3) {
+    if (p[0].length === 4) return parseInt(p[0] + p[1].padStart(2, "0") + p[2].padStart(2, "0"), 10) || 0;
+    return parseInt(p[2] + p[1].padStart(2, "0") + p[0].padStart(2, "0"), 10) || 0;
+  }
+  return 0;
 }
 
 function formatNgayDayDuCX1_(val) {
@@ -546,9 +565,9 @@ function layTonChuaXuatCX1(payload) {
       let conBao = baoGoc;
       let conKg = kgGoc;
       if (trangThaiG === "CÒN" && tonJ) {
-        const m = tonJ.match(/^([\d.]+)\((\d+)\)$/);
+        const m = tonJ.match(/^([\d.,]+)\s*\((\d+)\)$/);
         if (m) {
-          conKg = Math.round((parseFloat(m[1]) || 0) * 100) / 100;
+          conKg = Math.round((parseFloat(String(m[1]).replace(",", ".")) || 0) * 100) / 100;
           conBao = parseInt(m[2], 10) || 0;
         }
       }
@@ -563,6 +582,7 @@ function layTonChuaXuatCX1(payload) {
         msp: msp,
         ten: ten,
         ngay: formatNgayDayDuCX1_(r[4]),
+        ngayNum: parseNgayCX1ToNum_(r[4]),
         ngayNgan: ngayNgan,
         bao: conBao,
         kg: conKg,
@@ -570,6 +590,14 @@ function layTonChuaXuatCX1(payload) {
         bags: []
       });
     }
+
+    // Sắp xếp mới nhất lên trên (đồng nhất với LSC5)
+    Object.keys(itemsByMsp).forEach(function (k) {
+      itemsByMsp[k].sort(function (a, b) {
+        if ((b.ngayNum || 0) !== (a.ngayNum || 0)) return (b.ngayNum || 0) - (a.ngayNum || 0);
+        return (Number(b.row) || 0) - (Number(a.row) || 0);
+      });
+    });
 
     return { success: true, itemsByMsp: itemsByMsp };
   } catch (err) {
@@ -593,8 +621,10 @@ function danhDauXuatCX1(payload, hasOuterLock) {
       const defaultLoai = String((payload && payload.loaiText) || "Đã xuất").trim();
       const lastRow = sh.getLastRow();
       let updatedCount = 0;
+      let alreadyExportedCount = 0;
       let skippedCount = 0;
       const errors = [];
+      const hardErrors = [];
 
       for (let i = 0; i < marks.length; i++) {
         const m = marks[i];
@@ -602,7 +632,9 @@ function danhDauXuatCX1(payload, hasOuterLock) {
         const row = Number(m.row || m.lotRow);
         if (!Number.isInteger(row) || row < 5 || row > lastRow) {
           skippedCount++;
-          errors.push("Dòng CX1 không hợp lệ: " + row);
+          const msg = "Dòng CX1 không hợp lệ: " + row;
+          errors.push(msg);
+          hardErrors.push(msg);
           continue;
         }
 
@@ -611,13 +643,16 @@ function danhDauXuatCX1(payload, hasOuterLock) {
         const reqMsp = String(m.msp || "").trim();
         if (reqMsp && rowMsp && rowMsp !== reqMsp) {
           skippedCount++;
-          errors.push("Dòng " + row + " lệch MSP (Sheet: " + rowMsp + ", yêu cầu: " + reqMsp + ")");
+          const msg = "Dòng " + row + " lệch MSP (Sheet: " + rowMsp + ", yêu cầu: " + reqMsp + ")";
+          errors.push(msg);
+          hardErrors.push(msg);
           continue;
         }
 
         const trangThaiG = String(rowData[5] || "").trim().toUpperCase();
         if (trangThaiG === "ĐÃ XUẤT" || trangThaiG === "DA XUAT") {
           skippedCount++;
+          alreadyExportedCount++;
           errors.push("Dòng " + row + " đã được đánh dấu ĐÃ XUẤT trước đó");
           continue;
         }
@@ -633,9 +668,9 @@ function danhDauXuatCX1(payload, hasOuterLock) {
           let conKg = Math.round((parseFloat(rowData[3]) || 0) * 100) / 100;
           const tonJ = String(rowData[8] || "").trim();
           if (trangThaiG === "CÒN" && tonJ) {
-            const match = tonJ.match(/^([\d.]+)\((\d+)\)$/);
+            const match = tonJ.match(/^([\d.,]+)\s*\((\d+)\)$/);
             if (match) {
-              conKg = Math.round((parseFloat(match[1]) || 0) * 100) / 100;
+              conKg = Math.round((parseFloat(String(match[1]).replace(",", ".")) || 0) * 100) / 100;
               conBao = parseInt(match[2], 10) || 0;
             }
           }
@@ -643,7 +678,9 @@ function danhDauXuatCX1(payload, hasOuterLock) {
           const kgXuat = Math.round((parseFloat(m.kg) || 0) * 100) / 100;
           if (!isFinite(baoXuat) || baoXuat <= 0 || !isFinite(kgXuat) || kgXuat < 0) {
             skippedCount++;
-            errors.push("Dòng " + row + " số bao/kg xuất không hợp lệ");
+            const msg = "Dòng " + row + " số bao/kg xuất không hợp lệ";
+            errors.push(msg);
+            hardErrors.push(msg);
             continue;
           }
           const newBao = conBao - baoXuat;
@@ -657,12 +694,15 @@ function danhDauXuatCX1(payload, hasOuterLock) {
         }
       }
 
+      const ok = updatedCount > 0 || hardErrors.length === 0;
       return {
-        success: updatedCount > 0 || errors.length === 0,
+        success: ok,
+        alreadyExported: updatedCount === 0 && alreadyExportedCount > 0 && hardErrors.length === 0,
+        alreadyExportedCount: alreadyExportedCount,
         count: updatedCount,
         skippedCount: skippedCount,
         errors: errors,
-        message: (updatedCount === 0 && errors.length > 0) ? errors[0] : ""
+        message: (!ok && hardErrors.length > 0) ? hardErrors[0] : ""
       };
     } catch (err) {
       return { success: false, message: "Lỗi đánh dấu CX1: " + err.message };

@@ -517,13 +517,21 @@ function layNgayHomNayLocal() {
 window.layNgayHomNayLocal = layNgayHomNayLocal;
 
 window.ngayTuDongTP = window.ngayTuDongTP || null;
+window.ngayTuDongCX5 = window.ngayTuDongCX5 || null;
 
 function khoiTaoTatCaNgayMacDinh() {
   const today = layNgayHomNayLocal();
-  ["cx5-ngay", "cx1-ngay", "btp-ngay", "kk-ngay"].forEach(inputId => {
+  ["cx1-ngay", "btp-ngay", "kk-ngay"].forEach(inputId => {
     const inputEl = document.getElementById(inputId);
     if (inputEl && !inputEl.value) inputEl.value = today;
   });
+  const cx5NgayEl = document.getElementById("cx5-ngay");
+  if (cx5NgayEl) {
+    if (!cx5NgayEl.value || cx5NgayEl.value === window.ngayTuDongCX5) {
+      cx5NgayEl.value = today;
+      window.ngayTuDongCX5 = today;
+    }
+  }
   const tpNgayEl = document.getElementById("tp-ngay");
   if (tpNgayEl) {
     if (!tpNgayEl.value || tpNgayEl.value === window.ngayTuDongTP) {
@@ -608,6 +616,9 @@ window.diToiTab = diToiTab;
 // Điều hướng tới 1 trang KHÔNG có nút riêng trên bottom-nav (vd: Lịch sử, chi tiết lịch sử)
 function chuyenTrangKhongNav(id) {
   if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
+  if (document.activeElement && typeof document.activeElement.blur === "function" && document.activeElement !== document.body) {
+    try { document.activeElement.blur(); } catch (e) { }
+  }
   const header = document.getElementById('header');
   if (header) {
     if (id === 'trangChu') header.style.display = 'flex';
@@ -639,6 +650,7 @@ function chuyenTrangKhongNav(id) {
   if (id === "btpPage" && typeof taiDanhSachQCBTP === "function") {
     taiDanhSachQCBTP();
   }
+  if (id === "trangChu" && typeof capNhatTrangChu === "function") capNhatTrangChu();
   if (id === "lichSuQuetQR" && typeof renderLichSuQR === "function") renderLichSuQR();
   if (id === "lichSuTP" && typeof renderLichSuTP === "function") renderLichSuTP();
 
@@ -704,7 +716,7 @@ function handlePopStateThoat(e) {
   }
   const elCx5XacNhan = document.getElementById("cx5-overlay-xacnhan");
   if (elCx5XacNhan && elCx5XacNhan.classList.contains("show")) {
-    if (typeof dongXacNhanCX5 === "function") dongXacNhanCX5(false);
+    if (typeof dongXacNhanCX5 === "function") dongXacNhanCX5(false, { isDismiss: true });
     else elCx5XacNhan.classList.remove("show");
     setTimeout(pushChanThoatState, 10);
     return;
@@ -726,6 +738,12 @@ function handlePopStateThoat(e) {
   const openOverlays = Array.from(document.querySelectorAll(".overlay.show, .cx5-xoay-overlay.show"))
     .filter(el => el.id !== "overlay-loading");
   if (openOverlays.length > 0) {
+    // Sắp xếp theo z-index hiển thị thực tế để luôn đóng modal trên cùng (vd #cx5-overlay-luot trên #cx5-overlay-xoay)
+    openOverlays.sort((a, b) => {
+      const za = parseInt(window.getComputedStyle(a).zIndex, 10) || (a.classList.contains("cx5-xoay-overlay") ? 100050 : 100100);
+      const zb = parseInt(window.getComputedStyle(b).zIndex, 10) || (b.classList.contains("cx5-xoay-overlay") ? 100050 : 100100);
+      return za - zb;
+    });
     const topOverlay = openOverlays[openOverlays.length - 1];
     if ((topOverlay.id === "cx5-overlay-luot" || topOverlay.id === "cx5-overlay-sualuot") && typeof dongSuaLuotCX5 === "function") dongSuaLuotCX5();
     else if (topOverlay.id === "cx5-overlay-dc-chitiet" && typeof dongDcChiTietCX5 === "function") dongDcChiTietCX5();
@@ -2434,7 +2452,7 @@ function moLichSuChon(loai) {
     else if (typeof window.chuyenTrangKhongNav === "function") window.chuyenTrangKhongNav("lichSu");
   } else if (loai === "x5") {
     if (typeof window.moLichSuCX5 === "function") window.moLichSuCX5();
-    else if (typeof window.chuyenTrangKhongNav === "function") window.chuyenTrangKhongNav("lichSuCX5");
+    else if (typeof window.chuyenTrangKhongNav === "function") window.chuyenTrangKhongNav("lichSuX5");
   } else if (loai === "tp") {
     if (typeof window.moLichSuTP === "function") window.moLichSuTP();
     else if (typeof window.chuyenTrangKhongNav === "function") window.chuyenTrangKhongNav("lichSuTP");
@@ -2833,6 +2851,8 @@ function renderChiTietPendingHtmlApp_() {
       const errHtml = info.error
         ? '<div class="pending-detail-err"><i class="ti ti-alert-circle"></i> ' + escapeHtml(info.error) + '</div>'
         : '';
+      const rawItemId = (arr[i] && (arr[i].id || arr[i].requestId)) ? String(arr[i].id || arr[i].requestId) : "";
+      const safeItemIdJs = escapeHtml(rawItemId.replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
       cards.push(
         '<div class="pending-detail-card">' +
           '<div class="pending-detail-head">' +
@@ -2840,7 +2860,7 @@ function renderChiTietPendingHtmlApp_() {
               '<span class="pending-detail-badge">' + escapeHtml(info.badge) + '</span>' +
               (info.meta ? '<span class="pending-detail-meta">' + escapeHtml(info.meta) + '</span>' : '') +
             '</div>' +
-            '<button type="button" class="pending-detail-del" onclick="xacNhanXoaMotPendingApp(\'' + escapeHtml(key) + '\',' + i + ')" title="Xóa bản ghi chờ này" aria-label="Xóa bản ghi này"><i class="ti ti-x"></i></button>' +
+            '<button type="button" class="pending-detail-del" onclick="xacNhanXoaMotPendingApp(\'' + escapeHtml(key) + '\',' + i + ',\'' + safeItemIdJs + '\')" title="Xóa bản ghi chờ này" aria-label="Xóa bản ghi này"><i class="ti ti-x"></i></button>' +
           '</div>' +
           '<div class="pending-detail-items">' + linesHtml + '</div>' +
           errHtml +
@@ -2852,11 +2872,24 @@ function renderChiTietPendingHtmlApp_() {
 }
 
 function xoaMotBanGhiPendingApp(storageKey, idx) {
+  const itemId = arguments.length >= 3 ? String(arguments[2] || "") : "";
+  if (typeof dangDongBoTongApp !== "undefined" && dangDongBoTongApp) {
+    if (typeof showCanhBao === "function") showCanhBao("Đang đồng bộ hàng chờ, vui lòng chờ hoàn tất rồi thao tác!", "warning");
+    return;
+  }
   try {
     const raw = localStorage.getItem(storageKey);
     const arr = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(arr) || idx < 0 || idx >= arr.length) return;
-    arr.splice(idx, 1);
+    if (!Array.isArray(arr) || arr.length === 0) return;
+    let targetIdx = -1;
+    if (itemId) {
+      targetIdx = arr.findIndex(it => it && (String(it.id || "") === itemId || String(it.requestId || "") === itemId));
+    }
+    if (targetIdx < 0 && !itemId && idx >= 0 && idx < arr.length) {
+      targetIdx = idx;
+    }
+    if (targetIdx < 0) return;
+    arr.splice(targetIdx, 1);
     if (storageKey === "cx5_pending_marks" && typeof luuPendingMarksCX5 === "function") {
       luuPendingMarksCX5(arr);
     } else if (storageKey === "cx5_pending_saves" && typeof luuPendingCX5 === "function") {
@@ -2883,19 +2916,30 @@ function xoaMotBanGhiPendingApp(storageKey, idx) {
 }
 window.xoaMotBanGhiPendingApp = xoaMotBanGhiPendingApp;
 
-function xacNhanXoaMotPendingApp(storageKey, idx) {
+function xacNhanXoaMotPendingApp(storageKey, idx, itemId) {
+  if (typeof dangDongBoTongApp !== "undefined" && dangDongBoTongApp) {
+    if (typeof showCanhBao === "function") showCanhBao("Đang đồng bộ hàng chờ, vui lòng chờ hoàn tất!", "warning");
+    return;
+  }
   let desc = "bản ghi chờ này";
   try {
     const arr = JSON.parse(localStorage.getItem(storageKey) || "[]");
-    if (Array.isArray(arr) && arr[idx]) {
-      const info = moTaChiTietPendingItemApp_(storageKey, arr[idx]);
-      desc = info.badge + (info.meta ? (" (" + info.meta + ")") : "") + "\n" + (info.lines || []).slice(0, 3).join("\n");
+    if (Array.isArray(arr)) {
+      let targetItem = null;
+      if (itemId) {
+        targetItem = arr.find(it => it && (String(it.id || "") === String(itemId) || String(it.requestId || "") === String(itemId))) || null;
+      }
+      if (!targetItem && !itemId && arr[idx]) targetItem = arr[idx];
+      if (targetItem) {
+        const info = moTaChiTietPendingItemApp_(storageKey, targetItem);
+        desc = info.badge + (info.meta ? (" (" + info.meta + ")") : "") + "\n" + (info.lines || []).slice(0, 3).join("\n");
+      }
     }
   } catch (e) {}
   if (typeof moXacNhanApp === "function") {
     moXacNhanApp(
       "Xóa vĩnh viễn khỏi hàng chờ?\n" + desc,
-      function () { xoaMotBanGhiPendingApp(storageKey, idx); },
+      function () { xoaMotBanGhiPendingApp(storageKey, idx, itemId); },
       "Xóa mục này",
       function () { toggleHopThoaiDongBoMang(); },
       "Giữ lại",
@@ -3907,105 +3951,3 @@ window.khoaCuonTrangQuet = function (isLock) {
     document.documentElement.style.overflow = "";
   }
 };
-
-
-
-// -- Hi?u ?ng Swipe-to-Delete toan c?c -----------------
-let swipeStartX = 0;
-let swipeStartY = 0;
-let swipeCurrentX = 0;
-let swipingRow = null;
-let isSwiping = false;
-let swipeHapticTriggered = false;
-
-document.addEventListener('touchstart', (e) => {
-  const row = e.target.closest('.cx5-swipe-row');
-  if (!row) {
-    const openRow = document.querySelector('.cx5-swipe-row.open');
-    if (openRow && !e.target.closest('.cx5-del-btn')) {
-      openRow.classList.remove('open');
-    }
-    return;
-  }
-  document.querySelectorAll('.cx5-swipe-row.open').forEach(r => {
-    if (r !== row) r.classList.remove('open');
-  });
-  swipeStartX = e.touches[0].clientX;
-  swipeStartY = e.touches[0].clientY;
-  swipeCurrentX = swipeStartX;
-  swipingRow = row;
-  isSwiping = true;
-  swipeHapticTriggered = false;
-}, {passive: true});
-
-document.addEventListener('touchmove', (e) => {
-  if (!isSwiping || !swipingRow) return;
-  swipeCurrentX = e.touches[0].clientX;
-  const deltaX = swipeCurrentX - swipeStartX;
-  const deltaY = Math.abs(e.touches[0].clientY - swipeStartY);
-  if (deltaY > Math.abs(deltaX) && Math.abs(deltaX) < 15) return;
-
-  const contentEl = swipingRow.querySelector('.cx5-swipe-content');
-  if (contentEl && deltaX < 0) {
-    const clamped = Math.max(-68, deltaX);
-    contentEl.style.transition = 'none';
-    contentEl.style.transform = `translateX(${clamped}px)`;
-    if (deltaX < -30 && !swipeHapticTriggered) {
-      swipeHapticTriggered = true;
-      if (navigator.vibrate) { try { navigator.vibrate(10); } catch (err) {} }
-    }
-  }
-}, {passive: true});
-
-document.addEventListener('touchend', (e) => {
-  if (!isSwiping || !swipingRow) return;
-  const contentEl = swipingRow.querySelector('.cx5-swipe-content');
-  if (contentEl) {
-    contentEl.style.transition = '';
-    contentEl.style.transform = '';
-  }
-  const deltaX = swipeCurrentX - swipeStartX;
-  if (Math.abs(deltaX) > 30) {
-    if (deltaX < -30) swipingRow.classList.add('open');
-    else if (deltaX > 30) swipingRow.classList.remove('open');
-  }
-  isSwiping = false;
-  swipingRow = null;
-});
-
-// Hỗ trợ kéo chuột trên Desktop/PC
-let isMouseDragging = false;
-document.addEventListener('mousedown', (e) => {
-  if (e.button !== 0) return;
-  const row = e.target.closest('.cx5-swipe-row');
-  if (!row) {
-    const openRow = document.querySelector('.cx5-swipe-row.open');
-    if (openRow && !e.target.closest('.cx5-del-btn')) {
-      openRow.classList.remove('open');
-    }
-    return;
-  }
-  document.querySelectorAll('.cx5-swipe-row.open').forEach(r => {
-    if (r !== row) r.classList.remove('open');
-  });
-  swipeStartX = e.clientX;
-  swipeCurrentX = swipeStartX;
-  swipingRow = row;
-  isMouseDragging = true;
-});
-
-document.addEventListener('mousemove', (e) => {
-  if (!isMouseDragging || !swipingRow) return;
-  swipeCurrentX = e.clientX;
-});
-
-document.addEventListener('mouseup', (e) => {
-  if (!isMouseDragging || !swipingRow) return;
-  const deltaX = swipeCurrentX - swipeStartX;
-  if (Math.abs(deltaX) > 30) {
-    if (deltaX < -30) swipingRow.classList.add('open');
-    else if (deltaX > 30) swipingRow.classList.remove('open');
-  }
-  isMouseDragging = false;
-  swipingRow = null;
-});

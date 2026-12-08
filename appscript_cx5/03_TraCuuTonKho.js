@@ -54,15 +54,20 @@ function layTonKhoCX5(payload) {
     const mspMapThuong = {};
     const mspMapFor = {};
 
+    const toSafeNum = function (v) {
+      const n = Number(v);
+      return isFinite(n) ? n : 0;
+    };
+
     for (let i = 0; i < data.length; i++) {
       const rowNum = MONTH_SHEET_START_ROW + i;
       const m = String(data[i][0]).trim();
       if (!m) continue;
       const rowInfo = {
-        baoDau: data[i][1] || 0,
-        kgDau: data[i][2] || 0,
-        baoCuoi: data[i][3] || 0,
-        kgCuoi: data[i][4] || 0
+        baoDau: toSafeNum(data[i][1]),
+        kgDau: toSafeNum(data[i][2]),
+        baoCuoi: toSafeNum(data[i][3]),
+        kgCuoi: toSafeNum(data[i][4])
       };
       if (isRowInRanges_(rowNum, VUNG_THUONG_RANGES)) {
         if (!mspMapThuong[m]) mspMapThuong[m] = rowInfo;

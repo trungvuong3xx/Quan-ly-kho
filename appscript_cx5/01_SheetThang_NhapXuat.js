@@ -16,6 +16,7 @@ function khoiTaoForm(dateStr, forceRefresh) {
         const c = CacheService.getScriptCache();
         c.remove('mspListFull_v2_' + sheetName);
         c.remove('vungSets_v2_' + sheetName);
+        c.remove('tonKhoDanhSach_v1');
       } catch (e) {}
     }
 
@@ -201,7 +202,11 @@ function submitEntry(payload, hasOuterLock) {
       ]]);
 
       if (payload.ghiChu) {
-        sheet.getRange(foundRow, baoCol + 1).setNote(payload.ghiChu);
+        const noteCell = sheet.getRange(foundRow, baoCol + 1);
+        const curNote = (typeof noteCell.getNote === 'function') ? String(noteCell.getNote() || '').trim() : '';
+        const newNote = String(payload.ghiChu || '').trim();
+        const finalNote = (curNote && curNote.indexOf(newNote) === -1) ? (curNote + '\n' + newNote) : newNote;
+        noteCell.setNote(finalNote);
       }
 
       const vungThucTe = (ranges === VUNG_FOR_RANGES) ? 'FOR' : 'NORMAL';
@@ -242,6 +247,7 @@ function combineValue_(existingRaw, inputVal, suffixCode) {
 
   if (existingNum === 0) {
     const roundedInput = Math.round(inputVal * 10) / 10;
+    if (roundedInput === 0) return { ok: true, val: 0 };
     return { ok: true, val: roundedInput + (suffixCode > 0 ? suffixCode / 100 : 0) };
   }
 
@@ -254,6 +260,7 @@ function combineValue_(existingRaw, inputVal, suffixCode) {
   }
 
   const newRealAmount = Math.round((existingRealAmount + inputVal) * 10) / 10;
+  if (newRealAmount === 0) return { ok: true, val: 0 };
   return { ok: true, val: newRealAmount + (suffixCode > 0 ? suffixCode / 100 : 0) };
 }
 
@@ -311,6 +318,9 @@ function batchSubmitEntryX5(payload, hasOuterLock) {
       }
 
       const ss = SpreadsheetApp.getActiveSpreadsheet();
+      let idemCache = null;
+      try { idemCache = CacheService.getScriptCache(); } catch (eC) { idemCache = null; }
+      const itemIdemKeysToCache = [];
       const results = [];
       const byDate = {};
 
@@ -319,6 +329,15 @@ function batchSubmitEntryX5(payload, hasOuterLock) {
         if (!it || !it.dateStr) {
           results.push({ key: it && it.key, msp: (it && it.msp) || "", success: false, message: "Thiếu ngày" });
           continue;
+        }
+        const itemReqId = it.requestId ? ("idem_cx5_" + String(it.requestId).slice(0, 80)) : "";
+        if (itemReqId && idemCache) {
+          try {
+            if (idemCache.get(itemReqId)) {
+              results.push({ key: it.key, msp: it.msp, ten: it.ten, vung: it.vung || "NORMAL", success: true, deduplicated: true, message: "Đã ghi trước đó (Idempotent)" });
+              continue;
+            }
+          } catch (eGet) {}
         }
         if (!byDate[it.dateStr]) byDate[it.dateStr] = [];
         byDate[it.dateStr].push(it);
@@ -442,6 +461,13 @@ function batchSubmitEntryX5(payload, hasOuterLock) {
             ghiChu: mergedNote
           };
 
+          if (item.requestId) {
+            itemIdemKeysToCache.push({
+              key: "idem_cx5_" + String(item.requestId).slice(0, 80),
+              res: { success: true, message: 'Đã ghi vào sheet ' + sheetName + ', dòng ' + actualRowNum, newBao: newBao, newKg: newKg, vung: isFor ? "FOR" : "NORMAL" }
+            });
+          }
+
           results.push({ key: item.key, msp: item.msp, ten: item.ten, vung: isFor ? "FOR" : "NORMAL", success: true, message: 'Đã ghi vào sheet ' + sheetName + ', dòng ' + actualRowNum });
         }
 
@@ -451,8 +477,20 @@ function batchSubmitEntryX5(payload, hasOuterLock) {
           const rData = changedCellsMap[changedKeys[k]];
           sheet.getRange(rData.row, rData.col, 1, 2).setValues([[rData.bao, rData.kg]]);
           if (rData.ghiChu) {
-            sheet.getRange(rData.row, rData.col + 1).setNote(rData.ghiChu);
+            const noteCell = sheet.getRange(rData.row, rData.col + 1);
+            const curNote = (typeof noteCell.getNote === 'function') ? String(noteCell.getNote() || '').trim() : '';
+            const finalNote = (curNote && curNote.indexOf(rData.ghiChu) === -1) ? (curNote + '\n' + rData.ghiChu) : rData.ghiChu;
+            noteCell.setNote(finalNote);
           }
+        }
+      }
+
+      // Lưu cache idempotency cho từng item.requestId (chống cộng đúp 2x khi client timeout batch rồi retry qua submitEntryX5)
+      if (idemCache && itemIdemKeysToCache.length > 0) {
+        for (let ci = 0; ci < itemIdemKeysToCache.length; ci++) {
+          try {
+            idemCache.put(itemIdemKeysToCache[ci].key, JSON.stringify(itemIdemKeysToCache[ci].res), 600);
+          } catch (ePutI) {}
         }
       }
 

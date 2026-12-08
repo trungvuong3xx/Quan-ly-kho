@@ -1709,7 +1709,7 @@
 
     <label>QC</label>
     <div class="cx5-ten-wrap" id="cx5-qc-tim-wrap">
-      <input type="text" id="cx5-ten" placeholder="Tìm QC..." autocomplete="off" inputmode="none" data-vk="qc" data-vk-label="Quy cách (X5)" oninput="onInputCX5()" style="padding-right: 40px;">
+      <input type="text" id="cx5-ten" placeholder="Tìm QC..." autocomplete="off" inputmode="none" data-vk="qc" data-vk-label="Quy cách (X5)" oninput="onInputCX5()" onclick="hienGoiYQCCX5()" style="padding-right: 40px;">
       <i class="ti ti-refresh" onclick="taiDanhSachQCX5(ngayCX5, true)" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--cream-soft); cursor: pointer; font-size: 18px;" title="Tải lại danh sách QC"></i>
       <div id="cx5-dropdown" class="cx5-dropdown"></div>
     </div>
@@ -1782,7 +1782,7 @@
     </div>
 
     <div class="kq-actions" id="cx5-actions-nhapsx">
-      <button class="kq-btn kq-btn--send is-pending" onclick="ketThucPhienCX5()"><i class="ti ti-arrows-Left-right"></i> Chuyển sang Đối chiếu SX</button>
+      <button class="kq-btn kq-btn--send is-pending" onclick="ketThucPhienCX5()"><i class="ti ti-arrows-left-right"></i> Chuyển sang Đối chiếu SX</button>
       <button type="button" id="cx5-btn-doiloai-nhapsx" class="kq-btn kq-btn--new" onclick="quayVeFormCX5()"><i class="ti ti-arrow-left"></i> Đổi loại / Mới</button>
     </div>
 
@@ -1805,7 +1805,7 @@
 
       <label>Quy cách SX</label>
       <div class="cx5-ten-wrap" id="cx5-sx-qc-wrap">
-        <input type="text" id="cx5-sx-ten" placeholder="Gõ tên hoặc MSP bên SX..." autocomplete="off" inputmode="none" data-vk="qc" data-vk-label="Quy cách SX" oninput="onInputSXCX5()">
+        <input type="text" id="cx5-sx-ten" placeholder="Gõ tên hoặc MSP bên SX..." autocomplete="off" inputmode="none" data-vk="qc" data-vk-label="Quy cách SX" oninput="onInputSXCX5()" onkeydown="onKeydownSXCX5(event)">
         <div id="cx5-sx-dropdown" class="cx5-dropdown"></div>
       </div>
       <input type="hidden" id="cx5-sx-msp">
@@ -1884,7 +1884,7 @@
   </div>
 </div>
 
-<div id="overlay-loading" style="display:none;position:fixed;inset:0;background:var(--overlay-bg);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:99999;justify-content:center;align-items:center;">
+<div id="overlay-loading" style="display:none;position:fixed;inset:0;background:var(--overlay-bg);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:100400;justify-content:center;align-items:center;">
   <div class="spinner-loading lg"></div>
 </div>
 
@@ -1903,7 +1903,7 @@
     <div id="cx5-sl-doi-qc-wrap" style="display:none;margin:8px 0;">
       <div id="cx5-sl-doi-qc-hint" style="display:none;font-size:11.5px;font-weight:700;color:var(--primary-text);margin-bottom:4px;"></div>
       <div class="cx5-ten-wrap">
-        <input type="text" id="cx5-sl-ten-tim" placeholder="Đổi thành quy cách..." autocomplete="off" inputmode="none" data-vk="qc" data-vk-label="Đổi quy cách" oninput="onInputSLLuotCX5()">
+        <input type="text" id="cx5-sl-ten-tim" placeholder="Đổi thành quy cách..." autocomplete="off" inputmode="none" data-vk="qc" data-vk-label="Đổi quy cách" oninput="onInputSLLuotCX5()" onkeydown="onKeydownSLLuotCX5(event)">
         <div id="cx5-sl-dropdown" class="cx5-dropdown"></div>
       </div>
     </div>

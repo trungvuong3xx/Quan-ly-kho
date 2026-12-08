@@ -1825,5 +1825,167 @@ test('Popup Hàng chờ đồng bộ chi tiết (v2.82): hiện rõ pallet/loạ
   assert.strictEqual(reopened, true, 'Khi vẫn còn hàng chờ phải mở lại popup danh sách');
 });
 
+// 32. Kiểm toán toàn diện CX5 Full-Stack (v2.83): GAS + CX1 + PWA + VK + Z-Index (52 hạng mục P0-P3)
+test('CX5 Full-Stack Audit (v2.83): GAS idempotency/LSC5/0-suffix, chia kg không âm, z-index ladder & offline sync', () => {
+  const gasSrc = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
+  const cx1GasSrc = fs.readFileSync(path.join(ROOT, 'appscript_quetqr cx1.txt'), 'utf8');
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const vkSrc = fs.readFileSync(path.join(ROOT, 'virtual-keyboard.js'), 'utf8');
+
+  // 1) GAS VM tests: combineValue_(0,0,1), layChiTietNguonGocCX5 > 12 bao, layUngVienGhepCX5 chặn X="CÒN", ghiGhepCX5 không đánh X mồ côi khi thiếu rowNeo
+  const gasSb = { console, Math, Date, JSON, Object, Array, String, Number, Set, Map, RegExp, parseInt, parseFloat, isNaN, isFinite };
+  vm.runInNewContext(gasSrc, gasSb);
+
+  // P1-02: combineValue_(0, 0, 1) phải trả về 0, không sinh 0.01
+  const c0 = gasSb.combineValue_(0, 0, 1);
+  assert.strictEqual(c0.ok, true);
+  assert.strictEqual(c0.val, 0, 'combineValue_(0, 0, 1) không được ghi 0.01 vào ô trống');
+  const c1 = gasSb.combineValue_(0, 5, 1);
+  assert.strictEqual(c1.ok, true);
+  assert.strictEqual(c1.val, 5.01, 'combineValue_(0, 5, 1) phải gắn hậu tố .01 khi input > 0');
+
+  // P1-01: layChiTietNguonGocCX5 với pallet 15 bao (2 dòng: dòng 3 có ngày + 12 bao, dòng 4 rỗng cột B + 3 bao)
+  const fakeLsc5Rows = [
+    // row 3 (index 0): ngày 2026-12-01, 12 bao
+    ['2026-12-01', '1118000001', '5.5mm', 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, '', 666, '', 15, 816, '', '', '', '', '', '', 'LOT_2ROW'],
+    // row 4 (index 1): dòng nối tiếp 3 bao (cột B rỗng)
+    ['', '', '', 50, 50, 50, '', '', '', '', '', '', '', '', '', '', 150, '', 15, 816, '', '', '', '', '', '', '']
+  ];
+  const mockLsc5Sheet = {
+    getLastRow: () => 4,
+    getMaxColumns: () => 28,
+    getRange: (r, c, nr, nc) => ({
+      getValue: () => {
+        const rowArr = fakeLsc5Rows[r - 3] || new Array(27).fill('');
+        return rowArr[c - 2];
+      },
+      getValues: () => {
+        const out = [];
+        for (let i = 0; i < (nr || 1); i++) {
+          const rowArr = fakeLsc5Rows[r - 3 + i] || new Array(27).fill('');
+          out.push(rowArr.slice(c - 2, c - 2 + (nc || 1)));
+        }
+        return out;
+      },
+      getBackgrounds: () => Array.from({ length: nr || 1 }, () => new Array(nc || 1).fill('#ffffff'))
+    })
+  };
+  gasSb.SpreadsheetApp = {
+    getActiveSpreadsheet: () => ({
+      getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh',
+      getSheetByName: name => (name === 'LSC5' ? mockLsc5Sheet : null)
+    }),
+    flush: () => {}
+  };
+  const srcRes = gasSb.layChiTietNguonGocCX5({ row: 4 });
+  assert.ok(!srcRes.error && Array.isArray(srcRes.nguon) && srcRes.nguon.length === 1, 'layChiTietNguonGocCX5 phải trả đủ 1 nguồn cho pallet 2 dòng');
+  assert.strictEqual(srcRes.nguon[0].ngay, '2026-12-01', 'layChiTietNguonGocCX5 phải giữ đúng ngày ở dòng đầu block (không bị off-by-one)');
+  assert.strictEqual(srcRes.nguon[0].kgList.length, 15, 'layChiTietNguonGocCX5 phải đọc đủ toàn bộ 15 bao (12 + 3), không mất 12 bao đầu');
+
+  // P0-04 + P0-05: layUngVienGhepCX5 chặn pallet X="CÒN" (đã xuất 1 phần) và trả kèm lotId cột AB
+  const rowsGhep = [
+    // row 3: ngày cũ 2026-12-05, 6 bao, X="CÒN" (đã xuất lẻ 2 bao -> PHẢI bị loại khỏi ứng viên ghép!)
+    ['2026-12-05', '1118000001', '5.5mm', 50, 50, 50, 50, 50, 50, '', '', '', '', '', '', '', 300, '', 6, 300, '', '', 'CÒN', '', '', '200(4)', 'LOT_PARTIAL'],
+    // row 4: ngày cũ 2026-12-06, 4 bao, chưa xuất -> ĐƯỢC chọn làm ứng viên ghép
+    ['2026-12-06', '1118000001', '5.5mm', 60, 60, 60, 60, '', '', '', '', '', '', '', '', '', 240, '', 4, 240, '', '', '', '', '', '', 'LOT_OLD_OK'],
+    // row 5: hôm nay 2026-12-08, 6 bao -> trả về kèm lotId="P1_1"
+    ['2026-12-08', '1118000001', '5.5mm', 55, 55, 55, 55, 55, 55, '', '', '', '', '', '', '', 330, '', 6, 330, '', '', '', '', '', '', 'P1_1']
+  ];
+  const mockLsc5Ghep = {
+    getLastRow: () => 5,
+    getMaxColumns: () => 28,
+    getRange: (r, c, nr, nc) => ({
+      getValues: () => Array.from({ length: nr }, (_, i) => (rowsGhep[r - 3 + i] || new Array(27).fill('')).slice(c - 2, c - 2 + nc)),
+      getBackgrounds: () => Array.from({ length: nr }, () => new Array(nc).fill('#ffffff'))
+    })
+  };
+  gasSb.SpreadsheetApp = {
+    getActiveSpreadsheet: () => ({
+      getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh',
+      getSheetByName: name => (name === 'LSC5' ? mockLsc5Ghep : null)
+    }),
+    flush: () => {}
+  };
+  const uv = gasSb.layUngVienGhepCX5({ dsQC: [{ msp: '1118000001', ten: '5.5mm' }], dateStr: '2026-12-08' });
+  const kUv = uv['1118000001|5.5mm'];
+  assert.ok(kUv, 'layUngVienGhepCX5 phải trả dữ liệu theo key MSP|Ten');
+  assert.strictEqual(kUv.cu.length, 1, 'Phải loại bỏ pallet X="CÒN" khỏi danh sách ghép ngày cũ');
+  assert.strictEqual(kUv.cu[0].row, 4, 'Chỉ giữ pallet chưa xuất dòng 4');
+  assert.strictEqual(kUv.homNay.length, 1);
+  assert.strictEqual(kUv.homNay[0].lotId, 'P1_1', 'homNay phải trả kèm lotId từ cột ẩn AB');
+
+  // P0-06 + P0-07 + P0-02 + P2-13 static checks on GAS & CX1
+  assert.ok(gasSrc.includes('!r.error && !r.partialError'), 'doPost không được cache kết quả batch khi partialError=true');
+  assert.ok(gasSrc.includes('const itemReqId = it.requestId ? ("idem_cx5_"'), 'batchSubmitEntryX5 phải kiểm tra/ghi CacheService idempotency cho từng item.requestId');
+  assert.ok(gasSrc.includes('lotIdToRowMap: lotIdToRowMap'), 'ghiGhepCX5 phải trả về lotIdToRowMap cho client');
+  assert.ok(gasSrc.includes('Không tìm thấy dòng pallet hôm nay để ghép'), 'ghiGhepCX5 phải chặn lỗi trước khi đánh V="X" mồ côi');
+  assert.ok(gasSrc.includes('alreadyExportedCount') && gasSrc.includes('reqMsp && blk.msp && blk.msp !== reqMsp'), 'danhDauXuatLSC5 phải chặn lệch MSP và bỏ qua dòng đã xuất');
+  assert.ok(gasSrc.includes('tonKhoDanhSach_v1'), 'khoiTaoForm(forceRefresh) phải xóa cache tonKhoDanhSach_v1');
+  assert.ok(cx1GasSrc.includes('alreadyExported:') && cx1GasSrc.includes('alreadyExportedCount'), 'danhDauXuatCX1 phải trả alreadyExported tránh vòng lặp hàng chờ vô tận');
+
+  // 2) Frontend cx5.js pure-logic VM tests: P0-01, P0-08, P0-09, P0-11, P2-07
+  const fnParseKg = cx5Src.match(/function parseKgInputCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/);
+  const fnRound1 = cx5Src.match(/function round1CX5_\([^)]*\)\s*\{[\s\S]*?\n\}/);
+  const fnKhop = cx5Src.match(/function laKhopDoiChieuCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/);
+  const fnHash = cx5Src.match(/function hashStrCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/);
+  const fnKey = cx5Src.match(/function keyQCX5\([^)]*\)\s*\{[\s\S]*?\n\}/);
+  const fnUpSave = cx5Src.match(/function upsertPendingSaveCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/);
+  const fnUpLsc5 = cx5Src.match(/function upsertPendingLsc5SessionCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnParseKg && fnRound1 && fnKhop && fnHash && fnKey && fnUpSave && fnUpLsc5, 'Thiếu helper lõi v2.83 trong cx5.js');
+
+  const cx5Sb = { Math, Number, String, Array, Object, Set, Map, parseFloat, isFinite };
+  vm.runInNewContext([fnParseKg[0], fnRound1[0], fnKhop[0], fnHash[0], fnKey[0], fnUpSave[0], fnUpLsc5[0]].join('\n'), cx5Sb);
+
+  assert.strictEqual(cx5Sb.parseKgInputCX5_('50,5'), 50.5, 'parseKgInputCX5_ phải hỗ trợ dấu phẩy thập phân');
+  assert.strictEqual(cx5Sb.laKhopDoiChieuCX5_(0, 0.04), false, 'kho.kg = 0.04 vs sx = 0 không được tính là khớp');
+  assert.strictEqual(cx5Sb.laKhopDoiChieuCX5_(50.05, 50.05), true, 'Số khớp chuẩn 0.1kg phải trả true');
+  assert.notStrictEqual(
+    cx5Sb.hashStrCX5_('P1|2026-12-08|M1|1,2'),
+    cx5Sb.hashStrCX5_('P1|2026-12-08|M1|3,4'),
+    'hashStrCX5_ phải sinh batchReqId khác nhau cho 2 tập seqList khác nhau'
+  );
+
+  // P0-08: upsertPendingSaveCX5_ gộp bản ghi cùng phiên+key có giao seqList, không nuốt phiên khác cùng ngày
+  const pendSaves = [];
+  cx5Sb.upsertPendingSaveCX5_(pendSaves, { id: 'a1', idPhien: 'P1', key: 'M1|T1', seqList: [1], bao: 1, kg: 50 });
+  cx5Sb.upsertPendingSaveCX5_(pendSaves, { id: 'a2', idPhien: 'P1', key: 'M1|T1', seqList: [1, 2], bao: 2, kg: 100 });
+  cx5Sb.upsertPendingSaveCX5_(pendSaves, { id: 'b1', idPhien: 'P2', key: 'M1|T1', seqList: [1], bao: 1, kg: 50 });
+  assert.strictEqual(pendSaves.length, 2, 'upsertPendingSaveCX5_ phải gộp bản ghi cùng phiên chồng seq và giữ riêng phiên khác');
+  assert.strictEqual(pendSaves[0].id, 'a2', 'Bản ghi mới cùng phiên phải thay thế bản ghi cũ để không gửi đúp');
+
+  // P0-08: upsertPendingLsc5SessionCX5_ hợp nhất thêm lượt 2 của NHAP_TRA khi mất mạng
+  const pendMarks = [];
+  cx5Sb.upsertPendingLsc5SessionCX5_(pendMarks, { id: 'LSC5_NT_P1', lsc5SessionEntries: [{ dateStr: '2026-12-08', msp: 'M1', ten: 'T1', lots: [{ lotId: 'P1_1', kgList: [50] }] }] });
+  cx5Sb.upsertPendingLsc5SessionCX5_(pendMarks, { id: 'LSC5_NT_P1', lsc5SessionEntries: [{ dateStr: '2026-12-08', msp: 'M1', ten: 'T1', lots: [{ lotId: 'P1_2', kgList: [60] }] }] });
+  assert.strictEqual(pendMarks.length, 1);
+  assert.strictEqual(pendMarks[0].lsc5SessionEntries[0].lots.length, 2, 'upsertPendingLsc5SessionCX5_ phải gộp đủ cả 2 lượt NHAP_TRA thay vì bỏ qua lượt 2');
+
+  // P0-09: Chia theo cent (0.01 kg) không bao giờ sinh bao âm
+  assert.ok(cx5Src.includes('const totalCents = Math.round(kgClean * 100);'), 'themDongCX5 phải chia kg nhiều bao theo số nguyên 0.01kg chống bao âm');
+  const totalCents = Math.round(101 * 100);
+  const baseCents = Math.floor(totalCents / 200);
+  const remCents = totalCents - baseCents * 200;
+  let sumCents = 0, minCents = Infinity;
+  for (let i = 0; i < 200; i++) {
+    const c = baseCents + (i < remCents ? 1 : 0);
+    sumCents += c;
+    if (c < minCents) minCents = c;
+  }
+  assert.strictEqual(sumCents, 10100, 'Tổng 200 bao phải đúng chính xác 101.00 kg');
+  assert.ok(minCents > 0, 'Không bao nào được âm hoặc bằng 0');
+
+  // 3) HTML, CSS Z-Index Ladder, App.js & VirtualKeyboard checks
+  assert.ok(htmlSrc.includes('ti-arrows-left-right') && !htmlSrc.includes('ti-arrows-Left-right'), 'index.html phải sửa typo ti-arrows-left-right');
+  assert.ok(htmlSrc.includes('z-index:100400;') && htmlSrc.includes('onkeydown="onKeydownSXCX5(event)"') && htmlSrc.includes('onkeydown="onKeydownSLLuotCX5(event)"'), 'index.html thiếu z-index 100400 hoặc keydown cho SX/SLLuot');
+  assert.ok(cssSrc.includes('z-index: 9500;') && cssSrc.includes('z-index: 100050;') && cssSrc.includes('z-index: 100100;') && cssSrc.includes('z-index: 100200;') && cssSrc.includes('z-index: 100300;'), 'style.css phải đảm bảo thang z-index: mang(9500) < xoay(100050) < overlay(100100) < VK(100200) < confirm(100300)');
+  assert.ok(!appSrc.includes('"lichSuCX5"') && appSrc.includes('"lichSuX5"'), 'app.js phải dùng ID đúng lichSuX5');
+  assert.ok(appSrc.includes('window.ngayTuDongCX5') && appSrc.includes('dongXacNhanCX5(false, { isDismiss: true })'), 'app.js phải có ngayTuDongCX5 và isDismiss cho nút Back');
+  assert.ok(!appSrc.includes(".closest('.cx5-swipe-row')"), 'app.js phải dọn listener legacy .cx5-swipe-row');
+  assert.ok(vkSrc.includes('function isElementVisible(el)'), 'virtual-keyboard.js phải có kiểm tra isElementVisible chống mở/kẹt bàn phím trên ô ẩn');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

@@ -659,7 +659,7 @@ select option {
   background: rgba(8, 17, 9, 0.65);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  z-index: 9999;
+  z-index: 100100;
   justify-content: center; align-items: flex-end;
   transition: padding-bottom .2s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -670,7 +670,7 @@ select option {
 #app-overlay-xacnhan,
 #app-overlay-prompt,
 #overlay-thoat {
-  z-index: 10600;
+  z-index: 100300;
 }
 
 .overlay-card {
@@ -734,7 +734,7 @@ select option {
   font-weight: 700;
   letter-spacing: 0.3px;
   font-family: 'IBM Plex Sans', sans-serif;
-  z-index: 99998;
+  z-index: 9500;
   backdrop-filter: blur(16px) saturate(180%);
   -webkit-backdrop-filter: blur(16px) saturate(180%);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
@@ -1156,7 +1156,7 @@ table thead th,
   border: 1px solid var(--line) !important;
   border-radius: 16px !important;
   overflow: hidden; max-height: 280px; overflow-y: auto;
-  z-index: 99999 !important;
+  z-index: 100250 !important;
   box-shadow: 0 14px 34px rgba(0, 0, 0, .16);
   padding: 5px 0;
 }
@@ -1224,7 +1224,7 @@ table thead th,
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
   overscroll-behavior: contain;
-  z-index: 90;
+  z-index: 100250;
   box-shadow: 0 14px 34px rgba(0, 0, 0, .16);
 }
 .cx5-dropdown.open { display: block; }
@@ -2061,7 +2061,7 @@ table thead th,
   --vk-onehand-border: var(--primary-solid);
   --vk-press-transform: translateY(2px) scale(0.96);
 
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10500;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 100200;
   contain: layout style;
   background: var(--vk-bg);
   border-top: var(--vk-border-top);
@@ -3137,7 +3137,7 @@ body.cam-active *::after {
   background: rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  z-index: 99999;
+  z-index: 100150;
   display: flex;
   align-items: flex-end;
   justify-content: center;

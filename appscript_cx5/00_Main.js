@@ -126,7 +126,7 @@ function doPost(e) {
         }
 
         SpreadsheetApp.flush();
-        if (reqId && cache && r && r.success !== false && !r.error) {
+        if (reqId && cache && r && r.success !== false && !r.error && !r.partialError) {
           try { cache.put(reqId, JSON.stringify(r), 600); } catch (ePut) {}
         }
         return r;

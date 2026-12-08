@@ -230,8 +230,7 @@ function docThongTinLuotLSC5_(sh, rowCuoi) {
   const data = sh.getRange(startRow, 2, rowCuoi - startRow + 1, 15).getValues();
   let relIdx = rowCuoi - startRow;
   let startRelIdx = relIdx;
-  while (startRelIdx > 0) {
-    if (data[startRelIdx - 1][0] !== "" && data[startRelIdx - 1][0] !== null) break;
+  while (startRelIdx > 0 && (data[startRelIdx][0] === "" || data[startRelIdx][0] === null)) {
     startRelIdx--;
   }
   const ngay = chuanHoaNgayLSC5_(data[startRelIdx][0]);
