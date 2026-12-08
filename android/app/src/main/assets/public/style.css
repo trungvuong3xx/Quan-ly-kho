@@ -2035,17 +2035,43 @@ table thead th,
 }
 
 .cx5-bp-panel {
+  --vk-bg: var(--surface);
+  --vk-border-top: 1px solid var(--border-card);
+  --vk-shadow: 0 -6px 24px rgba(0, 0, 0, 0.22);
+  --vk-radius-panel: 18px 18px 0 0;
+  --vk-key-bg: var(--surface-2);
+  --vk-key-fg: var(--text-main);
+  --vk-key-border: 1px solid var(--border-card);
+  --vk-key-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+  --vk-key-radius: 11px;
+  --vk-key-letter-radius: 9px;
+  --vk-key-abc-radius: 8px;
+  --vk-key-ctrl-radius: 8px;
+  --vk-fn-bg: var(--neutral-solid);
+  --vk-fn-fg: var(--text-main);
+  --vk-next-bg: var(--primary-soft);
+  --vk-next-fg: var(--primary-text);
+  --vk-next-border: var(--border-strong);
+  --vk-enter-bg: var(--primary-solid);
+  --vk-enter-fg: var(--on-primary);
+  --vk-enter-border: var(--primary-solid);
+  --vk-enter-press: var(--primary-solid-press);
+  --vk-onehand-bg: var(--primary-solid);
+  --vk-onehand-fg: var(--on-primary);
+  --vk-onehand-border: var(--primary-solid);
+  --vk-press-transform: translateY(2px) scale(0.96);
+
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10500;
   contain: layout style;
-  background: var(--surface);
-  border-top: 1px solid var(--border-card);
-  border-radius: 18px 18px 0 0;
+  background: var(--vk-bg);
+  border-top: var(--vk-border-top);
+  border-radius: var(--vk-radius-panel);
   padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
   transform: translateY(100%);
   visibility: hidden;
   pointer-events: none;
   transition: transform 0.16s cubic-bezier(0.2, 0, 0, 1), visibility 0.16s linear;
-  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--vk-shadow);
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -2067,13 +2093,14 @@ body.vk-shield .bottom-nav {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding-bottom: 6px;
   max-width: 420px;
   margin: 0 auto;
 }
 
 .vk-field-label {
+  flex: 0 1 auto;
   min-width: 0;
   font-size: 12px;
   font-weight: 700;
@@ -2085,16 +2112,22 @@ body.vk-shield .bottom-nav {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 46%;
 }
 
 .vk-header-actions {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
+.vk-caret-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.cx5-bp-caret-btn,
 .cx5-bp-sys-btn,
 .cx5-bp-flip-btn,
 .cx5-bp-onehand-btn,
@@ -2105,8 +2138,8 @@ body.vk-shield .bottom-nav {
   font-size: 12px;
   font-family: var(--font-sans);
   font-weight: 600;
-  border-radius: 8px;
-  padding: 4px 9px;
+  border-radius: var(--vk-key-ctrl-radius);
+  padding: 4px 8px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -2116,8 +2149,15 @@ body.vk-shield .bottom-nav {
   touch-action: manipulation;
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
 }
+.cx5-bp-caret-btn {
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  font-size: 15px;
+  color: var(--text-main);
+}
 .cx5-bp-sys-btn {
-  padding: 4px 8px;
+  padding: 4px 7px;
   font-size: 15px;
   color: var(--text-main);
 }
@@ -2133,16 +2173,19 @@ body.vk-shield .bottom-nav {
   display: inline-flex;
 }
 .cx5-bp-onehand-btn.active {
-  background: var(--primary-solid);
-  color: var(--on-primary);
-  border-color: var(--primary-solid);
+  background: var(--vk-onehand-bg);
+  color: var(--vk-onehand-fg);
+  border-color: var(--vk-onehand-border);
   font-weight: 700;
 }
+.cx5-bp-caret-btn.is-pressed,
 .cx5-bp-sys-btn.is-pressed,
 .cx5-bp-flip-btn.is-pressed,
 .cx5-bp-onehand-btn.is-pressed,
 .cx5-bp-close.is-pressed {
-  transform: scale(0.95);
+  transform: scale(0.94);
+  background: var(--primary-soft);
+  color: var(--primary-text);
 }
 
 /* Chế độ 1 tay phải (mặc định) & 1 tay trái (.one-hand-left): co gọn an toàn tối thiểu 272px */
@@ -2162,11 +2205,16 @@ body.vk-shield .bottom-nav {
   margin-right: auto;
 }
 .cx5-bp-panel.one-handed .vk-header-actions {
-  gap: 4px;
+  gap: 3px;
+}
+.cx5-bp-panel.one-handed .cx5-bp-caret-btn {
+  width: 24px;
+  height: 25px;
+  font-size: 14px;
 }
 .cx5-bp-panel.one-handed .cx5-bp-onehand-btn,
 .cx5-bp-panel.one-handed .cx5-bp-close {
-  padding: 4px 7px;
+  padding: 4px 6px;
 }
 
 .cx5-bp-letter-bar {
@@ -2183,10 +2231,10 @@ body.vk-shield .bottom-nav {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--neutral-solid);
-  border: 1px solid var(--border-card);
-  color: var(--text-main);
-  border-radius: 9px;
+  background: var(--vk-fn-bg);
+  border: var(--vk-key-border);
+  color: var(--vk-fn-fg);
+  border-radius: var(--vk-key-letter-radius);
   font-size: 14px;
   font-weight: 700;
   font-family: var(--font-display);
@@ -2194,15 +2242,15 @@ body.vk-shield .bottom-nav {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.16);
+  box-shadow: var(--vk-key-shadow);
   transition: transform 0.05s ease, box-shadow 0.05s ease, background-color 0.08s ease;
 }
 .cx5-bp-letter-key:active,
 .cx5-bp-letter-key.is-pressed {
-  background: var(--primary-solid);
-  color: var(--on-primary);
-  border-color: var(--primary-solid);
-  transform: translateY(2px) scale(0.96);
+  background: var(--vk-enter-bg);
+  color: var(--vk-enter-fg);
+  border-color: var(--vk-enter-border);
+  transform: var(--vk-press-transform);
   box-shadow: 0 0 0 transparent;
 }
 
@@ -2216,10 +2264,10 @@ body.vk-shield .bottom-nav {
 }
 
 .cx5-bp-key {
-  background: var(--surface-2);
-  border: 1px solid var(--border-card);
-  color: var(--text-main);
-  border-radius: 11px;
+  background: var(--vk-key-bg);
+  border: var(--vk-key-border);
+  color: var(--vk-key-fg);
+  border-radius: var(--vk-key-radius);
   font-size: 19px;
   font-weight: 700;
   font-family: var(--font-mono);
@@ -2232,20 +2280,20 @@ body.vk-shield .bottom-nav {
   position: relative;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+  box-shadow: var(--vk-key-shadow);
   transition: transform 0.05s ease, box-shadow 0.05s ease, border-color 0.05s ease, background-color 0.08s ease;
 }
 .cx5-bp-key:active,
 .cx5-bp-key.is-pressed {
   background: var(--neutral-hover);
-  transform: translateY(2px) scale(0.96);
+  transform: var(--vk-press-transform);
   box-shadow: 0 0 0 transparent;
   border-color: var(--primary-solid);
 }
 
 .cx5-bp-key-fn {
-  background: var(--neutral-solid);
-  color: var(--text-main);
+  background: var(--vk-fn-bg);
+  color: var(--vk-fn-fg);
   font-family: var(--font-sans);
   font-size: 16px;
 }
@@ -2256,9 +2304,9 @@ body.vk-shield .bottom-nav {
 }
 
 .cx5-bp-key-enter {
-  background: var(--primary-solid);
-  color: var(--on-primary);
-  border-color: var(--primary-solid);
+  background: var(--vk-enter-bg);
+  color: var(--vk-enter-fg);
+  border-color: var(--vk-enter-border);
   font-family: var(--font-sans);
   font-size: 15px;
   font-weight: 800;
@@ -2267,30 +2315,29 @@ body.vk-shield .bottom-nav {
 }
 .cx5-bp-key-enter:active,
 .cx5-bp-key-enter.is-pressed {
-  background: var(--primary-solid-press);
-  color: var(--on-primary);
-  border-color: var(--primary-solid-press);
-  transform: translateY(2px) scale(0.96);
+  background: var(--vk-enter-press);
+  color: var(--vk-enter-fg);
+  border-color: var(--vk-enter-press);
+  transform: var(--vk-press-transform);
   box-shadow: 0 0 0 transparent;
 }
 
 .cx5-bp-key-next {
-  background: var(--primary-soft);
-  color: var(--primary-text);
-  border-color: var(--border-strong);
+  background: var(--vk-next-bg);
+  color: var(--vk-next-fg);
+  border-color: var(--vk-next-border);
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 700;
 }
 .cx5-bp-key-next:active,
 .cx5-bp-key-next.is-pressed {
-  background: var(--primary-solid);
-  color: var(--on-primary);
-  transform: translateY(2px) scale(0.96);
+  background: var(--vk-enter-bg);
+  color: var(--vk-enter-fg);
+  transform: var(--vk-press-transform);
   box-shadow: 0 0 0 transparent;
 }
 
-.cx5-bp-key-zero { grid-column: span 3; }
 .cx5-bp-key-zero-kg { grid-column: span 1; }
 
 /* Chế độ QWERTY gọn (ABC) trong bàn phím QC */
@@ -2316,10 +2363,10 @@ body.vk-shield .bottom-nav {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--surface-2);
-  border: 1px solid var(--border-card);
-  color: var(--text-main);
-  border-radius: 8px;
+  background: var(--vk-key-bg);
+  border: var(--vk-key-border);
+  color: var(--vk-key-fg);
+  border-radius: var(--vk-key-abc-radius);
   font-size: 14px;
   font-weight: 700;
   font-family: var(--font-sans);
@@ -2327,52 +2374,46 @@ body.vk-shield .bottom-nav {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.16);
+  box-shadow: var(--vk-key-shadow);
   transition: transform 0.05s ease, box-shadow 0.05s ease, background-color 0.08s ease;
 }
 .cx5-bp-abc-key:active,
 .cx5-bp-abc-key.is-pressed {
-  background: var(--primary-solid);
-  color: var(--on-primary);
-  transform: translateY(2px) scale(0.95);
+  background: var(--vk-enter-bg);
+  color: var(--vk-enter-fg);
+  transform: var(--vk-press-transform);
   box-shadow: 0 0 0 transparent;
 }
 .cx5-bp-abc-fn {
   flex: 1.35;
-  background: var(--neutral-solid);
-  color: var(--primary-text);
+  background: var(--vk-fn-bg);
+  color: var(--vk-fn-fg);
   font-size: 13px;
 }
 .cx5-bp-abc-fn.active {
-  background: var(--primary-solid);
-  color: var(--on-primary);
-  border-color: var(--primary-solid);
+  background: var(--vk-enter-bg);
+  color: var(--vk-enter-fg);
+  border-color: var(--vk-enter-border);
 }
 .cx5-bp-abc-enter {
-  background: var(--primary-solid);
-  color: var(--on-primary);
-  border-color: var(--primary-solid);
+  background: var(--vk-enter-bg);
+  color: var(--vk-enter-fg);
+  border-color: var(--vk-enter-border);
   font-weight: 800;
 }
+.cx5-bp-abc-enter:active,
+.cx5-bp-abc-enter.is-pressed {
+  background: var(--vk-enter-press);
+  color: var(--vk-enter-fg);
+  border-color: var(--vk-enter-press);
+}
 
-/* Dark Theme: tăng độ nổi phím bấm (top-lip highlight + viền rõ nét) */
+/* Dark Theme: tăng độ nổi phím bấm (top-lip highlight + viền rõ nét) qua token --vk-* */
 [data-theme="dark"] .cx5-bp-panel {
-  border-top-color: rgba(94, 234, 212, 0.22);
-  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.52);
-}
-[data-theme="dark"] .cx5-bp-key,
-[data-theme="dark"] .cx5-bp-letter-key,
-[data-theme="dark"] .cx5-bp-abc-key {
-  border-color: rgba(159, 198, 199, 0.20);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-}
-[data-theme="dark"] .cx5-bp-key:active,
-[data-theme="dark"] .cx5-bp-key.is-pressed,
-[data-theme="dark"] .cx5-bp-letter-key:active,
-[data-theme="dark"] .cx5-bp-letter-key.is-pressed,
-[data-theme="dark"] .cx5-bp-abc-key:active,
-[data-theme="dark"] .cx5-bp-abc-key.is-pressed {
-  box-shadow: 0 0 0 transparent;
+  --vk-border-top: 1px solid rgba(94, 234, 212, 0.22);
+  --vk-shadow: 0 -8px 28px rgba(0, 0, 0, 0.52);
+  --vk-key-border: 1px solid rgba(159, 198, 199, 0.20);
+  --vk-key-shadow: 0 2px 0 rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 /* Responsive màn hình hẹp (<= 360px) & màn hình thấp (<= 660px) */

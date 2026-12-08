@@ -499,185 +499,126 @@ html[data-theme="light"][data-skin="pa12"] .nav-item.active .text-icon {
   color: #ffffff;
 }
 
-/* ── ĐỒNG BỘ BÀN PHÍM ẢO VỚI 8 PHONG CÁCH SÁNG (P2) ────────── */
+/* ── ĐỒNG BỘ BÀN PHÍM ẢO VỚI 8 PHONG CÁCH SÁNG QUA TOKEN --vk-* (P2) ────────── */
 /* PA5: Sunset Coral — nút Enter & 1 Tay đồng bộ gradient hoàng hôn */
-html[data-theme="light"][data-skin="pa5"] .cx5-bp-key-enter,
-html[data-theme="light"][data-skin="pa5"] .cx5-bp-abc-enter,
-html[data-theme="light"][data-skin="pa5"] .cx5-bp-onehand-btn.active {
-  background: linear-gradient(135deg, #ea580c 0%, #db2777 100%);
-  color: #ffffff;
-  border-color: #c2410c;
+html[data-theme="light"][data-skin="pa5"] .cx5-bp-panel {
+  --vk-enter-bg: linear-gradient(135deg, #ea580c 0%, #db2777 100%);
+  --vk-enter-fg: #ffffff;
+  --vk-enter-border: #c2410c;
+  --vk-enter-press: #9a3412;
+  --vk-onehand-bg: linear-gradient(135deg, #ea580c 0%, #db2777 100%);
+  --vk-onehand-fg: #ffffff;
+  --vk-onehand-border: #c2410c;
 }
 
 /* PA7: Neo-Brutalism — viền đen đậm 2px + bóng cứng sắc nét */
 html[data-theme="light"][data-skin="pa7"] .cx5-bp-panel {
-  background: #fffdf0;
-  border-top: 2px solid #111827;
-  box-shadow: 0 -4px 0 #111827;
-}
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-key,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-letter-key,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-key {
-  border: 2px solid #111827;
-  box-shadow: 2px 2px 0 #111827;
-}
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
-  background: #ffffff;
-  color: #111827;
-}
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-key-fn,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-key-next,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-letter-key,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-fn {
-  background: #fef08a;
-  color: #111827;
-}
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-key-enter,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-enter,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-fn.active,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-onehand-btn.active {
-  background: #fde047;
-  color: #111827;
-  border: 2px solid #111827;
-}
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-key:active,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-key.is-pressed,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-letter-key:active,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-letter-key.is-pressed,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-key:active,
-html[data-theme="light"][data-skin="pa7"] .cx5-bp-abc-key.is-pressed {
-  transform: translate(2px, 2px);
-  box-shadow: 0 0 0 #111827;
+  --vk-bg: #fffdf0;
+  --vk-border-top: 2px solid #111827;
+  --vk-shadow: 0 -4px 0 #111827;
+  --vk-key-bg: #ffffff;
+  --vk-key-fg: #111827;
+  --vk-key-border: 2px solid #111827;
+  --vk-key-shadow: 2px 2px 0 #111827;
+  --vk-fn-bg: #fef08a;
+  --vk-fn-fg: #111827;
+  --vk-next-bg: #fef08a;
+  --vk-next-fg: #111827;
+  --vk-next-border: #111827;
+  --vk-enter-bg: #fde047;
+  --vk-enter-fg: #111827;
+  --vk-enter-border: #111827;
+  --vk-enter-press: #facc15;
+  --vk-onehand-bg: #fde047;
+  --vk-onehand-fg: #111827;
+  --vk-onehand-border: #111827;
+  --vk-press-transform: translate(2px, 2px);
 }
 
-/* PA8: Liquid Glass — nền kính mờ rõ chữ (94% đục) tránh bị chữ nền xuyên gây rối */
+/* PA8: Liquid Glass — nền đục nhẹ tối ưu GPU (không blur nặng trên phím), Enter lăng kính xanh-tím */
 html[data-theme="light"][data-skin="pa8"] .cx5-bp-panel {
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-top: 1.5px solid rgba(255, 255, 255, 0.92);
-}
-html[data-theme="light"][data-skin="pa8"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
-html[data-theme="light"][data-skin="pa8"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
-  background: rgba(255, 255, 255, 0.92);
-  border-color: rgba(148, 163, 184, 0.42);
-}
-html[data-theme="light"][data-skin="pa8"] .cx5-bp-key-enter,
-html[data-theme="light"][data-skin="pa8"] .cx5-bp-abc-enter {
-  background: linear-gradient(135deg, #0284c7 0%, #7c3aed 55%, #db2777 100%);
-  color: #ffffff;
-  border-color: transparent;
+  --vk-bg: rgba(255, 255, 255, 0.96);
+  --vk-border-top: 1.5px solid rgba(148, 163, 184, 0.38);
+  --vk-key-bg: rgba(255, 255, 255, 0.96);
+  --vk-key-border: 1px solid rgba(148, 163, 184, 0.42);
+  --vk-enter-bg: linear-gradient(135deg, #0284c7 0%, #7c3aed 55%, #db2777 100%);
+  --vk-enter-fg: #ffffff;
+  --vk-enter-border: transparent;
 }
 
-/* PA9: Industrial Neon Xưởng — tương phản phím trắng/xanh chanh sắc gọn + Enter cam nổi bật */
+/* PA9: Industrial Neon Xưởng — phím trắng/xanh chanh sắc gọn + Enter cam nổi bật */
 html[data-theme="light"][data-skin="pa9"] .cx5-bp-panel {
-  background: #f3f3ee;
-  border-top: 2px solid #171717;
+  --vk-bg: #f3f3ee;
+  --vk-border-top: 2px solid #171717;
+  --vk-key-bg: #ffffff;
+  --vk-key-border: 1px solid #d4d4d4;
+  --vk-fn-bg: #ecfccb;
+  --vk-fn-fg: #171717;
+  --vk-next-bg: #bef264;
+  --vk-next-fg: #171717;
+  --vk-next-border: #84cc16;
+  --vk-enter-bg: #d9480f;
+  --vk-enter-fg: #ffffff;
+  --vk-enter-border: #b83b0a;
+  --vk-enter-press: #b83b0a;
 }
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
-  background: #ffffff;
-  border-color: #d4d4d4;
-}
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-fn,
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-fn:not(.active),
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-letter-key {
-  background: #ecfccb;
-  color: #171717;
-}
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-next {
-  background: #bef264;
-  color: #171717;
-  border-color: #84cc16;
-}
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-enter,
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-enter,
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-fn.active {
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-enter {
   background: #d9480f;
   color: #ffffff;
-  border-color: #b83b0a;
 }
 html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-enter:active,
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-enter.is-pressed,
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-enter:active,
-html[data-theme="light"][data-skin="pa9"] .cx5-bp-abc-enter.is-pressed {
-  background: #b83b0a;
+html[data-theme="light"][data-skin="pa9"] .cx5-bp-key-enter.is-pressed {
+  background: var(--vk-enter-press);
   color: #ffffff;
-  border-color: #9a3412;
 }
 
 /* PA10: Holographic Foil — phím trắng sạch + Enter lăng kính sắc nét (không animation nặng) */
 html[data-theme="light"][data-skin="pa10"] .cx5-bp-panel {
-  border-top: 2px solid #a5b4fc;
-}
-html[data-theme="light"][data-skin="pa10"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
-html[data-theme="light"][data-skin="pa10"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
-  background: #ffffff;
-}
-html[data-theme="light"][data-skin="pa10"] .cx5-bp-key-enter,
-html[data-theme="light"][data-skin="pa10"] .cx5-bp-abc-enter {
-  background: linear-gradient(125deg, #4f46e5 0%, #7c3aed 55%, #0284c7 100%);
-  color: #ffffff;
-  border-color: #4f46e5;
+  --vk-border-top: 2px solid #a5b4fc;
+  --vk-key-bg: #ffffff;
+  --vk-enter-bg: linear-gradient(125deg, #4f46e5 0%, #7c3aed 55%, #0284c7 100%);
+  --vk-enter-fg: #ffffff;
+  --vk-enter-border: #4f46e5;
 }
 
 /* PA11: Claymorphism 3D — phím bo tròn mềm nổi khối nhẹ */
 html[data-theme="light"][data-skin="pa11"] .cx5-bp-panel {
-  background: #eef4ff;
-  border-top: 1.5px solid rgba(255, 255, 255, 0.95);
-}
-html[data-theme="light"][data-skin="pa11"] .cx5-bp-key,
-html[data-theme="light"][data-skin="pa11"] .cx5-bp-letter-key,
-html[data-theme="light"][data-skin="pa11"] .cx5-bp-abc-key {
-  border-radius: 13px;
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 3px 6px rgba(148, 163, 184, 0.28), inset 0 2px 3px rgba(255, 255, 255, 0.95);
-}
-html[data-theme="light"][data-skin="pa11"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
-html[data-theme="light"][data-skin="pa11"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
-  background: #ffffff;
-}
-html[data-theme="light"][data-skin="pa11"] .cx5-bp-key-enter,
-html[data-theme="light"][data-skin="pa11"] .cx5-bp-abc-enter {
-  background: linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);
-  color: #ffffff;
-  border-color: transparent;
+  --vk-bg: #eef4ff;
+  --vk-border-top: 1.5px solid rgba(255, 255, 255, 0.95);
+  --vk-key-bg: #ffffff;
+  --vk-key-radius: 13px;
+  --vk-key-letter-radius: 11px;
+  --vk-key-abc-radius: 10px;
+  --vk-key-border: 1px solid rgba(255, 255, 255, 0.92);
+  --vk-key-shadow: 0 3px 6px rgba(148, 163, 184, 0.28), inset 0 2px 3px rgba(255, 255, 255, 0.95);
+  --vk-enter-bg: linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);
+  --vk-enter-fg: #ffffff;
+  --vk-enter-border: transparent;
 }
 
 /* PA12: Mecha Sci-Fi — góc cạnh kỹ thuật 4px + viền cyan HUD + Enter xanh đậm */
 html[data-theme="light"][data-skin="pa12"] .cx5-bp-panel {
-  border-radius: 6px 6px 0 0;
-  border-top: 2px solid #00b4d8;
+  --vk-radius-panel: 6px 6px 0 0;
+  --vk-border-top: 2px solid #00b4d8;
+  --vk-key-radius: 4px;
+  --vk-key-letter-radius: 4px;
+  --vk-key-abc-radius: 4px;
+  --vk-key-ctrl-radius: 4px;
+  --vk-key-bg: #ffffff;
+  --vk-key-border: 1px solid #bae6fd;
+  --vk-enter-bg: #0077b6;
+  --vk-enter-fg: #ffffff;
+  --vk-enter-border: #0369a1;
+  --vk-enter-press: #0369a1;
 }
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-key,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-letter-key,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-key,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-sys-btn,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-flip-btn,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-onehand-btn,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-close {
-  border-radius: 4px;
-}
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-key:not(.cx5-bp-key-fn):not(.cx5-bp-key-enter):not(.cx5-bp-key-next),
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-key:not(.cx5-bp-abc-fn):not(.cx5-bp-abc-enter) {
-  background: #ffffff;
-  border-color: #bae6fd;
-}
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-key-enter,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-enter,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-fn.active {
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-key-enter {
   background: #0077b6;
   color: #ffffff;
-  border-color: #0369a1;
 }
 html[data-theme="light"][data-skin="pa12"] .cx5-bp-key-enter:active,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-key-enter.is-pressed,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-enter:active,
-html[data-theme="light"][data-skin="pa12"] .cx5-bp-abc-enter.is-pressed {
-  background: #0369a1;
+html[data-theme="light"][data-skin="pa12"] .cx5-bp-key-enter.is-pressed {
+  background: var(--vk-enter-press);
   color: #ffffff;
-  border-color: #075985;
 }
 
 /* ── ĐỒNG BỘ THẺ TỔNG KG PALLET (.cx5-pl-*) VỚI CÁC SKIN ĐẶC THÙ ── */

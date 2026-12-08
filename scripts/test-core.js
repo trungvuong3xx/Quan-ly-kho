@@ -1594,5 +1594,97 @@ test('Virtual Keyboard P0+P1 (v2.80): nút ⌨ hệ thống, --vk-pad-bottom, Đ
   assert.strictEqual(kgEl.value, '78', 'Gõ chồng 2 ngón phải ra đủ 78');
 });
 
+// 30. Virtual Keyboard P2 (v2.81): Dark Mode QR/CX1, token --vk-*, bỏ blur nặng PA8, nút dịch con trỏ ◀/▶, visibilitychange resume & dọn code chết
+test('Virtual Keyboard P2 (v2.81): Dark Mode QR/CX1, token --vk-*, nút dịch con trỏ ◀/▶, resume visibilitychange & dọn code chết', () => {
+  const vkSrc = fs.readFileSync(path.join(ROOT, 'virtual-keyboard.js'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const themesCss = fs.readFileSync(path.join(ROOT, 'themes.css'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+
+  // P2.1: Ô nhập QR & CX1 không còn biến CSS ảo --bg-card / --border-main gây trắng chói ở Dark Mode
+  assert.ok(!htmlSrc.includes('var(--bg-card') && !htmlSrc.includes('var(--border-main'), 'index.html không được dùng biến CSS không tồn tại --bg-card / --border-main');
+
+  // P2.2: Token --vk-* trên style.css & themes.css + bỏ blur nặng trên PA8 VK + dọn code chết
+  assert.ok(styleCss.includes('--vk-bg:') && styleCss.includes('--vk-key-bg:') && styleCss.includes('--vk-enter-bg:'), 'style.css phải định nghĩa hệ token --vk-*');
+  assert.ok(themesCss.includes('--vk-enter-bg: #d9480f;') && themesCss.includes('--vk-enter-bg: #0077b6;'), 'themes.css phải dùng token --vk-* cho các skin sáng');
+  assert.ok(!themesCss.includes('backdrop-filter: blur(14px)'), 'PA8 bàn phím ảo không dùng backdrop-filter blur(14px) gây nặng GPU');
+  assert.ok(!vkSrc.includes('cx5-sx-input'), 'Đã dọn code chết cx5-sx-input khỏi virtual-keyboard.js');
+  assert.ok(!styleCss.includes('.cx5-bp-key-zero '), 'Đã dọn class CSS chết .cx5-bp-key-zero khỏi style.css');
+
+  // P2.3 & P2.4: VM kiểm chứng moveCaret(-1/+1), thu gọn vùng bôi đen, và visibilitychange resume
+  const visListeners = [];
+  const createdPanels = [];
+  function mkClassList() {
+    const s = new Set();
+    return { add: c => s.add(c), remove: c => s.delete(c), contains: c => s.has(c), toggle: (c, f) => { if (f) s.add(c); else s.delete(c); } };
+  }
+  function mkPanel() {
+    const p = {
+      id: '', innerHTML: '', style: {}, classList: mkClassList(), offsetHeight: 268,
+      setAttribute() {}, addEventListener() {},
+      querySelector: () => ({ style: {}, textContent: '', innerHTML: '', setAttribute() {}, classList: mkClassList() }),
+      querySelectorAll: () => []
+    };
+    createdPanels.push(p);
+    return p;
+  }
+  const el = {
+    tagName: 'INPUT', id: 'cx5-kg', value: '546.4', selectionStart: 5, selectionEnd: 5,
+    disabled: false, readOnly: false, isConnected: true, dataset: {}, classList: mkClassList(),
+    getAttribute: k => (k === 'data-vk' ? 'decimal' : null),
+    setAttribute() {}, closest: () => null, dispatchEvent() {}, blur() {}, focus() {},
+    setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
+  };
+  let visState = 'visible';
+  const sb = {
+    window: {}, innerHeight: 740,
+    document: {
+      readyState: 'complete',
+      get visibilityState() { return visState; },
+      documentElement: { style: { setProperty() {} } },
+      body: { style: { paddingBottom: '' }, offsetHeight: 0, classList: mkClassList(), appendChild() {} },
+      getElementById: id => (id === 'cx5-kg' && el.isConnected ? el : null),
+      createElement: () => mkPanel(),
+      querySelectorAll: () => [],
+      addEventListener(ev, fn) { if (ev === 'visibilitychange') visListeners.push(fn); }
+    },
+    addEventListener() {},
+    localStorage: { getItem: () => null, setItem() {} },
+    Event: function (t) { this.type = t; },
+    KeyboardEvent: function (t, o) { this.type = t; this.key = o && o.key; },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, Object, Array, String, Number, Set, Map, RegExp, parseInt, isNaN
+  };
+  sb.window = sb; sb.globalThis = sb;
+  vm.runInNewContext(vkSrc, sb);
+
+  const [numPanel, qcPanel] = createdPanels;
+  assert.ok(numPanel.innerHTML.includes('data-action="caret-left"') && numPanel.innerHTML.includes('data-action="caret-right"'), 'numPanel phải có cặp nút dịch con trỏ ◀/▶');
+  assert.ok(qcPanel.innerHTML.includes('data-action="caret-left"') && qcPanel.innerHTML.includes('data-action="caret-right"'), 'qcPanel phải có cặp nút dịch con trỏ ◀/▶');
+
+  const vk = sb.VirtualKeyboard;
+  vk.open(el, 'decimal');
+  // Dịch trái 2 bước từ 5 -> 3 rồi chèn số 9 vào giữa "546.4" -> "5469.4"
+  vk.moveCaret(-1);
+  vk.moveCaret(-1);
+  assert.strictEqual(el.selectionStart, 3, 'Dịch con trỏ trái 2 lần phải về vị trí 3');
+  vk.insertText('9');
+  assert.strictEqual(el.value, '5469.4', 'Chèn sau khi dịch con trỏ phải đúng giữa chuỗi');
+  // Bôi đen [1, 4], dịch trái -> về 1; bôi đen [1, 4], dịch phải -> về 4
+  el.setSelectionRange(1, 4);
+  vk.moveCaret(-1);
+  assert.strictEqual(el.selectionStart, 1, 'Dịch trái khi đang bôi đen phải đưa con trỏ về đầu vùng chọn');
+  el.setSelectionRange(1, 4);
+  vk.moveCaret(1);
+  assert.strictEqual(el.selectionStart, 4, 'Dịch phải khi đang bôi đen phải đưa con trỏ về cuối vùng chọn');
+
+  // P2.4: visibilitychange resume -> nếu ô bị gỡ khỏi DOM trong lúc ẩn nền thì tự đóng VK sạch
+  assert.strictEqual(vk.getPanelHeightCache().num, 268);
+  el.isConnected = false;
+  visState = 'visible';
+  visListeners.forEach(fn => fn());
+  assert.strictEqual(vk.isOpen(), false, 'Khi resume mà activeEl không còn trong DOM phải tự đóng bàn phím ảo');
+  assert.strictEqual(vk.getPanelHeightCache().num, 0, 'Khi resume phải xóa cache chiều cao panel để đo chuẩn lại');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

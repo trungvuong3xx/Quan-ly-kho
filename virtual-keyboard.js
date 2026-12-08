@@ -75,7 +75,7 @@
     if (attr === 'decimal' || attr === 'integer' || attr === 'qc') return attr;
 
     if (LEGACY_INTEGER_IDS.has(el.id)) return 'integer';
-    if (LEGACY_DECIMAL_IDS.has(el.id) || (el.classList && el.classList.contains('cx5-sx-input'))) return 'decimal';
+    if (LEGACY_DECIMAL_IDS.has(el.id)) return 'decimal';
     if (LEGACY_QC_IDS.has(el.id)) return 'qc';
 
     if (explicitMode === 'integer' || explicitMode === 'decimal' || explicitMode === 'qc') return explicitMode;
@@ -276,6 +276,24 @@
     return true;
   }
 
+  function moveCaret(delta) {
+    const el = resolveLiveActiveEl();
+    if (!el) return false;
+    const { start, end, val } = getSelectionBounds(el);
+    let nextPos;
+    if (end > start) {
+      nextPos = delta < 0 ? start : end;
+    } else {
+      nextPos = Math.max(0, Math.min(val.length, start + (delta < 0 ? -1 : 1)));
+    }
+    try {
+      if (typeof el.setSelectionRange === 'function') {
+        el.setSelectionRange(nextPos, nextPos);
+      }
+    } catch (e) {}
+    return true;
+  }
+
   function handleNumEnter() {
     const el = resolveLiveActiveEl();
     if (!el) return;
@@ -314,9 +332,6 @@
       if (typeof global.themKgVaoDotCX1 === 'function') global.themKgVaoDotCX1();
     } else if (id === 'qr-them-kg') {
       if (typeof global.themKgVaoDotQR === 'function') global.themKgVaoDotQR();
-    } else if (el.classList && el.classList.contains('cx5-sx-input')) {
-      const key = el.getAttribute('data-key');
-      if (typeof global.themSoSXCX5 === 'function') global.themSoSXCX5(key, el);
     } else {
       try {
         el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
@@ -789,6 +804,10 @@
       '<div class="cx5-bp-header">' +
         '<span class="vk-field-label">Số kg</span>' +
         '<div class="vk-header-actions">' +
+          '<span class="vk-caret-group">' +
+            '<button type="button" class="cx5-bp-caret-btn" data-action="caret-left" title="Dịch con trỏ trái" aria-label="Dịch con trỏ trái"><i class="ti ti-chevron-left"></i></button>' +
+            '<button type="button" class="cx5-bp-caret-btn" data-action="caret-right" title="Dịch con trỏ phải" aria-label="Dịch con trỏ phải"><i class="ti ti-chevron-right"></i></button>' +
+          '</span>' +
           '<button type="button" class="cx5-bp-flip-btn" data-action="flip-hand" title="Đẩy bàn phím sang trái" aria-label="Đẩy bàn phím sang trái"><i class="ti ti-arrow-bar-to-left"></i></button>' +
           '<button type="button" id="cx5-onehand-btn" class="cx5-bp-onehand-btn" data-action="onehand"><i class="ti ti-hand-stop"></i> 1 Tay</button>' +
           '<button type="button" class="cx5-bp-close" data-action="close"><i class="ti ti-chevron-down"></i> Đóng</button>' +
@@ -834,6 +853,10 @@
       '<div class="cx5-bp-header">' +
         '<span class="vk-field-label">Quy cách (QC)</span>' +
         '<div class="vk-header-actions">' +
+          '<span class="vk-caret-group">' +
+            '<button type="button" class="cx5-bp-caret-btn" data-action="caret-left" title="Dịch con trỏ trái" aria-label="Dịch con trỏ trái"><i class="ti ti-chevron-left"></i></button>' +
+            '<button type="button" class="cx5-bp-caret-btn" data-action="caret-right" title="Dịch con trỏ phải" aria-label="Dịch con trỏ phải"><i class="ti ti-chevron-right"></i></button>' +
+          '</span>' +
           '<button type="button" class="cx5-bp-sys-btn" data-action="syskb" title="Dùng bàn phím điện thoại"><i class="ti ti-keyboard"></i></button>' +
           '<button type="button" class="cx5-bp-flip-btn" data-action="flip-hand" title="Đẩy bàn phím sang trái" aria-label="Đẩy bàn phím sang trái"><i class="ti ti-arrow-bar-to-left"></i></button>' +
           '<button type="button" id="cx5-onehand-qc-btn" class="cx5-bp-onehand-btn" data-action="onehand"><i class="ti ti-hand-stop"></i> 1 Tay</button>' +
@@ -943,6 +966,19 @@
       }
       if (act === 'shift') {
         toggleAbcCase();
+        return;
+      }
+      if (act === 'caret-left' || act === 'caret-right') {
+        const step = act === 'caret-left' ? -1 : 1;
+        moveCaret(step);
+        stopHoldDelete();
+        holdTimeout = setTimeout(() => {
+          holdInterval = setInterval(() => {
+            if (!isOpenState || !moveCaret(step)) {
+              stopHoldDelete();
+            }
+          }, 75);
+        }, 380);
         return;
       }
 
@@ -1114,6 +1150,16 @@
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') {
         stopPointerInteractions();
+      } else if (document.visibilityState === 'visible') {
+        invalidateHeightCache();
+        if (isOpenState) {
+          const live = resolveLiveActiveEl();
+          if (!live) {
+            close({ skipBlur: true });
+          } else {
+            syncLayoutPadding(true);
+          }
+        }
       }
     });
   }
@@ -1147,6 +1193,7 @@
     incrementInteger: incrementInteger,
     deleteBackward: deleteBackward,
     clearValue: clearValue,
+    moveCaret: moveCaret,
     toggleOneHand: toggleOneHand,
     setOneHand: setOneHand,
     setOneHandSide: setOneHandSide,
