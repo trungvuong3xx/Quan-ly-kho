@@ -353,13 +353,39 @@ test('Phase 1A GAS: Lock bao ngoài CacheService, dopostbtp có Lock+Token, CX1 
   // Chạy VM mock kiểm tra appscritp_cx5.txt
   let cx5LockLog = [];
   let lsc5Written = null;
+  let lsc5LotIdWritten = null;
+  let lsc5LotIdFmt = null;
+  let lsc5HeaderAB = '';
+  const lsc5HiddenCols = [];
   const lsc5Notes = [];
+  let lsc5ExistingLastRow = 2;
+  let lsc5ExistingAB = [];
+  let lsc5ExistingBNotes = [];
   const mockLSC5 = {
-    getLastRow: () => 2,
-    getRange: (r, c) => ({
-      getValues: () => [],
-      getNotes: () => [],
-      setValues: v => { lsc5Written = v; },
+    getLastRow: () => lsc5ExistingLastRow,
+    getMaxColumns: () => 28,
+    isColumnHiddenByUser: col => lsc5HiddenCols.includes(col),
+    hideColumns: col => lsc5HiddenCols.push(col),
+    getRange: (r, c, nr, nc) => ({
+      getValue: () => (r === 2 && c === 28 ? lsc5HeaderAB : ''),
+      setValue: v => { if (r === 2 && c === 28) lsc5HeaderAB = v; },
+      getValues: () => {
+        if (c === 28 && r >= 3) return lsc5ExistingAB.map(x => [x]);
+        if (c === 2 && nc === 26 && r >= 3) return lsc5ExistingAB.map(() => new Array(26).fill(''));
+        return [];
+      },
+      getNotes: () => (c === 2 && r >= 3 ? lsc5ExistingBNotes.map(x => [x]) : []),
+      setNotes: arr => { if (c === 2 && r >= 3) lsc5ExistingBNotes = arr.map(x => x[0]); },
+      setNumberFormat: f => { if (c === 28) lsc5LotIdFmt = f; },
+      setValues: v => {
+        if (c === 2) lsc5Written = v;
+        else if (c === 28) {
+          lsc5LotIdWritten = v;
+          if (r === 3 && v.length === lsc5ExistingAB.length) lsc5ExistingAB = v.map(x => x[0]);
+          else lsc5ExistingAB = lsc5ExistingAB.concat(v.map(x => x[0]));
+          lsc5ExistingLastRow = Math.max(lsc5ExistingLastRow, r + v.length - 1);
+        }
+      },
       setNote: n => lsc5Notes.push({ r, c, n })
     })
   };
@@ -384,7 +410,40 @@ test('Phase 1A GAS: Lock bao ngoài CacheService, dopostbtp có Lock+Token, CX1 
   });
   assert.strictEqual(ghepRes.success, true);
   assert.strictEqual(lsc5Written.length, 2, '2 pallet giống số bao/kg nhưng khác lotId phải được ghi đủ');
-  assert.strictEqual(lsc5Notes.length, 2);
+  assert.strictEqual(lsc5Notes.length, 0, 'Không được ghi Note vào cột B gây mất thẩm mỹ');
+  assert.strictEqual(JSON.stringify(lsc5LotIdWritten), JSON.stringify([['P1_L1'], ['P1_L2']]), 'lotId phải được lưu vào cột ẩn AB (cột 28)');
+  assert.strictEqual(lsc5LotIdFmt, '@', 'Cột AB phải ép Plain Text "@"');
+  assert.strictEqual(lsc5HeaderAB, 'LotID', 'Hàng 2 cột AB phải có tiêu đề LotID');
+  assert.ok(lsc5HiddenCols.includes(28), 'Cột AB (28) phải được tự động ẩn');
+
+  // Gửi trùng lotId đang có trên cột AB -> phải bị bỏ qua; xóa dòng khỏi cột AB -> gửi lại được ngay
+  lsc5Written = null;
+  cx5Sandbox.ghiGhepCX5({
+    dateStr: '2026-12-04',
+    sessionEntries: [{ dateStr: '2026-12-04', msp: 'M1', ten: 'QC1', lots: [{ lotId: 'P1_L1', kgList: [25, 25] }] }],
+    groups: []
+  });
+  assert.strictEqual(lsc5Written, null, 'lotId đã có trên cột AB không được ghi trùng');
+
+  lsc5ExistingAB = ['', 'P1_L2'];
+  cx5Sandbox.ghiGhepCX5({
+    dateStr: '2026-12-04',
+    sessionEntries: [{ dateStr: '2026-12-04', msp: 'M1', ten: 'QC1', lots: [{ lotId: 'P1_L1', kgList: [25, 25] }] }],
+    groups: []
+  });
+  assert.strictEqual(lsc5Written && lsc5Written.length, 1, 'Xóa tay dòng trên Sheet (mất lotId ở cột AB) phải gửi lại được ngay');
+
+  // Hàm dọn Note cũ cột B -> chuyển lotId sang cột AB và giữ nguyên ghi chú tay của người dùng
+  lsc5ExistingLastRow = 4;
+  lsc5ExistingAB = ['', ''];
+  lsc5ExistingBNotes = ['lotId:OLD_99', 'Ghi chu thu cong'];
+  const migRes = cx5Sandbox.donGhiChuLotIdSangCotAB();
+  assert.strictEqual(migRes.success, true);
+  assert.strictEqual(migRes.migrated, 1);
+  assert.strictEqual(migRes.cleared, 1);
+  assert.strictEqual(lsc5ExistingAB[0], 'OLD_99', 'lotId từ Note cũ phải chuyển sang cột AB');
+  assert.strictEqual(lsc5ExistingBNotes[0], '', 'Note lotId cũ ở cột B phải bị xóa sạch');
+  assert.strictEqual(lsc5ExistingBNotes[1], 'Ghi chu thu cong', 'Ghi chú thủ công của người dùng phải giữ nguyên');
 
   cx5LockLog = [];
   cx5Sandbox.doPost({ postData: { contents: JSON.stringify({ action: 'ghiGhepCX5', requestId: 'cx5_lock_order', payload: { sessionEntries: [], groups: [] } }) } });

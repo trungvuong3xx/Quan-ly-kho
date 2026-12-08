@@ -992,6 +992,83 @@ function layTatCaDongGhepLSC5_(block, blockByRowCuoi) {
   return res;
 }
 
+const LSC5_COL_LOT_ID = 28; // Cột AB (ẩn) lưu mã định danh lotId chống ghi trùng (thay cho Note ở cột B)
+
+function damBaoCotLotIdLSC5_(sh) {
+  if (!sh) return;
+  try {
+    const maxCols = typeof sh.getMaxColumns === "function" ? sh.getMaxColumns() : LSC5_COL_LOT_ID;
+    if (maxCols < LSC5_COL_LOT_ID && typeof sh.insertColumnsAfter === "function") {
+      sh.insertColumnsAfter(maxCols, LSC5_COL_LOT_ID - maxCols);
+    }
+    const headerRange = sh.getRange(2, LSC5_COL_LOT_ID);
+    const curHeader = typeof headerRange.getValue === "function" ? String(headerRange.getValue() || "").trim() : "";
+    if (!curHeader && typeof headerRange.setValue === "function") {
+      headerRange.setValue("LotID");
+    }
+    if (typeof sh.hideColumns === "function") {
+      const isHidden = typeof sh.isColumnHiddenByUser === "function" ? sh.isColumnHiddenByUser(LSC5_COL_LOT_ID) : false;
+      if (!isHidden) {
+        sh.hideColumns(LSC5_COL_LOT_ID);
+      }
+    }
+  } catch (e) {}
+}
+
+function donGhiChuLotIdSangCotABNoLock_(sh) {
+  if (!sh) return { success: false, message: "Không tìm thấy sheet LSC5", migrated: 0, cleared: 0 };
+  damBaoCotLotIdLSC5_(sh);
+  const lastRow = sh.getLastRow();
+  if (lastRow < 3) return { success: true, migrated: 0, cleared: 0 };
+
+  const numRows = lastRow - 3 + 1;
+  const colBRange = sh.getRange(3, 2, numRows, 1);
+  const colABRange = sh.getRange(3, LSC5_COL_LOT_ID, numRows, 1);
+  const bNotes = typeof colBRange.getNotes === "function" ? colBRange.getNotes() : [];
+  const abVals = typeof colABRange.getValues === "function" ? colABRange.getValues() : [];
+  while (abVals.length < bNotes.length) abVals.push([""]);
+
+  let migrated = 0;
+  let cleared = 0;
+  let changedAB = false;
+  let changedB = false;
+
+  for (let i = 0; i < bNotes.length; i++) {
+    const note = String((bNotes[i] && bNotes[i][0]) || "").trim();
+    if (note.indexOf("lotId:") === 0) {
+      const lid = note.slice(6).trim();
+      if (!abVals[i]) abVals[i] = [""];
+      const curAB = String(abVals[i][0] || "").trim();
+      if (lid && !curAB) {
+        abVals[i][0] = lid;
+        changedAB = true;
+        migrated++;
+      }
+      bNotes[i][0] = "";
+      changedB = true;
+      cleared++;
+    }
+  }
+
+  if (changedAB && typeof colABRange.setValues === "function") {
+    if (typeof colABRange.setNumberFormat === "function") colABRange.setNumberFormat("@");
+    colABRange.setValues(abVals);
+  }
+  if (changedB && typeof colBRange.setNotes === "function") {
+    colBRange.setNotes(bNotes);
+  }
+
+  return { success: true, migrated: migrated, cleared: cleared };
+}
+
+function donGhiChuLotIdSangCotAB() {
+  return withDocLockCX5_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sh = ss.getSheetByName("LSC5");
+    return donGhiChuLotIdSangCotABNoLock_(sh);
+  }, false);
+}
+
 function ghiGhepCX5(payload, hasOuterLock) {
   return withDocLockCX5_(function () {
     try {
@@ -1006,7 +1083,7 @@ function ghiGhepCX5(payload, hasOuterLock) {
         return { success: true, message: "Không có dữ liệu cần đồng bộ" };
       }
 
-      // BƯỚC 1: Đọc blocks hiện có từ LSC5 ĐÚNG 1 LẦN DUY NHẤT + đọc ghi chú lotId ở cột B
+      // BƯỚC 1: Đọc blocks hiện có từ LSC5 ĐÚNG 1 LẦN DUY NHẤT + đọc lotId ở cột ẩn AB (tự dọn Note cũ ở cột B nếu còn)
       const blocks = docCacKhoiLSC5_();
       const existingCounts = {};
       blocks.forEach(function (b) {
@@ -1017,23 +1094,42 @@ function ghiGhepCX5(payload, hasOuterLock) {
       const existingLotIds = {};
       const lastRowBefore = sh.getLastRow();
       if (lastRowBefore >= 3) {
-        try {
-          const bNotes = sh.getRange(3, 2, lastRowBefore - 3 + 1, 1).getNotes();
-          for (let n = 0; n < bNotes.length; n++) {
-            const note = String(bNotes[n][0] || "").trim();
-            if (note.indexOf("lotId:") === 0) {
-              existingLotIds[note.slice(6).trim()] = true;
+        const numRowsBefore = lastRowBefore - 3 + 1;
+        const hasLotCol = (typeof sh.getMaxColumns !== "function") || (sh.getMaxColumns() >= LSC5_COL_LOT_ID);
+        let abVals = null;
+        if (hasLotCol) {
+          try {
+            abVals = sh.getRange(3, LSC5_COL_LOT_ID, numRowsBefore, 1).getValues();
+            for (let n = 0; n < abVals.length; n++) {
+              const lid = String((abVals[n] && abVals[n][0]) || "").trim();
+              if (lid) existingLotIds[lid] = true;
             }
+          } catch (eCol) { abVals = null; }
+        }
+        // Tương thích ngược & tự động dọn ghi chú lotId cũ ở cột B sang cột ẩn AB (chỉ chạy đúng 1 lần khi còn Note cũ)
+        try {
+          const colBRange = sh.getRange(3, 2, numRowsBefore, 1);
+          const bNotes = typeof colBRange.getNotes === "function" ? colBRange.getNotes() : [];
+          let hasLegacyLotNote = false;
+          for (let n = 0; n < bNotes.length; n++) {
+            const note = String((bNotes[n] && bNotes[n][0]) || "").trim();
+            if (note.indexOf("lotId:") === 0) {
+              const lid = note.slice(6).trim();
+              if (lid) existingLotIds[lid] = true;
+              hasLegacyLotNote = true;
+            }
+          }
+          if (hasLegacyLotNote) {
+            donGhiChuLotIdSangCotABNoLock_(sh);
           }
         } catch (eNote) {}
       }
-      let lotCache = null;
-      try { lotCache = CacheService.getScriptCache(); } catch (eC) { lotCache = null; }
 
       // BƯỚC 2: Gom TẤT CẢ các lot mới của mọi sessionEntries vào 1 matrix duy nhất
       const lotIdToRowMap = {};
       const bigMatrix = [];
-      const notesToWrite = [];
+      const lotIdColValues = [];
+      let hasAnyLotId = false;
       let currentRow = Math.max(lastRowBefore + 1, 3);
       const startRowGhi = currentRow;
 
@@ -1047,15 +1143,10 @@ function ghiGhepCX5(payload, hasOuterLock) {
           kgList.forEach(function (v) { lotKg += (Number(v) || 0); });
           lotKg = Math.round(lotKg * 100) / 100;
 
-          // Chống trùng chính xác theo lotId (2 pallet giống nhau cùng ngày có lotId khác nhau VẪN được ghi đủ)
+          // Chống trùng chính xác theo lotId lưu trên cột ẩn AB (2 pallet giống nhau cùng ngày có lotId khác nhau VẪN được ghi đủ; xóa tay dòng trên Sheet sẽ gửi lại được ngay)
           const cleanLotId = lot.lotId ? String(lot.lotId).trim() : "";
           if (cleanLotId) {
             if (existingLotIds[cleanLotId]) return;
-            if (lotCache) {
-              try {
-                if (lotCache.get("lsc5_lot_" + cleanLotId.slice(0, 80))) return;
-              } catch (eG) {}
-            }
             existingLotIds[cleanLotId] = true;
           } else {
             // Tương thích ngược với client cũ không gửi lotId
@@ -1080,6 +1171,7 @@ function ghiGhepCX5(payload, hasOuterLock) {
 
             // Hàng 20 cột (Cột 2 đến 21 trong Sheet LSC5)
             const rowData = new Array(20).fill("");
+            const isFirstRowOfLot = isFirst;
             if (isFirst) {
               rowData[0] = se.dateStr;
               rowData[1] = se.msp;
@@ -1095,6 +1187,8 @@ function ghiGhepCX5(payload, hasOuterLock) {
               rowData[19] = lotKg;         // Cột 21: Tổng KG hiệu lực
             }
             bigMatrix.push(rowData);
+            lotIdColValues.push([isFirstRowOfLot ? cleanLotId : ""]);
+            if (isFirstRowOfLot && cleanLotId) hasAnyLotId = true;
             dongCuoiLot = currentRow;
             idx += 12;
             currentRow++;
@@ -1102,7 +1196,6 @@ function ghiGhepCX5(payload, hasOuterLock) {
 
           if (cleanLotId) {
             lotIdToRowMap[cleanLotId] = dongCuoiLot;
-            notesToWrite.push({ row: dongDauLot, lotId: cleanLotId });
           }
 
           // Tạo block trực tiếp trong RAM - KHÔNG CẦN ĐỌC LẠI SHEET LẦN 2
@@ -1126,15 +1219,15 @@ function ghiGhepCX5(payload, hasOuterLock) {
         });
       });
 
-      // TỐI ƯU TUYỆT ĐỐI: Ghi toàn bộ dữ liệu phiên hôm nay trong ĐÚNG 1 LẦN GỌI DUY NHẤT
+      // TỐI ƯU TUYỆT ĐỐI: Ghi toàn bộ dữ liệu phiên hôm nay + cột ẩn AB (lotId) theo batch, không tạo Note ở cột B
       if (bigMatrix.length > 0) {
         sh.getRange(startRowGhi, 2, bigMatrix.length, 20).setValues(bigMatrix);
-        notesToWrite.forEach(function (nw) {
-          try { sh.getRange(nw.row, 2).setNote("lotId:" + nw.lotId); } catch (eSN) {}
-          if (lotCache) {
-            try { lotCache.put("lsc5_lot_" + nw.lotId.slice(0, 80), "1", 21600); } catch (eP) {}
-          }
-        });
+        if (hasAnyLotId) {
+          damBaoCotLotIdLSC5_(sh);
+          const lotRange = sh.getRange(startRowGhi, LSC5_COL_LOT_ID, lotIdColValues.length, 1);
+          if (typeof lotRange.setNumberFormat === "function") lotRange.setNumberFormat("@");
+          lotRange.setValues(lotIdColValues);
+        }
       }
 
       // Nếu không có khối ghép nào thì kết thúc ngay
