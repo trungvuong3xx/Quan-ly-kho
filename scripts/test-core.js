@@ -1374,5 +1374,225 @@ test('CX5 Xuất kho LSC5 (v2.79): tách V="AN"/"X", phục hồi W nuốt dấu
   assert.strictEqual(feSb.tonChuaXuatLSC5Map['5.5mm XĐ'].length, 0, 'Xóa nhanh phải xóa đúng bucket cacheKey (key tên)');
 });
 
+// 28. CX5 Xuất kho (v2.80): bỏ tự khớp LSC5 khi nhập tay, chỉ gắn mark khi chọn từ gợi ý Kg
+test('CX5 Xuất kho (v2.80): nhập tay không tự khớp LSC5/CX1, chỉ chọn gợi ý mới gắn mark & sửa thì gỡ mark', () => {
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const fnMark = cx5Src.match(/function timMarkTuDongKhiThemCX5\(msp, vung, bao, kg\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnMark, 'Thiếu hàm timMarkTuDongKhiThemCX5 trong cx5.js');
+  assert.ok(!fnMark[0].includes('layUngVienKgChoQCCX5'), 'timMarkTuDongKhiThemCX5 KHÔNG được tự quét layUngVienKgChoQCCX5 khi nhập tay');
+  assert.ok(cx5Src.includes('first.lsc5Mark = null;'), 'luuSuaLuotXuatCX5 phải gỡ first.lsc5Mark = null khi sửa bao/kg lệch');
+  assert.ok(cx5Src.includes('r.lsc5Mark = null;'), 'chonQCSLLuotCX5 phải gỡ r.lsc5Mark = null khi đổi sang QC khác');
+
+  const sb = {
+    loaiCX5: 'XUAT_SX',
+    isXuatCX5: () => true,
+    selectedKgCandidateCX5: null,
+    document: { getElementById: () => ({ value: '5.5mm XĐ' }) },
+    Math, Number
+  };
+  vm.runInNewContext(fnMark[0], sb);
+
+  // 1) Nhập tay (không chọn gợi ý) -> tuyệt đối trả về null
+  assert.strictEqual(sb.timMarkTuDongKhiThemCX5('1118000001', 'NORMAL', 8, 546.4), null, 'Nhập tay phải trả về null, không tự khớp LSC5');
+
+  // 2) Chọn trực tiếp từ gợi ý LSC5 -> trả về LOT mark hợp lệ
+  sb.selectedKgCandidateCX5 = { kind: 'LOT', source: 'LSC5', row: 1619, lotRow: 1619, msp: '1118000001', cacheKey: '1118000001', bao: 8, kg: 546.4, label: '546.4(8) 02/12' };
+  const mOk = sb.timMarkTuDongKhiThemCX5('1118000001', 'NORMAL', 8, 546.4);
+  assert.ok(mOk && mOk.type === 'LOT' && mOk.row === 1619 && mOk.source === 'LSC5', 'Chọn gợi ý khớp đủ điều kiện phải gắn mark LSC5');
+
+  // 3) Chọn gợi ý LSC5 nhưng đổi vùng sang FOR -> trả về null
+  assert.strictEqual(sb.timMarkTuDongKhiThemCX5('1118000001', 'FOR', 8, 546.4), null, 'Lệch vùng NORMAL/FOR phải trả về null');
+
+  // 4) Chọn gợi ý 8 bao nhưng sửa tay thành 4 bao -> trả về null
+  assert.strictEqual(sb.timMarkTuDongKhiThemCX5('1118000001', 'NORMAL', 4, 546.4), null, 'Sửa tay số bao lệch gợi ý phải trả về null');
+
+  // 5) Dòng thiếu MSP chọn qua bucket tên (cacheKey) -> vẫn gắn mark đúng
+  sb.selectedKgCandidateCX5 = { kind: 'LOT', source: 'LSC5', row: 999, lotRow: 999, msp: '5.5mm XĐ', cacheKey: '5.5mm XĐ', bao: 8, kg: 546.4, label: '546.4(8) 02/12' };
+  const mTen = sb.timMarkTuDongKhiThemCX5('1118000001', 'NORMAL', 8, 546.4);
+  assert.ok(mTen && mTen.row === 999, 'Dòng gợi ý thiếu MSP (key theo tên) chọn trực tiếp vẫn phải gắn mark');
+});
+
+// 29. Virtual Keyboard P0 + P1 (v2.80): sửa nút ⌨ hệ thống, --vk-pad-bottom, chống đóng nhầm Đổi QC, iOS zoom/Android adjustResize, modal clamp, pointer & QC/ABC
+test('Virtual Keyboard P0+P1 (v2.80): nút ⌨ hệ thống, --vk-pad-bottom, Đổi QC không đóng nhầm, iOS/Android guard, pointer & QC/ABC', () => {
+  const vkSrc = fs.readFileSync(path.join(ROOT, 'virtual-keyboard.js'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const qrSrc = fs.readFileSync(path.join(ROOT, 'quetqr.js'), 'utf8');
+
+  // a) CSS & HTML P0/P1
+  assert.ok(styleCss.includes('body.vk-open .page:not(#trangChu).active'), 'Thiếu CSS padding-bottom động cho .page đang active');
+  assert.ok(styleCss.includes('body.vk-open .overlay.show .overlay-card'), 'Thiếu CSS chống tràn đỉnh .overlay-card khi mở VK');
+  assert.ok(htmlSrc.includes('id="qr-qc-khoa" class="cx5-qc-khoa" data-vk-keep'), 'Thiếu data-vk-keep trên #qr-qc-khoa');
+  assert.ok(htmlSrc.includes('id="cx5-qc-khoa" class="cx5-qc-khoa" data-vk-keep'), 'Thiếu data-vk-keep trên #cx5-qc-khoa');
+  assert.ok(htmlSrc.includes('id="cx5-sl-lot-picker" class="cx5-sl-lot-picker" data-vk-keep'), 'Thiếu data-vk-keep trên #cx5-sl-lot-picker');
+  assert.ok(!htmlSrc.includes('id="qr-ten"') || htmlSrc.match(/id="qr-ten"[^>]*font-size:16px/), 'Ô #qr-ten phải dùng font-size:16px chống iOS zoom');
+  assert.ok(!htmlSrc.includes('id="cx1-ten"') || htmlSrc.match(/id="cx1-ten"[^>]*font-size:16px/), 'Ô #cx1-ten phải dùng font-size:16px chống iOS zoom');
+  assert.ok(qrSrc.match(/function xemKetQuaQuetQR\(\)\s*\{\s*if \(typeof dongBanPhimCX5/), 'xemKetQuaQuetQR phải đóng bàn phím ảo');
+  assert.ok(cx5Src.match(/function moDoiChieuCX5\(\)\s*\{\s*if \(typeof dongBanPhimCX5/), 'moDoiChieuCX5 phải đóng bàn phím ảo');
+
+  // b) VM Sandbox kiểm chứng hành vi thực tế
+  const cssVars = {};
+  const docClicks = [];
+  const docCaptureClicks = [];
+  const vvResizeListeners = [];
+  const createdPanels = [];
+  function mkClassList() {
+    const s = new Set();
+    return {
+      add: c => s.add(c),
+      remove: c => s.delete(c),
+      contains: c => s.has(c),
+      toggle: (c, f) => { if (typeof f === 'boolean') { if (f) s.add(c); else s.delete(c); return f; } if (s.has(c)) { s.delete(c); return false; } s.add(c); return true; }
+    };
+  }
+  function mkPanel() {
+    const handlers = {};
+    const shiftBtn = { classList: mkClassList(), textContent: 'AA' };
+    const p = {
+      id: '', innerHTML: '', style: {}, classList: mkClassList(), offsetHeight: 270,
+      setAttribute() {},
+      addEventListener(ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); },
+      querySelector(sel) {
+        if (sel === '[data-action="shift"]') return shiftBtn;
+        return { style: {}, textContent: '', innerHTML: '', setAttribute() {}, classList: mkClassList() };
+      },
+      querySelectorAll() { return []; },
+      _handlers: handlers,
+      _shiftBtn: shiftBtn
+    };
+    createdPanels.push(p);
+    return p;
+  }
+
+  let activeDomEl = null;
+  const bodyClassList = mkClassList();
+  function mkInput(id, vkType) {
+    const attrs = { 'data-vk': vkType, inputmode: 'none' };
+    const listeners = {};
+    const el = {
+      tagName: 'INPUT', id, value: '', disabled: false, readOnly: false, isConnected: true,
+      dataset: {}, classList: mkClassList(),
+      getAttribute: k => (k in attrs ? attrs[k] : null),
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      closest: () => null,
+      addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+      blur() {
+        if (activeDomEl === el) activeDomEl = null;
+        const list = (listeners.blur || []).splice(0);
+        list.forEach(fn => fn());
+      },
+      focus() { activeDomEl = el; },
+      dispatchEvent() {},
+      _listeners: listeners
+    };
+    return el;
+  }
+
+  const qcEl = mkInput('cx5-ten', 'qc');
+  const kgEl = mkInput('cx5-kg', 'decimal');
+  const mockVV = {
+    height: 740,
+    scale: 1,
+    addEventListener(ev, fn) { if (ev === 'resize') vvResizeListeners.push(fn); }
+  };
+  const sb = {
+    window: {},
+    innerHeight: 740,
+    visualViewport: mockVV,
+    document: {
+      readyState: 'complete',
+      visibilityState: 'visible',
+      get activeElement() { return activeDomEl; },
+      documentElement: { style: { setProperty: (k, v) => { cssVars[k] = v; } } },
+      body: { style: { paddingBottom: '' }, offsetHeight: 0, classList: bodyClassList, appendChild() {} },
+      getElementById: id => (id === 'cx5-ten' ? qcEl : (id === 'cx5-kg' ? kgEl : null)),
+      createElement: () => mkPanel(),
+      querySelectorAll: () => [],
+      addEventListener(ev, fn, opts) {
+        if (ev === 'click' && opts === true) docCaptureClicks.push(fn);
+        else if (ev === 'click') docClicks.push(fn);
+      }
+    },
+    addEventListener() {},
+    localStorage: { getItem: () => null, setItem() {} },
+    Event: function (t) { this.type = t; },
+    KeyboardEvent: function (t, o) { this.type = t; this.key = o && o.key; },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, Object, Array, String, Number, Set, Map, RegExp, parseInt, isNaN
+  };
+  sb.window = sb;
+  sb.globalThis = sb;
+  vm.runInNewContext(vkSrc, sb);
+
+  const [numPanel, qcPanel] = createdPanels;
+
+  // P1.4: QC Fast có [0] đứng trước [.], ABC có nút C (clear) và nút AA/aa
+  const fastIdx0 = qcPanel.innerHTML.indexOf('data-val="0"');
+  const fastIdxDot = qcPanel.innerHTML.indexOf('data-val="."');
+  assert.ok(fastIdx0 > 0 && fastIdxDot > 0 && fastIdx0 < fastIdxDot, 'QC Fast phải đặt phím 0 trước phím . đồng bộ với phím Kg');
+  assert.ok(qcPanel.innerHTML.includes('data-action="clear" aria-label="Xóa hết">C</div>'), 'Chế độ ABC phải có phím xóa nhanh C');
+  assert.ok(qcPanel.innerHTML.includes('data-action="shift" aria-label="Chữ hoa/thường">AA</div>'), 'Nút hoa/thường ABC phải hiển thị nhãn AA rõ ràng');
+  sb.VirtualKeyboard.toggleAbcCase();
+  assert.strictEqual(qcPanel._shiftBtn.textContent, 'aa', 'Bấm chuyển hoa/thường phải đổi nhãn AA -> aa');
+
+  // P0.2: Mở VK đặt biến --vk-pad-bottom, đóng trả về 0px
+  sb.VirtualKeyboard.open(qcEl, 'qc');
+  assert.strictEqual(cssVars['--vk-pad-bottom'], '270px', 'Mở VK phải cập nhật --vk-pad-bottom trên documentElement');
+
+  // P0.1: switchToSystemKeyboard không tự hủy vkTempSys khi gọi blur -> focus đồng bộ
+  qcEl.focus();
+  sb.VirtualKeyboard.switchToSystemKeyboard();
+  assert.strictEqual(sb.VirtualKeyboard.isOpen(), false, 'Sau switchToSystemKeyboard bàn phím ảo phải đóng');
+  assert.strictEqual(qcEl.dataset.vkTempSys, '1', 'vkTempSys phải còn nguyên sau blur->focus đồng bộ');
+  assert.strictEqual(qcEl.getAttribute('inputmode'), 'text', 'inputmode phải chuyển sang text để mở bàn phím điện thoại');
+  assert.strictEqual(activeDomEl, qcEl, 'Input phải được focus đồng bộ trong user gesture');
+  // Khi người dùng gõ xong rời ô (blur thật) -> khôi phục lại inputmode="none" và xóa vkTempSys
+  qcEl.blur();
+  assert.strictEqual(qcEl.dataset.vkTempSys, undefined, 'Sau khi blur thật phải xóa vkTempSys');
+  assert.strictEqual(qcEl.getAttribute('inputmode'), 'none', 'Sau khi blur thật phải khôi phục inputmode=none');
+
+  // P0.3: Bấm nút #qr-qc-khoa (Đổi QC) không làm document.click đóng mất VK vừa mở
+  sb.VirtualKeyboard.open(qcEl, 'qc');
+  qcEl.focus();
+  docClicks[0]({ target: { closest: sel => (sel.includes('#qr-qc-khoa') ? {} : null) } });
+  assert.strictEqual(sb.VirtualKeyboard.isOpen(), true, 'Click vào #qr-qc-khoa không được đóng bàn phím ảo');
+
+  // P0.4a: iOS pinch-zoom (scale = 1.5, height giảm) KHÔNG được đóng nhầm VK
+  mockVV.scale = 1.5;
+  mockVV.height = 480;
+  vvResizeListeners.forEach(fn => fn());
+  assert.strictEqual(sb.VirtualKeyboard.isOpen(), true, 'Pinch-zoom trên iOS (scale > 1.05) không được đóng nhầm bàn phím ảo');
+
+  // P0.4b: Android APK WebView adjustResize (cả innerHeight và vv.height cùng co từ 740 -> 440, scale = 1) -> PHẢI đóng VK!
+  mockVV.scale = 1;
+  sb.innerHeight = 440;
+  mockVV.height = 440;
+  vvResizeListeners.forEach(fn => fn());
+  assert.strictEqual(sb.VirtualKeyboard.isOpen(), false, 'Android WebView adjustResize (diffBaseline > 130) phải đóng ngay VK để không chồng 2 bàn phím');
+  assert.strictEqual(cssVars['--vk-pad-bottom'], '0px', 'Đóng VK phải trả --vk-pad-bottom về 0px');
+
+  // P1.3: Chuột phải (button=2) bị bỏ qua; phím số thường không kích hoạt vk-shield/nuốt click; multi-touch pointerup ngón 1 không hủy nhấn ngón 2
+  sb.innerHeight = 740;
+  mockVV.height = 740;
+  bodyClassList.remove('vk-shield'); // Xóa dư âm shield từ lần close() ở bước P0.4b phía trên
+  sb.VirtualKeyboard.open(kgEl, 'decimal');
+  const key7 = { classList: mkClassList(), getAttribute: a => (a === 'data-action' ? 'so' : (a === 'data-val' ? '7' : null)), closest: s => (s === '[data-action]' ? key7 : null) };
+  const key8 = { classList: mkClassList(), getAttribute: a => (a === 'data-action' ? 'so' : (a === 'data-val' ? '8' : null)), closest: s => (s === '[data-action]' ? key8 : null) };
+  numPanel._handlers.pointerdown[0]({ pointerType: 'mouse', button: 2, target: key7, preventDefault() {}, stopPropagation() {} });
+  assert.strictEqual(kgEl.value, '', 'Chuột phải không được gõ ký tự');
+
+  numPanel._handlers.pointerdown[0]({ pointerType: 'touch', pointerId: 1, target: key7, clientX: 50, clientY: 600, preventDefault() {}, stopPropagation() {} });
+  assert.strictEqual(bodyClassList.contains('vk-shield'), false, 'Gõ phím số bình thường không được bật vk-shield');
+  let normalClickBlocked = false;
+  docCaptureClicks[0]({ target: { tagName: 'BUTTON', closest: () => null }, clientX: 50, clientY: 600, preventDefault() { normalClickBlocked = true; }, stopImmediatePropagation() {}, stopPropagation() {} });
+  assert.strictEqual(normalClickBlocked, false, 'Gõ phím số bình thường không được nuốt click nút hợp lệ ở gần');
+  numPanel._handlers.pointerdown[0]({ pointerType: 'touch', pointerId: 2, target: key8, clientX: 120, clientY: 600, preventDefault() {}, stopPropagation() {} });
+  numPanel._handlers.pointerup[0]({ pointerId: 1 });
+  assert.strictEqual(key8.classList.contains('is-pressed'), true, 'Nhả ngón 1 không được hủy trạng thái nhấn của ngón 2');
+  numPanel._handlers.pointerup[0]({ pointerId: 2 });
+  assert.strictEqual(key8.classList.contains('is-pressed'), false, 'Nhả đúng ngón 2 phải xóa trạng thái is-pressed');
+  assert.strictEqual(kgEl.value, '78', 'Gõ chồng 2 ngón phải ra đủ 78');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

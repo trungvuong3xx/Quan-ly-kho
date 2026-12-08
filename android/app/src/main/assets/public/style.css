@@ -316,7 +316,7 @@ input[type=text], input[type=number] {
   border: 1px solid var(--border-card);
   background-color: var(--surface-2);
   color: var(--text-main);
-  font-size: 14px;
+  font-size: 16px;
   font-family: 'IBM Plex Mono', monospace;
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
   box-sizing: border-box;
@@ -340,7 +340,7 @@ input[type=date] {
   border: 1px solid var(--border-card);
   background-color: var(--surface-2);
   color: var(--text-main);
-  font-size: 14px;
+  font-size: 16px;
   font-family: 'IBM Plex Mono', monospace;
   font-weight: 500;
   line-height: 42px;
@@ -2887,6 +2887,12 @@ body { padding: 0 !important; background: var(--bg-body); color: var(--text-main
 /* Non-home pages still need scrolling */
 .page:not(#trangChu) { padding: 20px 12px 100px !important; overflow-y: auto !important; display: none; }
 .page:not(#trangChu).active { display: block; }
+body.vk-open .page:not(#trangChu).active {
+  padding-bottom: calc(100px + var(--vk-pad-bottom, 0px)) !important;
+}
+body.vk-open .overlay.show .overlay-card {
+  max-height: calc(100dvh - var(--vk-pad-bottom, 0px) - 24px);
+}
 
 
 

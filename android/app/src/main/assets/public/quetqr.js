@@ -1232,6 +1232,7 @@ window.toggleQRView = toggleQRView;
 
 // ── Hiển thị Màn hình Kết Quả ──────────────────────────────────────
 function xemKetQuaQuetQR() {
+  if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
   tatCameraQR();
   hienKetQuaQuetQR();
   luuPhienDoDangQR();

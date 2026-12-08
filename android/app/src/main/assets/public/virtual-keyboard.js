@@ -42,7 +42,10 @@
   let holdTimeout = null;
   let holdInterval = null;
   let pressedKeyEl = null;
+  let activePointerId = null;
   let shieldTimer = null;
+  let lastOpenTs = 0;
+  let baselineViewportHeight = (typeof global.innerHeight === 'number' && global.innerHeight > 0) ? global.innerHeight : 0;
   let lastPanelTapTs = 0;
   let lastPanelTapX = -9999;
   let lastPanelTapY = -9999;
@@ -423,30 +426,43 @@
     }
   }
 
-  function stopPointerInteractions() {
+  function stopPointerInteractions(ev) {
+    if (ev && typeof ev.pointerId === 'number' && activePointerId !== null && ev.pointerId !== activePointerId) {
+      return;
+    }
+    activePointerId = null;
     stopHoldDelete();
     clearPressedVisual();
+  }
+
+  function armGhostClickShield(e, durationMs) {
+    lastPanelTapTs = Date.now();
+    lastPanelTapX = (e && typeof e.clientX === 'number') ? e.clientX : -9999;
+    lastPanelTapY = (e && typeof e.clientY === 'number') ? e.clientY : -9999;
+    lastPanelTapHandled = true;
+    activateGhostClickShield(durationMs || 420);
   }
 
   function switchToSystemKeyboard() {
     const el = resolveLiveActiveEl();
     if (!el) return;
-    el.dataset.vkTempSys = '1';
-    const prevMode = el.getAttribute('inputmode') || 'none';
-    el.setAttribute('inputmode', 'text');
+    const prevMode = (el.getAttribute && el.getAttribute('inputmode')) || 'none';
+    if (el.dataset) el.dataset.vkTempSys = '1';
+    if (typeof el.setAttribute === 'function') el.setAttribute('inputmode', 'text');
     close({ skipBlur: true, keepDropdown: true });
 
-    const restoreOnce = () => {
-      delete el.dataset.vkTempSys;
-      el.setAttribute('inputmode', prevMode);
-      el.removeEventListener('blur', restoreOnce);
-    };
-    el.addEventListener('blur', restoreOnce, { once: true });
+    // Thực hiện blur -> focus đồng bộ ngay trong user gesture (cần thiết cho iOS Safari & Android WebView nhận inputmode mới)
+    // CHỈ gắn listener khôi phục SAU khi blur/focus hoàn tất để tránh tự hủy vkTempSys ngay lập tức
+    try { if (typeof el.blur === 'function') el.blur(); } catch (e) {}
+    try { if (typeof el.focus === 'function') el.focus(); } catch (e) {}
 
-    try { el.blur(); } catch (e) {}
-    setTimeout(() => {
-      try { el.focus(); } catch (e) {}
-    }, 30);
+    const restoreOnce = () => {
+      if (el.dataset) delete el.dataset.vkTempSys;
+      if (typeof el.setAttribute === 'function') el.setAttribute('inputmode', prevMode);
+    };
+    if (typeof el.addEventListener === 'function') {
+      el.addEventListener('blur', restoreOnce, { once: true });
+    }
   }
 
   function setQcSubMode(sub) {
@@ -469,7 +485,10 @@
       btn.textContent = abcUpper ? base.toUpperCase() : base.toLowerCase();
     });
     const shiftBtn = qcPanel.querySelector('[data-action="shift"]');
-    if (shiftBtn) shiftBtn.classList.toggle('active', abcUpper);
+    if (shiftBtn) {
+      shiftBtn.classList.toggle('active', abcUpper);
+      shiftBtn.textContent = abcUpper ? 'AA' : 'aa';
+    }
   }
 
   function updateNumPanelUI(el, mode) {
@@ -538,6 +557,11 @@
     if (!panel || typeof document === 'undefined') return;
     const h = getPanelHeight(panel);
     const px = h + 'px';
+    if (document.documentElement && document.documentElement.style && typeof document.documentElement.style.setProperty === 'function') {
+      if (force || lastAppliedPaddingH !== h) {
+        document.documentElement.style.setProperty('--vk-pad-bottom', px);
+      }
+    }
     if ((force || lastAppliedPaddingH !== h) && document.body && document.body.style.paddingBottom !== px) {
       document.body.style.paddingBottom = px;
     }
@@ -550,6 +574,9 @@
   function clearLayoutPadding() {
     lastAppliedPaddingH = 0;
     if (typeof document === 'undefined') return;
+    if (document.documentElement && document.documentElement.style && typeof document.documentElement.style.setProperty === 'function') {
+      document.documentElement.style.setProperty('--vk-pad-bottom', '0px');
+    }
     if (document.body && document.body.style.paddingBottom !== '') {
       document.body.style.paddingBottom = '';
     }
@@ -655,6 +682,7 @@
     activeEl = el;
     activeMode = mode;
     isOpenState = true;
+    lastOpenTs = Date.now();
     setBodyVkOpen(true);
     if (activeEl.classList) activeEl.classList.add('vk-active-input');
 
@@ -829,25 +857,26 @@
           '<div class="cx5-bp-key" data-action="so" data-val="3">3</div>' +
           '<div class="cx5-bp-key cx5-bp-key-enter" data-action="enter">Enter</div>' +
           '<div class="cx5-bp-key cx5-bp-key-fn vk-mode-key" data-action="to-abc">ABC</div>' +
-          '<div class="cx5-bp-key" data-action="so" data-val=".">.</div>' +
           '<div class="cx5-bp-key" data-action="so" data-val="0">0</div>' +
+          '<div class="cx5-bp-key" data-action="so" data-val=".">.</div>' +
         '</div>' +
       '</div>' +
       '<div class="vk-qc-abc" style="display:none;">' +
         '<div class="vk-abc-row">' + abcRow1Html + '</div>' +
         '<div class="vk-abc-row vk-abc-row--pad">' + abcRow2Html + '</div>' +
         '<div class="vk-abc-row">' +
-          '<div class="cx5-bp-abc-key cx5-bp-abc-fn active" data-action="shift" aria-label="Chữ hoa/thường">⇧</div>' +
+          '<div class="cx5-bp-abc-key cx5-bp-abc-fn active" data-action="shift" aria-label="Chữ hoa/thường">AA</div>' +
           abcRow3Html +
           '<div class="cx5-bp-abc-key cx5-bp-abc-fn" data-action="del" aria-label="Xóa lùi">⌫</div>' +
         '</div>' +
         '<div class="vk-abc-row vk-abc-row--bottom">' +
-          '<div class="cx5-bp-abc-key cx5-bp-abc-fn" style="flex:1.4" data-action="to-fast">123</div>' +
-          '<div class="cx5-bp-abc-key" style="flex:0.9" data-action="letter" data-val="/">/</div>' +
-          '<div class="cx5-bp-abc-key" style="flex:0.9" data-action="letter" data-val="-">-</div>' +
-          '<div class="cx5-bp-abc-key" style="flex:2.2" data-action="letter" data-val=" ">Cách</div>' +
-          '<div class="cx5-bp-abc-key" style="flex:0.9" data-action="letter" data-val=".">.</div>' +
-          '<div class="cx5-bp-abc-key cx5-bp-abc-enter" style="flex:1.8" data-action="enter">Chọn</div>' +
+          '<div class="cx5-bp-abc-key cx5-bp-abc-fn" style="flex:1.25" data-action="to-fast">123</div>' +
+          '<div class="cx5-bp-abc-key cx5-bp-abc-fn" style="flex:0.85" data-action="clear" aria-label="Xóa hết">C</div>' +
+          '<div class="cx5-bp-abc-key" style="flex:0.8" data-action="letter" data-val="/">/</div>' +
+          '<div class="cx5-bp-abc-key" style="flex:0.8" data-action="letter" data-val="-">-</div>' +
+          '<div class="cx5-bp-abc-key" style="flex:1.8" data-action="letter" data-val=" ">Cách</div>' +
+          '<div class="cx5-bp-abc-key" style="flex:0.8" data-action="letter" data-val=".">.</div>' +
+          '<div class="cx5-bp-abc-key cx5-bp-abc-enter" style="flex:1.5" data-action="enter">Chọn</div>' +
         '</div>' +
       '</div>';
 
@@ -868,17 +897,15 @@
   function bindPanelEvents(panel, kind) {
     if (!panel) return;
     panel.addEventListener('pointerdown', function (e) {
+      if (e && e.pointerType === 'mouse' && typeof e.button === 'number' && e.button !== 0) return;
       // Chặn toàn bộ sự kiện mousedown/focus trên panel để KHÔNG BAO GIỜ giật mất con trỏ khỏi <input>
       e.preventDefault();
       e.stopPropagation();
-      lastPanelTapTs = Date.now();
-      lastPanelTapX = typeof e.clientX === 'number' ? e.clientX : -9999;
-      lastPanelTapY = typeof e.clientY === 'number' ? e.clientY : -9999;
-      lastPanelTapHandled = true;
 
       const target = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
       if (!target) return;
 
+      activePointerId = (typeof e.pointerId === 'number') ? e.pointerId : null;
       clearPressedVisual();
       pressedKeyEl = target;
       target.classList.add('is-pressed');
@@ -887,7 +914,7 @@
       const val = target.getAttribute('data-val');
 
       if (act === 'close') {
-        activateGhostClickShield(420);
+        armGhostClickShield(e, 420);
         close();
         return;
       }
@@ -900,15 +927,17 @@
         return;
       }
       if (act === 'syskb') {
-        activateGhostClickShield(420);
+        armGhostClickShield(e, 420);
         switchToSystemKeyboard();
         return;
       }
       if (act === 'to-abc') {
+        armGhostClickShield(e, 320);
         setQcSubMode('abc');
         return;
       }
       if (act === 'to-fast') {
+        armGhostClickShield(e, 320);
         setQcSubMode('fast');
         return;
       }
@@ -942,20 +971,22 @@
         return;
       }
       if (act === 'enter') {
-        activateGhostClickShield(420);
+        armGhostClickShield(e, 420);
         if (kind === 'qc') handleQcEnter();
         else handleNumEnter();
         return;
       }
       if (act === 'next') {
-        activateGhostClickShield(420);
+        armGhostClickShield(e, 420);
         handleNumNext();
       }
     });
 
     // Chặn trình duyệt tự sinh synthetic click sau khi nhấc tay khỏi bàn phím (tránh xuyên xuống .bottom-nav)
     panel.addEventListener('touchend', function (e) {
-      stopPointerInteractions();
+      if (!e || !e.touches || e.touches.length === 0) {
+        stopPointerInteractions();
+      }
       if (e && e.cancelable) e.preventDefault();
       if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
     }, { passive: false });
@@ -1025,20 +1056,36 @@
       }
 
       if (!isOpenState) return;
+      // Nếu một nút onclick (vd Đổi QC) vừa đồng bộ focus & mở bàn phím trong chính lượt click này -> không đóng ngay
+      if ((Date.now() - lastOpenTs) < 50 && activeEl && document.activeElement === activeEl) {
+        return;
+      }
       const inKeepZone = target.closest && target.closest(
-        '[data-vk-keep], .cx5-ten-wrap, #cx5-kg-wrap, #cx1-qc-tim-wrap, #qr-qc-tim-wrap, .cx5-dropdown'
+        '[data-vk-keep], .cx5-ten-wrap, #cx5-kg-wrap, #cx1-qc-tim-wrap, #qr-qc-tim-wrap, .cx5-dropdown, #cx5-qc-khoa, #cx1-qc-khoa, #qr-qc-khoa, #cx5-sl-btn-sua-qc, #cx5-sl-lot-picker'
       );
       if (!inKeepZone && target !== activeEl) {
         close();
       }
     });
 
-    // 3. Chống chồng 2 bàn phím trên iOS/Android qua visualViewport & cập nhật padding khi xoay màn hình
+    // 3. Chống chồng 2 bàn phím trên iOS/Android qua visualViewport (hỗ trợ cả Android WebView adjustResize & bỏ qua pinch-zoom iOS)
     if (typeof global.visualViewport !== 'undefined' && global.visualViewport && typeof global.visualViewport.addEventListener === 'function') {
+      if (typeof global.visualViewport.height === 'number' && global.visualViewport.height > baselineViewportHeight) {
+        baselineViewportHeight = global.visualViewport.height;
+      }
       global.visualViewport.addEventListener('resize', function () {
+        const vv = global.visualViewport;
+        if (!vv) return;
+        const scale = typeof vv.scale === 'number' ? vv.scale : 1;
+        // Bỏ qua pinch-zoom / auto-zoom (scale > 1.05) để không đóng nhầm bàn phím ảo trên iOS
+        if (scale > 1.05) return;
+        if (vv.height > baselineViewportHeight) {
+          baselineViewportHeight = vv.height;
+        }
         if (!isOpenState) return;
-        const diff = (global.innerHeight || 0) - global.visualViewport.height;
-        if (diff > 130) {
+        const diffInner = (global.innerHeight || 0) - vv.height;
+        const diffBaseline = baselineViewportHeight - vv.height;
+        if (diffInner > 130 || diffBaseline > 130) {
           // Bàn phím hệ thống bất ngờ bật lên -> thu bàn phím ảo ngay để tuyệt đối không chồng 2 bàn phím
           close({ skipBlur: true });
         } else {
@@ -1049,12 +1096,19 @@
 
     if (typeof global.addEventListener === 'function') {
       const handleViewportResize = () => {
+        const vvH = (global.visualViewport && typeof global.visualViewport.height === 'number') ? global.visualViewport.height : 0;
+        const curH = Math.max(global.innerHeight || 0, vvH);
+        if (curH > baselineViewportHeight) baselineViewportHeight = curH;
         invalidateHeightCache();
         if (isOpenState) syncLayoutPadding(true);
       };
+      const handleOrientationChange = () => {
+        baselineViewportHeight = 0;
+        handleViewportResize();
+      };
       global.addEventListener('resize', handleViewportResize, { passive: true });
-      global.addEventListener('orientationchange', handleViewportResize, { passive: true });
-      global.addEventListener('blur', stopPointerInteractions);
+      global.addEventListener('orientationchange', handleOrientationChange, { passive: true });
+      global.addEventListener('blur', () => stopPointerInteractions());
     }
 
     document.addEventListener('visibilitychange', function () {
