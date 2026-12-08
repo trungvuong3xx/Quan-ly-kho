@@ -5866,3 +5866,121 @@ body.cam-active #tpPage.active {
   position: absolute;
   inset: -8px;
 }
+
+/* ── Chi tiết Hàng chờ đồng bộ (popup #app-overlay-xacnhan) ── */
+.pending-detail-summary {
+  font-size: 13.5px;
+  color: var(--text-main);
+  margin-bottom: 10px;
+}
+.pending-detail-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.pending-detail-list {
+  text-align: left;
+  max-height: 46vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 1px;
+  margin-bottom: 10px;
+}
+.pending-detail-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border-card);
+  border-radius: 12px;
+  padding: 9px 10px;
+}
+.pending-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.pending-detail-head-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+.pending-detail-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  white-space: nowrap;
+}
+.pending-detail-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.pending-detail-del {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--danger-border, rgba(220, 38, 38, 0.25));
+  background: var(--danger-soft, rgba(220, 38, 38, 0.1));
+  color: var(--danger, #dc2626);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.pending-detail-del:active {
+  transform: scale(0.92);
+}
+.pending-detail-items {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pending-detail-line {
+  font-size: 12.5px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.35;
+  word-break: break-word;
+}
+.pending-detail-err {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--danger-soft, rgba(220, 38, 38, 0.1));
+  color: var(--danger, #dc2626);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  word-break: break-word;
+}
+.pending-detail-foot {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-card);
+}
+.pending-clear-all-link {
+  background: none;
+  border: none;
+  color: var(--danger, #dc2626);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 4px 0;
+}

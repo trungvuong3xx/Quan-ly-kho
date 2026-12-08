@@ -1008,6 +1008,7 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
         row: lotRow,
         lotRow: lotRow,
         msp: mspClean || cacheKey,
+        ten: lot.ten || tenClean || "",
         cacheKey: cacheKey,
         bao: effBao,
         kg: effKg,
@@ -1034,6 +1035,7 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
             bagRow: Number(b.row),
             bagCol: Number(b.col),
             msp: mspClean || cacheKey,
+            ten: lot.ten || tenClean || "",
             cacheKey: cacheKey,
             bao: 1,
             kg: bKg,
@@ -1225,10 +1227,34 @@ const quickMarkBufferCX5 = { lsc5: [], cx1: [], dateStr: "", loaiText: "" };
 let quickMarkTimerCX5 = null;
 let quickMarkFlushingCX5 = false;
 
+function traTenQCTuMspCX5(msp) {
+  const m = String(msp || "").trim();
+  if (!m) return "";
+  if (Array.isArray(mspDataCX5) && mspDataCX5.length > 0) {
+    const f = mspDataCX5.find(it => it && String(it.msp || "").trim() === m);
+    if (f && f.ten) return String(f.ten).trim();
+  }
+  try {
+    const curM = (new Date()).getMonth() + 1;
+    const monthsToTry = [curM, curM > 1 ? curM - 1 : 12];
+    for (let i = 0; i < monthsToTry.length; i++) {
+      const cached = docMspCacheLocalCX5(monthsToTry[i], true);
+      if (Array.isArray(cached) && cached.length > 0) {
+        const f = cached.find(it => it && String(it.msp || "").trim() === m);
+        if (f && f.ten) return String(f.ten).trim();
+      }
+    }
+  } catch (e) {}
+  return "";
+}
+window.traTenQCTuMspCX5 = traTenQCTuMspCX5;
+
 function taoMarkItemTuCandCX5_(cand) {
+  const tenEl = typeof document !== "undefined" ? document.getElementById("cx5-ten") : null;
+  const tenVal = (cand && cand.ten) || traTenQCTuMspCX5(cand && cand.msp) || (tenEl ? tenEl.value.trim() : "") || "";
   return cand.kind === "BAG"
-    ? { type: "BAG", source: cand.source, msp: cand.msp || "", row: cand.lotRow, lotRow: cand.lotRow, bagRow: cand.bagRow, bagCol: cand.bagCol, bao: 1, kg: cand.kg, label: cand.label }
-    : { type: "LOT", source: cand.source, msp: cand.msp || "", row: cand.row, lotRow: cand.row, bao: cand.bao, kg: cand.kg, label: cand.label };
+    ? { type: "BAG", source: cand.source, msp: cand.msp || "", ten: tenVal, row: cand.lotRow, lotRow: cand.lotRow, bagRow: cand.bagRow, bagCol: cand.bagCol, bao: 1, kg: cand.kg, label: cand.label }
+    : { type: "LOT", source: cand.source, msp: cand.msp || "", ten: tenVal, row: cand.row, lotRow: cand.row, bao: cand.bao, kg: cand.kg, label: cand.label };
 }
 
 function xepHangQuickMarkCX5_(candList, guiNgay) {
@@ -1287,6 +1313,8 @@ async function flushQuickMarksCX5_() {
 
   const failedLsc5 = [];
   const failedCx1 = [];
+  let lastErrMsg = "";
+  let isNetworkErr = false;
 
   try {
     if (lsc5Batch.length > 0) {
@@ -1298,9 +1326,13 @@ async function flushQuickMarksCX5_() {
         }, 25000);
         if (!res || res.success === false || res.error) {
           failedLsc5.push(...lsc5Batch);
+          lastErrMsg = (res && (res.message || res.error)) || "Server trả về thất bại";
         }
       } catch (e1) {
         failedLsc5.push(...lsc5Batch);
+        const m1 = (e1 && e1.message) ? String(e1.message) : "";
+        if (!m1 || /NETWORK_ERR|TIMEOUT_ERR|Failed to fetch/i.test(m1)) isNetworkErr = true;
+        if (!lastErrMsg) lastErrMsg = m1 || "Mất kết nối mạng";
       }
     }
 
@@ -1313,9 +1345,13 @@ async function flushQuickMarksCX5_() {
         }, 25000);
         if (!resCx1 || resCx1.success === false || resCx1.error) {
           failedCx1.push(...cx1Batch);
+          if (!lastErrMsg) lastErrMsg = (resCx1 && (resCx1.message || resCx1.error)) || "Server CX1 trả về thất bại";
         }
       } catch (e2) {
         failedCx1.push(...cx1Batch);
+        const m2 = (e2 && e2.message) ? String(e2.message) : "";
+        if (!m2 || /NETWORK_ERR|TIMEOUT_ERR|Failed to fetch/i.test(m2)) isNetworkErr = true;
+        if (!lastErrMsg) lastErrMsg = m2 || "Mất kết nối mạng";
       }
     }
 
@@ -1328,21 +1364,28 @@ async function flushQuickMarksCX5_() {
         "success"
       );
     } else {
-      // Mất mạng / lỗi -> gom toàn bộ cụm lỗi vào ĐÚNG 1 bản ghi chờ để đồng bộ bù trong 1 lần gọi
+      // Lỗi mạng / lỗi server -> gom toàn bộ cụm lỗi vào ĐÚNG 1 bản ghi chờ kèm lý do lỗi thật
       try {
         const pendingMarks = docPendingMarksCX5();
         pendingMarks.push({
           id: reqId,
           requestId: reqId,
+          sourceAction: "XOA_TON",
           dateStr: dateStr,
           loaiText: loaiText,
+          lastError: lastErrMsg || "",
+          createdAt: Date.now(),
           lsc5Marks: failedLsc5,
           cx1Marks: failedCx1
         });
         luuPendingMarksCX5(pendingMarks);
         if (typeof capNhatTrangThaiMang === "function") capNhatTrangThaiMang();
       } catch (eP) {}
-      showCanhBaoCX5("⚠️ Mất mạng — đã lưu hàng chờ xóa " + failedCount + " mục tồn", "warning");
+      if (!isNetworkErr && lastErrMsg) {
+        showCanhBaoCX5("⚠️ Lỗi xóa tồn (" + lastErrMsg + ") — đã lưu hàng chờ " + failedCount + " mục", "error");
+      } else {
+        showCanhBaoCX5("⚠️ Mất mạng — đã lưu hàng chờ xóa " + failedCount + " mục tồn", "warning");
+      }
     }
   } finally {
     quickMarkFlushingCX5 = false;
@@ -3333,8 +3376,8 @@ async function dongBoLSC5XuatCX5() {
 
   const lsc5Rows = targetRows.filter(r => (r.lsc5Mark.source || "LSC5") !== "CX1");
   const cx1Rows = targetRows.filter(r => r.lsc5Mark.source === "CX1");
-  const lsc5Marks = lsc5Rows.map(r => Object.assign({}, r.lsc5Mark, { msp: r.msp || r.lsc5Mark.msp || "" }));
-  const cx1Marks = cx1Rows.map(r => Object.assign({}, r.lsc5Mark, { msp: r.msp || r.lsc5Mark.msp || "" }));
+  const lsc5Marks = lsc5Rows.map(r => Object.assign({}, r.lsc5Mark, { msp: r.msp || r.lsc5Mark.msp || "", ten: r.ten || r.lsc5Mark.ten || "" }));
+  const cx1Marks = cx1Rows.map(r => Object.assign({}, r.lsc5Mark, { msp: r.msp || r.lsc5Mark.msp || "", ten: r.ten || r.lsc5Mark.ten || "" }));
   const loaiText = layNhanLoaiCX5(loaiCX5);
 
   dangDongBoLSC5Lock = true;
@@ -3346,6 +3389,7 @@ async function dongBoLSC5XuatCX5() {
   let errCount = 0;
   const failedLsc5Marks = [];
   const failedCx1Marks = [];
+  let lastMarkErr = "";
 
   try {
     if (lsc5Marks.length > 0) {
@@ -3367,11 +3411,13 @@ async function dongBoLSC5XuatCX5() {
         } else {
           errCount += lsc5Rows.length;
           failedLsc5Marks.push(...lsc5Marks);
+          lastMarkErr = (res && (res.message || res.error)) || "Lỗi đánh dấu LSC5";
           if (res && (res.message || res.error)) showCanhBaoCX5(res.message || res.error, "error");
         }
       } catch (eLsc5) {
         errCount += lsc5Rows.length;
         failedLsc5Marks.push(...lsc5Marks);
+        if (!lastMarkErr) lastMarkErr = (eLsc5 && eLsc5.message) || "Mất kết nối mạng";
       }
     }
 
@@ -3394,11 +3440,13 @@ async function dongBoLSC5XuatCX5() {
         } else {
           errCount += cx1Rows.length;
           failedCx1Marks.push(...cx1Marks);
+          if (!lastMarkErr) lastMarkErr = (jCx1 && (jCx1.message || jCx1.error)) || "Lỗi đánh dấu CX1";
           if (jCx1 && (jCx1.message || jCx1.error)) showCanhBaoCX5(jCx1.message || jCx1.error, "error");
         }
       } catch (eCx1) {
         errCount += cx1Rows.length;
         failedCx1Marks.push(...cx1Marks);
+        if (!lastMarkErr) lastMarkErr = (eCx1 && eCx1.message) || "Mất kết nối mạng";
       }
     }
 
@@ -3407,8 +3455,11 @@ async function dongBoLSC5XuatCX5() {
         const pendingMarks = docPendingMarksCX5();
         pendingMarks.push({
           id: "MARKS_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          sourceAction: "XUAT_LSC5",
           dateStr: ngayCX5,
           loaiText: loaiText,
+          lastError: lastMarkErr || "",
+          createdAt: Date.now(),
           lsc5Marks: failedLsc5Marks,
           cx1Marks: failedCx1Marks
         });
@@ -4753,9 +4804,11 @@ async function dongBoOfflineCX5() {
         }
       });
 
+      const errByMarkId = {};
       for (const [, g] of pureMarkGroups.entries()) {
         try {
           let ok = true;
+          let grpErr = "";
           const batchReqId = "cx5_mkb_" + g.ids.join("_").slice(0, 60);
           if (g.lsc5Marks.length > 0) {
             const rLsc = await callApiCX5({
@@ -4763,23 +4816,32 @@ async function dongBoOfflineCX5() {
               requestId: batchReqId + "_lsc5",
               payload: { marks: g.lsc5Marks, dateStr: g.dateStr, loaiText: g.loaiText }
             });
-            if (!rLsc || rLsc.success === false) ok = false;
+            if (!rLsc || rLsc.success === false || rLsc.error) {
+              ok = false;
+              grpErr = (rLsc && (rLsc.message || rLsc.error)) || "Lỗi đánh dấu LSC5";
+            }
           }
           if (g.cx1Marks.length > 0) {
             const rCx1 = await callApiCX1FromCX5_({
               action: "danhDauXuatCX1",
               requestId: batchReqId + "_cx1",
               payload: { marks: g.cx1Marks, dateStr: g.dateStr, loaiText: g.loaiText }
-            }, 25000).catch(() => null);
-            if (!rCx1 || rCx1.success === false) ok = false;
+            }, 25000).catch(e => ({ success: false, message: (e && e.message) || "Lỗi mạng CX1" }));
+            if (!rCx1 || rCx1.success === false || rCx1.error) {
+              ok = false;
+              if (!grpErr) grpErr = (rCx1 && (rCx1.message || rCx1.error)) || "Lỗi đánh dấu CX1";
+            }
           }
           if (ok) {
             g.ids.forEach(id => doneMarkIds.add(id));
             thanhCong += g.ids.length;
           } else {
+            if (grpErr) g.ids.forEach(id => { errByMarkId[id] = grpErr; });
             thatBai += g.ids.length;
           }
         } catch (eGrp) {
+          const em = (eGrp && eGrp.message) || "Mất kết nối mạng";
+          g.ids.forEach(id => { errByMarkId[id] = em; });
           thatBai += g.ids.length;
         }
       }
@@ -4793,8 +4855,12 @@ async function dongBoOfflineCX5() {
             requestId: fixedMarkReqId + "_ghep",
             payload: { dateStr: mk.dateStr, sessionEntries: mk.lsc5SessionEntries, groups: [] }
           });
-          if (!rGhep || rGhep.success === false) ok = false;
-          else if (mk.idPhien) doneLsc5Sessions.push(mk.idPhien);
+          if (!rGhep || rGhep.success === false || rGhep.error) {
+            ok = false;
+            if (mk.id) errByMarkId[mk.id] = (rGhep && (rGhep.message || rGhep.error)) || "Lỗi ghi LSC5";
+          } else if (mk.idPhien) {
+            doneLsc5Sessions.push(mk.idPhien);
+          }
           if (ok && mk.id) {
             doneMarkIds.add(mk.id);
             thanhCong++;
@@ -4802,12 +4868,16 @@ async function dongBoOfflineCX5() {
             thatBai++;
           }
         } catch (eMk) {
+          if (mk.id) errByMarkId[mk.id] = (eMk && eMk.message) || "Mất kết nối mạng";
           thatBai++;
         }
       }
-      if (doneMarkIds.size > 0) {
+      if (doneMarkIds.size > 0 || Object.keys(errByMarkId).length > 0) {
         const curMarks = docPendingMarksCX5();
-        luuPendingMarksCX5(curMarks.filter(m => !doneMarkIds.has(m.id)));
+        const nextMarks = curMarks
+          .filter(m => !doneMarkIds.has(m.id))
+          .map(m => (m && m.id && errByMarkId[m.id]) ? Object.assign({}, m, { lastError: errByMarkId[m.id] }) : m);
+        luuPendingMarksCX5(nextMarks);
       }
     }
 

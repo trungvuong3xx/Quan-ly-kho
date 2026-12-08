@@ -2662,7 +2662,7 @@ function xacNhanXoaSachPendingApp() {
       "Bạn chắc chắn muốn XÓA VĨNH VIỄN " + soCho + " bản ghi chưa gửi lên Sheet?\n(" + (chiTiet || "Hàng chờ thiết bị") + ")\nDữ liệu chưa gửi sẽ không thể khôi phục.",
       function () { xoaSachPendingApp(); },
       "Xóa vĩnh viễn",
-      null,
+      function () { toggleHopThoaiDongBoMang(); },
       "Giữ lại",
       "Xác nhận xóa hàng chờ"
     );
@@ -2670,21 +2670,268 @@ function xacNhanXoaSachPendingApp() {
 }
 window.xacNhanXoaSachPendingApp = xacNhanXoaSachPendingApp;
 
+function formatNgayNganPendingApp_(dStr) {
+  const s = String(dStr == null ? "" : dStr).trim();
+  if (!s) return "";
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return m[3].padStart(2, "0") + "/" + m[2].padStart(2, "0");
+  return s;
+}
+
+function traTenMspPendingApp_(msp) {
+  const m = String(msp == null ? "" : msp).trim();
+  if (!m) return "";
+  if (typeof window.traTenQCTuMspCX5 === "function") {
+    try {
+      const found = window.traTenQCTuMspCX5(m);
+      if (found) return found;
+    } catch (e) {}
+  }
+  return "";
+}
+
+function moTaChiTietPendingItemApp_(storageKey, item) {
+  const it = item || {};
+  if (storageKey === "cx5_pending_marks") {
+    if (Array.isArray(it.lsc5SessionEntries) && it.lsc5SessionEntries.length > 0) {
+      const lines = it.lsc5SessionEntries.map(function (se) {
+        const lots = Array.isArray(se.lots) ? se.lots : [];
+        let tongBao = 0;
+        let tongKg = 0;
+        lots.forEach(function (lt) {
+          const arr = Array.isArray(lt.kgList) ? lt.kgList : [];
+          tongBao += arr.length;
+          arr.forEach(function (v) { tongKg += Number(v) || 0; });
+        });
+        const qc = se.ten || traTenMspPendingApp_(se.msp) || se.msp || "—";
+        return qc + " — " + lots.length + " lô (" + tongBao + " bao · " + (Math.round(tongKg * 10) / 10) + " kg)";
+      });
+      return {
+        badge: "Chỉ X5 · Ghi LSC5",
+        meta: [it.loaiText || "Nhập trả", formatNgayNganPendingApp_(it.dateStr)].filter(Boolean).join(" · "),
+        lines: lines,
+        error: it.lastError || ""
+      };
+    }
+
+    const lsc5Arr = Array.isArray(it.lsc5Marks) ? it.lsc5Marks : [];
+    const cx1Arr = Array.isArray(it.cx1Marks) ? it.cx1Marks : [];
+    const allMarks = lsc5Arr.concat(cx1Arr);
+    const srcTag = (lsc5Arr.length > 0 && cx1Arr.length > 0)
+      ? "LSC5 + CX1"
+      : (cx1Arr.length > 0 ? "CX1" : "LSC5");
+    const actTag = it.sourceAction === "XUAT_LSC5"
+      ? "Gửi Xuất"
+      : (it.sourceAction === "XOA_TON" ? "Xóa tồn" : "Xóa/Đánh dấu");
+
+    const MAX_SHOW = 12;
+    const lines = allMarks.slice(0, MAX_SHOW).map(function (m) {
+      const qc = (m && (m.ten || traTenMspPendingApp_(m.msp) || m.msp)) || "Pallet";
+      const kindLbl = (m && m.type === "BAG") ? "Bao lẻ " : "";
+      const valLbl = (m && m.label)
+        ? m.label
+        : (((m && m.kg != null) ? m.kg : "?") + "(" + ((m && m.bao) || 1) + ")");
+      const rowLbl = (m && m.row) ? (" · D" + m.row) : "";
+      return qc + " — " + kindLbl + valLbl + rowLbl;
+    });
+    if (allMarks.length > MAX_SHOW) {
+      lines.push("... và " + (allMarks.length - MAX_SHOW) + " mục khác");
+    }
+    if (lines.length === 0) lines.push("Không có chi tiết pallet");
+
+    return {
+      badge: "Chỉ X5 · " + actTag + " " + srcTag,
+      meta: [it.loaiText || "", formatNgayNganPendingApp_(it.dateStr), allMarks.length + " mục"].filter(Boolean).join(" · "),
+      lines: lines,
+      error: it.lastError || ""
+    };
+  }
+
+  if (storageKey === "cx5_pending_saves") {
+    const loaiLbl = (typeof window.layNhanLoaiCX5 === "function")
+      ? window.layNhanLoaiCX5(it.loai || "NHAP_SX")
+      : (it.loai || "Chỉ X5");
+    const vungLbl = it.vung === "FOR" ? "Chỉ X1" : "Chỉ X5";
+    const qc = it.ten || traTenMspPendingApp_(it.msp) || it.msp || "—";
+    return {
+      badge: "Chỉ X5 · Sheet tháng",
+      meta: [loaiLbl, vungLbl, formatNgayNganPendingApp_(it.dateStr)].filter(Boolean).join(" · "),
+      lines: [qc + " — " + (it.bao != null ? it.bao : 0) + " bao · " + (it.kg != null ? it.kg : 0) + " kg"],
+      error: it.lastError || ""
+    };
+  }
+
+  if (storageKey === "cx1_pending_saves") {
+    const qc = it.qc || it.ten || it.msp || it.id || "—";
+    const qty = (it.bao ? (it.bao + " bao · ") : "") + (it.kg != null ? (it.kg + " kg") : "");
+    return {
+      badge: "Chỉ X1",
+      meta: [it.dot ? ("Đợt " + it.dot) : "", formatNgayNganPendingApp_(it.ngay)].filter(Boolean).join(" · "),
+      lines: [qc + (qty ? (" — " + qty) : "")],
+      error: it.lastError || ""
+    };
+  }
+
+  if (storageKey === "btp_pending_saves") {
+    const qc = it.qc || it.ten || it.msp || it.rawQR || it.id || "—";
+    return {
+      badge: "BTP",
+      meta: [it.loai || "", formatNgayNganPendingApp_(it.ngay)].filter(Boolean).join(" · "),
+      lines: [qc + (it.kg != null ? (" — " + it.kg + " kg") : "")],
+      error: it.lastError || ""
+    };
+  }
+
+  if (storageKey === "kk_pending_saves") {
+    const qc = it.ten || it.qc || it.msp || it.id || "—";
+    return {
+      badge: "Kiểm kê",
+      meta: [it.viTri ? ("Vị trí " + it.viTri) : "", formatNgayNganPendingApp_(it.ngay)].filter(Boolean).join(" · "),
+      lines: [qc + (it.kg != null ? (" — " + it.kg + " kg") : "")],
+      error: it.lastError || ""
+    };
+  }
+
+  // Quét QR (app_pending_saves / quetqr_pending_saves / qr_pending_saves)
+  const qcQr = it.qc || it.ten || it.msp || it.id || "—";
+  return {
+    badge: "Quét QR",
+    meta: [it.loai || "", formatNgayNganPendingApp_(it.ngay)].filter(Boolean).join(" · "),
+    lines: [qcQr + (it.kg != null ? (" — " + it.kg + " kg") : "")],
+    error: it.lastError || ""
+  };
+}
+
+function renderChiTietPendingHtmlApp_() {
+  const keys = [
+    "cx5_pending_marks",
+    "cx5_pending_saves",
+    "quetqr_pending_saves",
+    APP_PENDING_KEY,
+    "qr_pending_saves",
+    "cx1_pending_saves",
+    "btp_pending_saves",
+    "kk_pending_saves"
+  ];
+  const cards = [];
+  for (let kIdx = 0; kIdx < keys.length; kIdx++) {
+    const key = keys[kIdx];
+    let arr = [];
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw && raw.length > 2) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) arr = parsed;
+      }
+    } catch (e) {}
+
+    for (let i = 0; i < arr.length; i++) {
+      const info = moTaChiTietPendingItemApp_(key, arr[i]);
+      const linesHtml = (info.lines || []).map(function (ln) {
+        return '<div class="pending-detail-line">' + escapeHtml(ln) + '</div>';
+      }).join("");
+      const errHtml = info.error
+        ? '<div class="pending-detail-err"><i class="ti ti-alert-circle"></i> ' + escapeHtml(info.error) + '</div>'
+        : '';
+      cards.push(
+        '<div class="pending-detail-card">' +
+          '<div class="pending-detail-head">' +
+            '<div class="pending-detail-head-left">' +
+              '<span class="pending-detail-badge">' + escapeHtml(info.badge) + '</span>' +
+              (info.meta ? '<span class="pending-detail-meta">' + escapeHtml(info.meta) + '</span>' : '') +
+            '</div>' +
+            '<button type="button" class="pending-detail-del" onclick="xacNhanXoaMotPendingApp(\'' + escapeHtml(key) + '\',' + i + ')" title="Xóa bản ghi chờ này" aria-label="Xóa bản ghi này"><i class="ti ti-x"></i></button>' +
+          '</div>' +
+          '<div class="pending-detail-items">' + linesHtml + '</div>' +
+          errHtml +
+        '</div>'
+      );
+    }
+  }
+  return cards.join("");
+}
+
+function xoaMotBanGhiPendingApp(storageKey, idx) {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    const arr = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(arr) || idx < 0 || idx >= arr.length) return;
+    arr.splice(idx, 1);
+    if (storageKey === "cx5_pending_marks" && typeof luuPendingMarksCX5 === "function") {
+      luuPendingMarksCX5(arr);
+    } else if (storageKey === "cx5_pending_saves" && typeof luuPendingCX5 === "function") {
+      luuPendingCX5(arr);
+    } else if (storageKey === "cx1_pending_saves" && typeof luuPendingCX1 === "function") {
+      luuPendingCX1(arr);
+    } else if (storageKey === "btp_pending_saves" && typeof luuPendingBTP === "function") {
+      luuPendingBTP(arr);
+    } else if (storageKey === "quetqr_pending_saves" && typeof luuPendingQuetQR === "function") {
+      luuPendingQuetQR(arr);
+    } else if (arr.length > 0) {
+      localStorage.setItem(storageKey, JSON.stringify(arr));
+    } else {
+      localStorage.removeItem(storageKey);
+    }
+  } catch (e) {}
+
+  capNhatTrangThaiMang();
+  if (demPendingMang() > 0) {
+    toggleHopThoaiDongBoMang();
+  } else if (typeof showCanhBao === "function") {
+    showCanhBao("Đã xóa bản ghi — hàng chờ hiện trống!", "success");
+  }
+}
+window.xoaMotBanGhiPendingApp = xoaMotBanGhiPendingApp;
+
+function xacNhanXoaMotPendingApp(storageKey, idx) {
+  let desc = "bản ghi chờ này";
+  try {
+    const arr = JSON.parse(localStorage.getItem(storageKey) || "[]");
+    if (Array.isArray(arr) && arr[idx]) {
+      const info = moTaChiTietPendingItemApp_(storageKey, arr[idx]);
+      desc = info.badge + (info.meta ? (" (" + info.meta + ")") : "") + "\n" + (info.lines || []).slice(0, 3).join("\n");
+    }
+  } catch (e) {}
+  if (typeof moXacNhanApp === "function") {
+    moXacNhanApp(
+      "Xóa vĩnh viễn khỏi hàng chờ?\n" + desc,
+      function () { xoaMotBanGhiPendingApp(storageKey, idx); },
+      "Xóa mục này",
+      function () { toggleHopThoaiDongBoMang(); },
+      "Giữ lại",
+      "Xóa 1 bản ghi chờ"
+    );
+  }
+}
+window.xacNhanXoaMotPendingApp = xacNhanXoaMotPendingApp;
+
 function toggleHopThoaiDongBoMang() {
   const soCho = demPendingMang();
   if (soCho === 0) return;
   const chiTiet = thongKePendingMang_();
+  const listHtml = renderChiTietPendingHtmlApp_();
 
   if (typeof moXacNhanApp === "function") {
     const htmlMsg =
-      '<div>Đang có <strong>' + soCho + ' bản ghi</strong> lưu trên thiết bị chưa gửi lên Sheet.</div>' +
-      (chiTiet ? '<div style="margin-top:6px;font-size:12.5px;opacity:0.85;">' + chiTiet + '</div>' : '') +
-      '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-card);">' +
-      '<button type="button" onclick="xacNhanXoaSachPendingApp()" style="background:none;border:none;color:var(--danger,#dc2626);font-size:12.5px;font-weight:700;cursor:pointer;text-decoration:underline;padding:4px 0;">Xóa hàng chờ này (cần xác nhận lần 2)</button>' +
+      '<div class="pending-detail-summary">Đang có <strong>' + soCho + ' bản ghi</strong> lưu trên thiết bị chưa gửi lên Sheet.' +
+        (chiTiet ? '<div class="pending-detail-sub">' + escapeHtml(chiTiet) + '</div>' : '') +
+      '</div>' +
+      (listHtml ? '<div class="pending-detail-list">' + listHtml + '</div>' : '') +
+      '<div class="pending-detail-foot">' +
+        '<button type="button" onclick="xacNhanXoaSachPendingApp()" class="pending-clear-all-link">Xóa toàn bộ hàng chờ (cần xác nhận lần 2)</button>' +
       '</div>';
     moXacNhanApp(
       htmlMsg,
-      function () { dongBoTatCaOfflineApp(); },
+      function () {
+        dongBoTatCaOfflineApp().then(function () {
+          const conLai = demPendingMang();
+          if (conLai === 0 && typeof showCanhBao === "function") {
+            showCanhBao("✅ Đã đồng bộ xong toàn bộ hàng chờ lên Sheet!", "success");
+          } else if (conLai > 0 && typeof showCanhBao === "function") {
+            showCanhBao("⚠️ Còn " + conLai + " bản ghi chưa gửi được — bấm vào pill đỏ để xem lý do", "warning");
+          }
+        });
+      },
       "⚡ Thử đồng bộ ngay",
       null,
       "Đóng",

@@ -1686,5 +1686,85 @@ test('Virtual Keyboard P2 (v2.81): Dark Mode QR/CX1, token --vk-*, nút dịch c
   assert.strictEqual(vk.getPanelHeightCache().num, 0, 'Khi resume phải xóa cache chiều cao panel để đo chuẩn lại');
 });
 
+// 31. Popup Hàng chờ đồng bộ chi tiết (v2.82): hiển thị từng pallet/loại/lý do lỗi, tra ngược MSP->Tên, chống XSS & xóa từng bản ghi lẻ
+test('Popup Hàng chờ đồng bộ chi tiết (v2.82): hiện rõ pallet/loại/lỗi, tra ngược MSP->Tên, chống XSS & xóa từng mục', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+
+  assert.ok(cx5Src.includes('function traTenQCTuMspCX5('), 'Thiếu traTenQCTuMspCX5 trong cx5.js');
+  assert.ok(cx5Src.includes('sourceAction: "XOA_TON"') && cx5Src.includes('lastError: lastErrMsg'), 'flushQuickMarksCX5_ phải lưu sourceAction & lastError thật');
+  assert.ok(cssSrc.includes('.pending-detail-list') && cssSrc.includes('.pending-detail-err'), 'Thiếu CSS danh sách hàng chờ chi tiết trong style.css');
+
+  const fnEsc = appSrc.match(/function escapeHtml\(str\)\s*\{[\s\S]*?\n\}/);
+  const fnFmt = appSrc.match(/function formatNgayNganPendingApp_\(dStr\)\s*\{[\s\S]*?\n\}/);
+  const fnTra = appSrc.match(/function traTenMspPendingApp_\(msp\)\s*\{[\s\S]*?\n\}/);
+  const fnMoTa = appSrc.match(/function moTaChiTietPendingItemApp_\(storageKey, item\)\s*\{[\s\S]*?\n\}/);
+  const fnRender = appSrc.match(/function renderChiTietPendingHtmlApp_\(\)\s*\{[\s\S]*?\n\}/);
+  const fnXoa = appSrc.match(/function xoaMotBanGhiPendingApp\(storageKey, idx\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnEsc && fnFmt && fnTra && fnMoTa && fnRender && fnXoa, 'Thiếu hàm render/xóa chi tiết hàng chờ trong app.js');
+
+  const store = {
+    cx5_pending_marks: JSON.stringify([
+      {
+        id: 'q1',
+        sourceAction: 'XOA_TON',
+        dateStr: '2026-12-08',
+        loaiText: 'Xuất SX',
+        lastError: 'Lỗi server: withDocLockCX5_ is not defined',
+        lsc5Marks: [
+          { type: 'LOT', source: 'LSC5', msp: '1118000001', row: 1619, bao: 8, kg: 546.4, label: '546.4(8) 02/12' },
+          { type: 'BAG', source: 'LSC5', msp: '1118000001', ten: '<script>x</script>5.5mm', row: 1604, bao: 1, kg: 68.4, label: '68.4(1) 01/12' }
+        ],
+        cx1Marks: []
+      },
+      {
+        id: 'q2',
+        sourceAction: 'XUAT_LSC5',
+        dateStr: '2026-12-08',
+        loaiText: 'Xuất bán',
+        lsc5Marks: [{ type: 'LOT', source: 'LSC5', msp: '1119000062', row: 1607, bao: 8, kg: 527.8, label: '527.8(8) 01/12' }],
+        cx1Marks: []
+      }
+    ]),
+    cx5_pending_saves: JSON.stringify([
+      { id: 's1', dateStr: '2026-12-08', loai: 'XUAT_SX', vung: 'NORMAL', msp: '1118000001', ten: '5.5mm XĐ', bao: 8, kg: 546.4 }
+    ])
+  };
+  let reopened = false;
+  const sb = {
+    APP_PENDING_KEY: 'app_pending_saves',
+    window: {},
+    localStorage: {
+      getItem: k => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); },
+      removeItem: k => { delete store[k]; }
+    },
+    capNhatTrangThaiMang: () => {},
+    demPendingMang: () => (JSON.parse(store.cx5_pending_marks || '[]').length + JSON.parse(store.cx5_pending_saves || '[]').length),
+    toggleHopThoaiDongBoMang: () => { reopened = true; },
+    Array, Object, String, Number, Math, JSON
+  };
+  sb.window = {
+    traTenQCTuMspCX5: m => (m === '1118000001' ? '5.5mm XĐ' : (m === '1119000062' ? '330Đen' : '')),
+    layNhanLoaiCX5: l => (l === 'XUAT_SX' ? 'Xuất SX' : l)
+  };
+  vm.runInNewContext([fnEsc[0], fnFmt[0], fnTra[0], fnMoTa[0], fnRender[0], fnXoa[0]].join('\n'), sb);
+
+  const html = sb.renderChiTietPendingHtmlApp_();
+  assert.ok(html.includes('5.5mm XĐ — 546.4(8) 02/12 · D1619'), 'Phải tra ngược MSP->Tên QC và hiện chi tiết pallet + dòng');
+  assert.ok(html.includes('Bao lẻ 68.4(1) 01/12'), 'Phải phân biệt rõ Bao lẻ');
+  assert.ok(html.includes('withDocLockCX5_ is not defined'), 'Phải hiển thị rõ lý do lỗi server (lastError)');
+  assert.ok(!html.includes('<script>'), 'Phải escapeHtml chống XSS tuyệt đối');
+  assert.ok(html.includes('Chỉ X5 · Sheet tháng') && html.includes('8 bao · 546.4 kg'), 'Phải hiển thị rõ bản ghi chờ Sheet tháng');
+
+  // Xóa riêng bản ghi đầu tiên của cx5_pending_marks -> còn lại 1 bản ghi q2 và mở lại popup
+  sb.xoaMotBanGhiPendingApp('cx5_pending_marks', 0);
+  const rem = JSON.parse(store.cx5_pending_marks);
+  assert.strictEqual(rem.length, 1);
+  assert.strictEqual(rem[0].id, 'q2', 'Xóa 1 mục phải giữ nguyên các mục còn lại');
+  assert.strictEqual(reopened, true, 'Khi vẫn còn hàng chờ phải mở lại popup danh sách');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);
