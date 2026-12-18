@@ -852,16 +852,25 @@ function themDongNhapTayCX1() {
   }
   if (!msp) msp = qc;
 
-  const bao = parseInt(baoInput ? baoInput.value : "1") || 1;
-  if (bao <= 0 || bao > 500) {
+  const baoRaw = baoInput ? String(baoInput.value || "").trim() : "1";
+  let bao = baoRaw === "" ? 1 : parseInt(baoRaw, 10);
+  if (isNaN(bao) || bao < 1 || bao > 500) {
     showCanhBaoCX1("Số bao phải từ 1 đến 500 bao!");
     if (baoInput) baoInput.focus();
     return;
   }
-  const kg = parseFloat(kgInput ? kgInput.value : "0") || 0;
+  const kgStr = kgInput ? String(kgInput.value || "").trim().replace(",", ".") : "0";
+  const kg = parseFloat(kgStr);
+  const kgClean = Math.round((isFinite(kg) ? kg : 0) * 100) / 100;
 
-  if (kg <= 0) {
+  if (!isFinite(kgClean) || kgClean <= 0) {
     showCanhBaoCX1("Vui lòng nhập số KG hợp lệ!");
+    if (kgInput) kgInput.focus();
+    return;
+  }
+  const totalCents = Math.round(kgClean * 100);
+  if (totalCents < bao) {
+    showCanhBaoCX1("Số KG quá nhỏ so với " + bao + " bao — kiểm tra lại!");
     if (kgInput) kgInput.focus();
     return;
   }
@@ -870,15 +879,20 @@ function themDongNhapTayCX1() {
     khoaQCCX1(msp, qc);
   }
 
+  // Chia đều tổng KG theo đơn vị nguyên 0.01 kg (cent) -> tổng N bao khớp chính xác tuyệt đối, không sinh bao âm/0 kg
+  const baseCents = Math.floor(totalCents / bao);
+  const remCents = totalCents - baseCents * bao;
+  const now = Date.now();
   for (let b = 0; b < bao; b++) {
-    const id = "MANUAL_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6) + "_" + b;
+    const bagKg = (baseCents + (b < remCents ? 1 : 0)) / 100;
+    const id = "MANUAL_" + now + "_" + Math.random().toString(36).slice(2, 6) + "_" + b;
     phienCX1.push({
       id: id,
       msp: msp,
       qc: qc,
       bao: 1,
-      kg: Math.round(kg * 10) / 10,
-      thoiGian: new Date(),
+      kg: bagKg,
+      thoiGian: new Date(now + b * 10),
       dotQuet: demSoDot,
       isManual: true
     });
@@ -887,6 +901,8 @@ function themDongNhapTayCX1() {
   phatTiengBip();
   luuPhienDoDangCX1();
   capNhatLogCX1();
+  const demEl = document.getElementById("cx1-dem");
+  if (demEl) demEl.textContent = "Đã quét: " + phienCX1.length + " mã";
 
   if (kgInput) {
     kgInput.value = "";

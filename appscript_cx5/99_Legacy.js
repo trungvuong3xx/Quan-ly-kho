@@ -219,6 +219,9 @@ function ghiLichSuC5(payload) {
     // TỐI ƯU HÓA: Ghi toàn bộ dữ liệu các lot trong 1 lần gọi duy nhất
     if (matrix.length > 0) {
       sh.getRange(startRow, 2, matrix.length, 20).setValues(matrix);
+      if (typeof xoaMauNenDongMoiLSC5_ === "function") {
+        xoaMauNenDongMoiLSC5_(sh, startRow, matrix.length);
+      }
     }
     return lotMap;
   } catch (e) { return {}; }

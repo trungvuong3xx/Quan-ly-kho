@@ -759,6 +759,18 @@ function parseNgayLSC5ToNum_(dStr) {
   return 0;
 }
 
+function xoaMauNenDongMoiLSC5_(sh, startRow, numRows) {
+  if (!sh || !numRows || numRows <= 0 || !startRow || startRow < 1) return;
+  try {
+    const maxCols = (typeof sh.getMaxColumns === "function") ? sh.getMaxColumns() : 27;
+    const numCols = Math.min(Math.max(maxCols || 27, 1), 27);
+    const rng = sh.getRange(startRow, 1, numRows, numCols);
+    if (rng && typeof rng.setBackground === "function") {
+      rng.setBackground(null);
+    }
+  } catch (e) {}
+}
+
 function isDaAnGhepLSC5_(v) {
   const u = String(v == null ? "" : v).trim().toUpperCase();
   return u === "X" || u === "AN";
@@ -1355,6 +1367,8 @@ function ghiGhepCX5(payload, hasOuterLock) {
       // TỐI ƯU TUYỆT ĐỐI: Ghi toàn bộ dữ liệu phiên hôm nay + cột ẩn AB (lotId) theo batch, không tạo Note ở cột B
       if (bigMatrix.length > 0) {
         sh.getRange(startRowGhi, 2, bigMatrix.length, 20).setValues(bigMatrix);
+        // Lớp 1: Xóa màu nền kế thừa từ dòng cuối (tránh kế thừa nền vàng #fde68a khi dòng trên vừa đánh dấu xuất -> hiểu nhầm hàng mới nhập đã xuất)
+        xoaMauNenDongMoiLSC5_(sh, startRowGhi, bigMatrix.length);
         if (hasAnyLotId) {
           damBaoCotLotIdLSC5_(sh);
           const lotRange = sh.getRange(startRowGhi, LSC5_COL_LOT_ID, lotIdColValues.length, 1);
@@ -1887,6 +1901,21 @@ function danhDauXuatLSC5NoLock_(payload) {
   // Tô màu các ô bao lẻ đã xuất trong 1 lần gọi RangeList
   if (cellsToColor.length > 0) {
     const uniqueCells = Array.from(new Set(cellsToColor));
+    // Lớp 2: Nếu ô sắp tô vàng nằm ở dòng cuối cùng của sheet -> chèn sẵn dòng trống trắng phía dưới TRƯỚC khi tô vàng
+    // để tránh Google Sheets nhân bản màu vàng #fde68a sang các dòng mới khi thêm hàng sau này
+    if (typeof sh.getMaxRows === "function" && typeof sh.insertRowsAfter === "function") {
+      let maxColoredRow = 0;
+      for (let ci = 0; ci < uniqueCells.length; ci++) {
+        const mRow = parseInt(String(uniqueCells[ci]).replace(/^[A-Z]+/i, ""), 10) || 0;
+        if (mRow > maxColoredRow) maxColoredRow = mRow;
+      }
+      const curMaxRows = sh.getMaxRows();
+      if (maxColoredRow > 0 && curMaxRows > 0 && maxColoredRow >= curMaxRows) {
+        const padRows = 100;
+        sh.insertRowsAfter(curMaxRows, padRows);
+        xoaMauNenDongMoiLSC5_(sh, curMaxRows + 1, padRows);
+      }
+    }
     sh.getRangeList(uniqueCells).setBackground("#fde68a");
   }
 
@@ -2249,6 +2278,9 @@ function ghiLichSuC5(payload) {
     // TỐI ƯU HÓA: Ghi toàn bộ dữ liệu các lot trong 1 lần gọi duy nhất
     if (matrix.length > 0) {
       sh.getRange(startRow, 2, matrix.length, 20).setValues(matrix);
+      if (typeof xoaMauNenDongMoiLSC5_ === "function") {
+        xoaMauNenDongMoiLSC5_(sh, startRow, matrix.length);
+      }
     }
     return lotMap;
   } catch (e) { return {}; }

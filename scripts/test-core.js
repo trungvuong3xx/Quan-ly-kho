@@ -1987,5 +1987,186 @@ test('CX5 Full-Stack Audit (v2.83): GAS idempotency/LSC5/0-suffix, chia kg khôn
   assert.ok(vkSrc.includes('function isElementVisible(el)'), 'virtual-keyboard.js phải có kiểm tra isElementVisible chống mở/kẹt bàn phím trên ô ẩn');
 });
 
+// 33. LSC5 chống lan màu nền vàng #fde68a từ dòng cuối xuống hàng Nhập mới (2 lớp: ghi mới xóa nền + đánh dấu đáy bảng chèn dòng trắng trước)
+test('LSC5 chống lan màu nền: ghiGhepCX5/ghiLichSuC5 xóa nền dòng mới & danhDauXuatLSC5 chèn dòng trắng trước khi tô vàng ở đáy sheet', () => {
+  const gasSrc = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
+  const opLog = [];
+  let maxRows = 5;
+  let lastRow = 5;
+  const fakeRows = [
+    ['2026-12-08', '1118000001', '5.5mm', 50, 51, '', '', '', '', '', '', '', '', '', '', '', 101, '', 2, 101, '', '', '', '', '', '', 'LOT_R3'],
+    ['2026-12-08', '1118000001', '5.5mm', 60, 61, '', '', '', '', '', '', '', '', '', '', '', 121, '', 2, 121, '', '', '', '', '', '', 'LOT_R4'],
+    ['2026-12-08', '1118000001', '5.5mm', 55, 56, '', '', '', '', '', '', '', '', '', '', '', 111, '', 2, 111, '', '', '', '', '', '', 'LOT_R5']
+  ];
+  const mockSh = {
+    getLastRow: () => lastRow,
+    getMaxRows: () => maxRows,
+    getMaxColumns: () => 28,
+    isColumnHiddenByUser: () => true,
+    hideColumns: () => {},
+    insertRowsAfter: (afterRow, howMany) => {
+      opLog.push({ op: 'insertRowsAfter', afterRow, howMany });
+      maxRows += howMany;
+    },
+    getRange: (r, c, nr, nc) => ({
+      getValue: () => (r === 2 && c === 28 ? 'LotID' : ''),
+      setValue: () => {},
+      getValues: () => {
+        if (c === 28 && r >= 3) return fakeRows.slice(r - 3, r - 3 + (nr || 1)).map(row => [row[26] || '']);
+        const out = [];
+        for (let i = 0; i < (nr || 1); i++) {
+          const rowArr = fakeRows[r - 3 + i] || new Array(27).fill('');
+          out.push(rowArr.slice(c - 2, c - 2 + (nc || 1)));
+        }
+        return out;
+      },
+      getBackgrounds: () => Array.from({ length: nr || 1 }, () => new Array(nc || 1).fill('#ffffff')),
+      setNumberFormat: () => {},
+      setValues: v => {
+        opLog.push({ op: 'setValues', r, c, nr: v.length, nc: v[0] ? v[0].length : 0 });
+        if (c === 2) lastRow = Math.max(lastRow, r + v.length - 1);
+      },
+      setBackground: color => {
+        opLog.push({ op: 'setBackground', r, c, nr: nr || 1, nc: nc || 1, color });
+      }
+    }),
+    getRangeList: cells => ({
+      setBackground: color => {
+        opLog.push({ op: 'rangeListSetBackground', cells: cells.slice(), color });
+      }
+    })
+  };
+  const sb = {
+    LockService: { getDocumentLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({
+        getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh',
+        getSheetByName: n => (n === 'LSC5' ? mockSh : null)
+      }),
+      flush: () => {}
+    },
+    Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' },
+    Utilities: { formatDate: () => '10/12/2026' },
+    Date, Math, Number, String, Array, Object, JSON, RegExp, Set, Map, isFinite, isNaN, parseFloat, parseInt
+  };
+  vm.runInNewContext(gasSrc, sb);
+
+  // Lớp 2: Đánh dấu xuất đúng dòng cuối cùng (row 5 === maxRows) -> phải insertRowsAfter + xóa nền dòng trắng TRƯỚC khi tô #fde68a
+  const resMarkLast = sb.danhDauXuatLSC5({
+    marks: [{ type: 'LOT', row: 5, msp: '1118000001' }],
+    dateStr: '2026-12-10',
+    loaiText: 'Xuất SX'
+  });
+  assert.strictEqual(resMarkLast.success, true);
+  const idxIns = opLog.findIndex(o => o.op === 'insertRowsAfter' && o.afterRow === 5 && o.howMany === 100);
+  const idxPadBg = opLog.findIndex(o => o.op === 'setBackground' && o.r === 6 && o.nr === 100 && o.nc === 27 && o.color === null);
+  const idxYellow = opLog.findIndex(o => o.op === 'rangeListSetBackground' && o.color === '#fde68a');
+  assert.ok(idxIns !== -1, 'Đánh dấu xuất dòng chạm đáy sheet phải gọi insertRowsAfter(5, 100)');
+  assert.ok(idxPadBg > idxIns, 'Phải xóa nền trắng (null) cho 100 dòng đệm ngay sau insertRowsAfter');
+  assert.ok(idxYellow > idxPadBg, 'Phải chèn và xóa nền dòng đệm TRƯỚC khi tô vàng #fde68a');
+
+  // Đánh dấu dòng 3 (không chạm đáy vì maxRows đã lên 105) -> KHÔNG chèn thêm dòng nữa
+  opLog.length = 0;
+  const resMarkMid = sb.danhDauXuatLSC5({
+    marks: [{ type: 'LOT', row: 3, msp: '1118000001' }],
+    dateStr: '2026-12-10',
+    loaiText: 'Xuất SX'
+  });
+  assert.strictEqual(resMarkMid.success, true);
+  assert.strictEqual(opLog.some(o => o.op === 'insertRowsAfter'), false, 'Đánh dấu dòng giữa bảng không được chèn thừa dòng');
+
+  // Lớp 1a: ghiGhepCX5 ghi 2 pallet mới -> phải gọi setBackground(null) trên A:AA cho các dòng vừa ghi
+  opLog.length = 0;
+  const resGhep = sb.ghiGhepCX5({
+    dateStr: '2026-12-10',
+    sessionEntries: [{ dateStr: '2026-12-10', msp: '1118000001', ten: '5.5mm', lots: [{ lotId: 'NEW_L1', kgList: [50, 51] }, { lotId: 'NEW_L2', kgList: [52] }] }],
+    groups: []
+  });
+  assert.strictEqual(resGhep.success, true);
+  const idxWrite = opLog.findIndex(o => o.op === 'setValues' && o.r === 6 && o.c === 2 && o.nr === 2);
+  const idxClearNew = opLog.findIndex(o => o.op === 'setBackground' && o.r === 6 && o.c === 1 && o.nr === 2 && o.nc === 27 && o.color === null);
+  assert.ok(idxWrite !== -1 && idxClearNew > idxWrite, 'ghiGhepCX5 phải xóa nền trắng (null) trên A:AA ngay sau setValues các dòng mới');
+
+  // Lớp 1b: ghiLichSuC5 legacy ghi dòng mới -> cũng phải gọi setBackground(null)
+  opLog.length = 0;
+  sb.ghiLichSuC5({ dateStr: '2026-12-10', msp: '1118000001', ten: '5.5mm', lots: [{ lotId: 'LEG_1', kgList: [50] }] });
+  assert.ok(opLog.some(o => o.op === 'setBackground' && o.c === 1 && o.nr === 1 && o.nc === 27 && o.color === null), 'ghiLichSuC5 phải xóa nền dòng mới ghi');
+});
+
+// 34. Fix lỗi nhập tay nhiều bao CX1 & Quét QR (v2.84): chia đều tổng KG thay vì nhân mỗi bao bằng tổng KG
+test('Nhập tay nhiều bao CX1 & Quét QR (v2.84): 7 bao 349.3kg -> mỗi bao 49.9kg (tổng 349.3kg), không nhân 7 thành 2445.1kg', () => {
+  const cx1Src = fs.readFileSync(path.join(ROOT, 'cx1.js'), 'utf8');
+  const qrSrc = fs.readFileSync(path.join(ROOT, 'quetqr.js'), 'utf8');
+
+  const fnCx1 = cx1Src.match(/function themDongNhapTayCX1\(\)\s*\{[\s\S]*?\n\}/);
+  const fnQr = qrSrc.match(/function themMaNhapTayQR\(\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnCx1 && fnQr, 'Không tìm thấy themDongNhapTayCX1 hoặc themMaNhapTayQR');
+
+  // Test CX1: 7 bao 349.3 kg -> 7 dòng 49.9 kg, tổng = 349.3 kg; 3 bao 100 kg -> 33.34 + 33.33 + 33.33 = 100.00 kg
+  const cx1Els = {
+    'cx1-ten': { value: '380/15E R CB', focus() {} },
+    'cx1-msp': { value: '1113000010' },
+    'cx1-bao': { value: '7', focus() {} },
+    'cx1-kg': { value: '349.3', focus() {} },
+    'cx1-dem': { textContent: '' }
+  };
+  let cx1Warn = '';
+  const cx1Sb = {
+    qcKhoaCX1: '380/15E R CB', mspKhoaCX1: '1113000010', mspDataCX1: [],
+    phienCX1: [], demSoDot: 3,
+    document: { getElementById: id => cx1Els[id] || null },
+    showCanhBaoCX1: msg => { cx1Warn = msg; },
+    khoaQCCX1: () => {}, phatTiengBip: () => {}, luuPhienDoDangCX1: () => {}, capNhatLogCX1: () => {},
+    Math, Date, Number, String, parseInt, parseFloat, isNaN, isFinite
+  };
+  vm.runInNewContext(fnCx1[0] + '; themDongNhapTayCX1();', cx1Sb);
+  assert.strictEqual(cx1Sb.phienCX1.length, 7, 'CX1 phải tạo đủ 7 bao');
+  assert.strictEqual(cx1Sb.phienCX1[0].kg, 49.9, 'CX1 mỗi bao phải là 49.9 kg (không phải 349.3 kg)');
+  const tongCx1 = Math.round(cx1Sb.phienCX1.reduce((s, r) => s + r.kg, 0) * 100) / 100;
+  assert.strictEqual(tongCx1, 349.3, 'Tổng 7 bao CX1 phải đúng 349.3 kg');
+  assert.strictEqual(cx1Els['cx1-bao'].value, '1', 'Sau khi thêm phải reset cx1-bao về 1');
+
+  // Case lẻ chia dư: 3 bao 100 kg
+  cx1Sb.phienCX1 = [];
+  cx1Els['cx1-bao'].value = '3';
+  cx1Els['cx1-kg'].value = '100';
+  vm.runInNewContext('themDongNhapTayCX1();', cx1Sb);
+  assert.strictEqual(JSON.stringify(cx1Sb.phienCX1.map(r => r.kg)), JSON.stringify([33.34, 33.33, 33.33]), 'Chia dư 100kg/3 bao phải ra [33.34, 33.33, 33.33]');
+
+  // Chặn 0 bao & kg quá nhỏ
+  cx1Sb.phienCX1 = [];
+  cx1Els['cx1-bao'].value = '0';
+  cx1Els['cx1-kg'].value = '50';
+  vm.runInNewContext('themDongNhapTayCX1();', cx1Sb);
+  assert.strictEqual(cx1Sb.phienCX1.length, 0, 'Nhập 0 bao phải bị chặn');
+  assert.ok(cx1Warn.includes('1 đến 500'), 'Phải cảnh báo số bao 1..500');
+
+  // Test Quét QR đồng bộ: 7 bao 349,3 kg (dấu phẩy) -> mỗi bao 49.9 kg, kiểm tra bất thường theo kg trung bình mỗi bao & reset qr-bao=1
+  const qrEls = {
+    'qr-ten': { value: '380/15E R CB', focus() {} },
+    'qr-msp': { value: '1113000010' },
+    'qr-bao': { value: '7', focus() {} },
+    'qr-kg': { value: '349,3', focus() {} },
+    'qr-dem': { textContent: '' }
+  };
+  let checkedKgArg = null;
+  const qrSb = {
+    qcKhoaQR: '380/15E R CB', mspKhoaQR: '1113000010', mspDataQR: [],
+    phienQuetQR: [], demSoDotQR: 2,
+    document: { getElementById: id => qrEls[id] || null },
+    window: { ScannerCore: { kiemTraBatThuongKhiQuet: obj => { checkedKgArg = obj.kg; return null; } } },
+    showCanhBaoQR: () => {}, khoaQCQR: () => {}, phatTiengBip: () => {},
+    luuPhienDoDangQRDebounced: () => {}, capNhatLogQR: () => {},
+    Math, Date, Number, String, parseInt, parseFloat, isNaN, isFinite
+  };
+  vm.runInNewContext(fnQr[0] + '; themMaNhapTayQR();', qrSb);
+  assert.strictEqual(qrSb.phienQuetQR.length, 7, 'QR phải tạo đủ 7 bao');
+  assert.strictEqual(qrSb.phienQuetQR[0].kg, 49.9, 'QR mỗi bao phải là 49.9 kg');
+  const tongQr = Math.round(qrSb.phienQuetQR.reduce((s, r) => s + r.kg, 0) * 100) / 100;
+  assert.strictEqual(tongQr, 349.3, 'Tổng 7 bao QR phải đúng 349.3 kg');
+  assert.strictEqual(checkedKgArg, 49.9, 'QR phải kiểm tra bất thường theo kg mỗi bao (49.9) thay vì tổng 349.3');
+  assert.strictEqual(qrEls['qr-bao'].value, '1', 'Sau khi thêm phải reset qr-bao về 1');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

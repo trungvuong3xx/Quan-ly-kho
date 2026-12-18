@@ -345,11 +345,25 @@ function themMaNhapTayQR() {
   }
   if (!msp) msp = qc;
 
-  const soBao = Math.max(1, parseInt(baoInput ? baoInput.value : "1") || 1);
-  const kg = parseFloat(kgInput ? kgInput.value : "0") || 0;
+  const baoRaw = baoInput ? String(baoInput.value || "").trim() : "1";
+  let soBao = baoRaw === "" ? 1 : parseInt(baoRaw, 10);
+  if (isNaN(soBao) || soBao < 1 || soBao > 500) {
+    if (typeof showCanhBaoQR === "function") showCanhBaoQR("Số bao phải từ 1 đến 500 bao!", "warning");
+    if (baoInput) baoInput.focus();
+    return;
+  }
+  const kgStr = kgInput ? String(kgInput.value || "").trim().replace(",", ".") : "0";
+  const kg = parseFloat(kgStr);
+  const kgClean = Math.round((isFinite(kg) ? kg : 0) * 100) / 100;
 
-  if (kg <= 0) {
+  if (!isFinite(kgClean) || kgClean <= 0) {
     if (typeof showCanhBaoQR === "function") showCanhBaoQR("Vui lòng nhập số KG hợp lệ!", "warning");
+    if (kgInput) kgInput.focus();
+    return;
+  }
+  const totalCents = Math.round(kgClean * 100);
+  if (totalCents < soBao) {
+    if (typeof showCanhBaoQR === "function") showCanhBaoQR("Số KG quá nhỏ so với " + soBao + " bao — kiểm tra lại!", "warning");
     if (kgInput) kgInput.focus();
     return;
   }
@@ -358,9 +372,13 @@ function themMaNhapTayQR() {
     khoaQCQR(msp, qc);
   }
 
+  // Chia đều tổng KG theo đơn vị nguyên 0.01 kg (cent) -> tổng N bao khớp chính xác tuyệt đối
+  const baseCents = Math.floor(totalCents / soBao);
+  const remCents = totalCents - baseCents * soBao;
   const dot = demSoDotQR || 1;
   const now = Date.now();
   for (let b = 0; b < soBao; b++) {
+    const bagKg = (baseCents + (b < remCents ? 1 : 0)) / 100;
     const id = "MANUAL_QR_" + (now + b) + "_" + Math.random().toString(36).slice(2, 6);
     phienQuetQR.push({
       id: id,
@@ -368,7 +386,7 @@ function themMaNhapTayQR() {
       msp: msp,
       qc: qc,
       bao: 1,
-      kg: Math.round(kg * 10) / 10,
+      kg: bagKg,
       thoiGian: new Date(now + b * 10),
       dotQuet: dot,
       isManual: true
@@ -378,15 +396,20 @@ function themMaNhapTayQR() {
   if (typeof phatTiengBip === "function") phatTiengBip();
   luuPhienDoDangQRDebounced();
   capNhatLogQR();
+  const demEl = document.getElementById("qr-dem");
+  if (demEl) demEl.textContent = "Đã quét: " + phienQuetQR.length + " bao";
   if (window.ScannerCore && typeof window.ScannerCore.kiemTraBatThuongKhiQuet === "function") {
-    const canhBaoLa = window.ScannerCore.kiemTraBatThuongKhiQuet({ kg: kg });
+    const kgMoiBaoTB = Math.round((kgClean / soBao) * 100) / 100;
+    const canhBaoLa = window.ScannerCore.kiemTraBatThuongKhiQuet({ kg: kgMoiBaoTB });
     if (canhBaoLa && typeof showCanhBaoQR === "function") showCanhBaoQR(canhBaoLa, "warning");
   }
 
   if (kgInput) {
     kgInput.value = "";
     kgInput.focus();
+    if (typeof moBanPhimCX5 === "function") moBanPhimCX5(kgInput, "kg");
   }
+  if (baoInput) baoInput.value = "1";
 }
 window.themMaNhapTayQR = themMaNhapTayQR;
 
