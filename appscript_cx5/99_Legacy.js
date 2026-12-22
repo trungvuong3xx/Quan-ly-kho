@@ -170,15 +170,31 @@ function ghiLichSuC5(payload) {
     if (lots.length === 0) return {};
 
     const sh = layLSC5_();
+    if (typeof damBaoCauTrucLSC5_ === "function") damBaoCauTrucLSC5_(sh);
     const startRow = Math.max(sh.getLastRow() + 1, 3);
     let currentRow = startRow;
     const lotMap = {};
     const matrix = [];
+    const palletIdCol = [];
+    let nextPid = 0;
+    try {
+      if (typeof docCacKhoiLSC5_ === "function" && typeof timSoMaPalletMaxLSC5_ === "function") {
+        const curBlocks = docCacKhoiLSC5_();
+        const hasUnassigned = curBlocks.some(function (b) { return !b.palletId; });
+        nextPid = timSoMaPalletMaxLSC5_(curBlocks, hasUnassigned ? (startRow - 1) : 0);
+      } else {
+        nextPid = startRow > 3 ? (startRow - 1) : 0;
+      }
+    } catch (ePid) {
+      nextPid = startRow > 3 ? (startRow - 1) : 0;
+    }
 
     lots.forEach(function (lot) {
       const kgList = lot.kgList || [];
       if (kgList.length === 0) return;
 
+      nextPid++;
+      const pid = "P" + nextPid;
       const tongKg = Math.round(kgList.reduce(function (s, v) { return s + (Number(v) || 0); }, 0) * 100) / 100;
       let idx = 0;
       let isFirst = true;
@@ -193,6 +209,7 @@ function ghiLichSuC5(payload) {
 
         // Hàng 20 cột (Cột 2 đến 21 trong Sheet LSC5)
         const rowData = new Array(20).fill("");
+        const isFirstRowOfLot = isFirst;
         if (isFirst) {
           rowData[0] = payload.dateStr;
           rowData[1] = payload.msp;
@@ -208,6 +225,7 @@ function ghiLichSuC5(payload) {
           rowData[19] = tongKg;        // Cột 21: Tổng KG hiệu lực
         }
         matrix.push(rowData);
+        palletIdCol.push([isFirstRowOfLot ? pid : ""]);
         dongCuoiLot = currentRow;
         idx += 12;
         currentRow++;
@@ -218,6 +236,9 @@ function ghiLichSuC5(payload) {
 
     // TỐI ƯU HÓA: Ghi toàn bộ dữ liệu các lot trong 1 lần gọi duy nhất
     if (matrix.length > 0) {
+      const pidRng = sh.getRange(startRow, 1, palletIdCol.length, 1);
+      if (pidRng && typeof pidRng.setNumberFormat === "function") pidRng.setNumberFormat("@");
+      if (pidRng && typeof pidRng.setValues === "function") pidRng.setValues(palletIdCol);
       sh.getRange(startRow, 2, matrix.length, 20).setValues(matrix);
       if (typeof xoaMauNenDongMoiLSC5_ === "function") {
         xoaMauNenDongMoiLSC5_(sh, startRow, matrix.length);

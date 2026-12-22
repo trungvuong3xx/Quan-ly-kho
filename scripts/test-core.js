@@ -350,39 +350,55 @@ test('Phase 1A GAS: Lock bao ngoài CacheService, dopostbtp có Lock+Token, CX1 
   qrSandbox.doPost({ postData: { contents: JSON.stringify({ action: 'danhDauXuatCX1', requestId: 'req_lock_order', payload: { marks: [] } }) } });
   assert.ok(qrLockLog.indexOf('lock') !== -1 && qrLockLog.indexOf('lock') < qrLockLog.indexOf('cache_get'), 'QR doPost phải lấy Lock trước CacheService.get');
 
-  // Chạy VM mock kiểm tra appscritp_cx5.txt
+  // Chạy VM mock kiểm tra appscritp_cx5.txt (cấu trúc LSC5 29 cột: A=Mã Pallet, AA=Bao lẻ xuất, AB=Tồn còn lại, AC=LotID ẩn)
   let cx5LockLog = [];
   let lsc5Written = null;
+  let lsc5PalletIdWritten = null;
   let lsc5LotIdWritten = null;
   let lsc5LotIdFmt = null;
-  let lsc5HeaderAB = '';
+  const lsc5Headers = new Array(29).fill('');
   const lsc5HiddenCols = [];
   const lsc5Notes = [];
   let lsc5ExistingLastRow = 2;
-  let lsc5ExistingAB = [];
+  let lsc5ExistingAC = [];
   let lsc5ExistingBNotes = [];
   const mockLSC5 = {
     getLastRow: () => lsc5ExistingLastRow,
-    getMaxColumns: () => 28,
+    getMaxColumns: () => 29,
     isColumnHiddenByUser: col => lsc5HiddenCols.includes(col),
-    hideColumns: col => lsc5HiddenCols.push(col),
+    hideColumns: col => { if (!lsc5HiddenCols.includes(col)) lsc5HiddenCols.push(col); },
+    showColumns: col => { const idx = lsc5HiddenCols.indexOf(col); if (idx !== -1) lsc5HiddenCols.splice(idx, 1); },
     getRange: (r, c, nr, nc) => ({
-      getValue: () => (r === 2 && c === 28 ? lsc5HeaderAB : ''),
-      setValue: v => { if (r === 2 && c === 28) lsc5HeaderAB = v; },
+      getValue: () => (r === 2 ? (lsc5Headers[c - 1] || '') : ''),
+      setValue: v => { if (r === 2) lsc5Headers[c - 1] = v; },
       getValues: () => {
-        if (c === 28 && r >= 3) return lsc5ExistingAB.map(x => [x]);
-        if (c === 2 && nc === 26 && r >= 3) return lsc5ExistingAB.map(() => new Array(26).fill(''));
+        if (r === 2 && (nr || 1) === 1) return [lsc5Headers.slice(c - 1, c - 1 + (nc || 1))];
+        if (r === 2 && c === 1) {
+          const out = [lsc5Headers.slice(0, nc || 29)];
+          for (let i = 0; i < lsc5ExistingAC.length; i++) {
+            const row = new Array(nc || 29).fill('');
+            if ((nc || 29) >= 29) row[28] = lsc5ExistingAC[i] || '';
+            out.push(row);
+          }
+          return out;
+        }
+        if (c === 29 && r >= 3) return lsc5ExistingAC.map(x => [x]);
         return [];
       },
       getNotes: () => (c === 2 && r >= 3 ? lsc5ExistingBNotes.map(x => [x]) : []),
       setNotes: arr => { if (c === 2 && r >= 3) lsc5ExistingBNotes = arr.map(x => x[0]); },
-      setNumberFormat: f => { if (c === 28) lsc5LotIdFmt = f; },
+      setNumberFormat: f => { if (c === 29) lsc5LotIdFmt = f; },
       setValues: v => {
-        if (c === 2) lsc5Written = v;
-        else if (c === 28) {
+        if (r === 2) {
+          for (let j = 0; j < v[0].length; j++) lsc5Headers[c - 1 + j] = v[0][j];
+        } else if (c === 1 && (nc || 1) === 1) {
+          lsc5PalletIdWritten = v;
+        } else if (c === 2) {
+          lsc5Written = v;
+        } else if (c === 29) {
           lsc5LotIdWritten = v;
-          if (r === 3 && v.length === lsc5ExistingAB.length) lsc5ExistingAB = v.map(x => x[0]);
-          else lsc5ExistingAB = lsc5ExistingAB.concat(v.map(x => x[0]));
+          if (r === 3 && v.length === lsc5ExistingAC.length) lsc5ExistingAC = v.map(x => x[0]);
+          else lsc5ExistingAC = lsc5ExistingAC.concat(v.map(x => x[0]));
           lsc5ExistingLastRow = Math.max(lsc5ExistingLastRow, r + v.length - 1);
         }
       },
@@ -410,38 +426,42 @@ test('Phase 1A GAS: Lock bao ngoài CacheService, dopostbtp có Lock+Token, CX1 
   });
   assert.strictEqual(ghepRes.success, true);
   assert.strictEqual(lsc5Written.length, 2, '2 pallet giống số bao/kg nhưng khác lotId phải được ghi đủ');
+  assert.strictEqual(JSON.stringify(lsc5PalletIdWritten), JSON.stringify([['P1'], ['P2']]), 'Phải tự cấp Mã Pallet P1, P2 vào cột A');
   assert.strictEqual(lsc5Notes.length, 0, 'Không được ghi Note vào cột B gây mất thẩm mỹ');
-  assert.strictEqual(JSON.stringify(lsc5LotIdWritten), JSON.stringify([['P1_L1'], ['P1_L2']]), 'lotId phải được lưu vào cột ẩn AB (cột 28)');
-  assert.strictEqual(lsc5LotIdFmt, '@', 'Cột AB phải ép Plain Text "@"');
-  assert.strictEqual(lsc5HeaderAB, 'LotID', 'Hàng 2 cột AB phải có tiêu đề LotID');
-  assert.ok(lsc5HiddenCols.includes(28), 'Cột AB (28) phải được tự động ẩn');
+  assert.strictEqual(JSON.stringify(lsc5LotIdWritten), JSON.stringify([['P1_L1'], ['P1_L2']]), 'lotId phải được lưu vào cột ẩn AC (cột 29)');
+  assert.strictEqual(lsc5LotIdFmt, '@', 'Cột AC phải ép Plain Text "@"');
+  assert.strictEqual(lsc5Headers[0], 'Mã Pallet', 'Hàng 2 cột A phải có tiêu đề Mã Pallet');
+  assert.strictEqual(lsc5Headers[26], 'Bao lẻ xuất', 'Hàng 2 cột AA phải có tiêu đề Bao lẻ xuất');
+  assert.strictEqual(lsc5Headers[27], 'Tồn còn lại', 'Hàng 2 cột AB phải có tiêu đề Tồn còn lại');
+  assert.strictEqual(lsc5Headers[28], 'LotID', 'Hàng 2 cột AC phải có tiêu đề LotID');
+  assert.ok(lsc5HiddenCols.includes(29), 'Cột AC (29) phải được tự động ẩn');
 
-  // Gửi trùng lotId đang có trên cột AB -> phải bị bỏ qua; xóa dòng khỏi cột AB -> gửi lại được ngay
+  // Gửi trùng lotId đang có trên cột AC -> phải bị bỏ qua; xóa dòng khỏi cột AC -> gửi lại được ngay
   lsc5Written = null;
   cx5Sandbox.ghiGhepCX5({
     dateStr: '2026-12-04',
     sessionEntries: [{ dateStr: '2026-12-04', msp: 'M1', ten: 'QC1', lots: [{ lotId: 'P1_L1', kgList: [25, 25] }] }],
     groups: []
   });
-  assert.strictEqual(lsc5Written, null, 'lotId đã có trên cột AB không được ghi trùng');
+  assert.strictEqual(lsc5Written, null, 'lotId đã có trên cột AC không được ghi trùng');
 
-  lsc5ExistingAB = ['', 'P1_L2'];
+  lsc5ExistingAC = ['', 'P1_L2'];
   cx5Sandbox.ghiGhepCX5({
     dateStr: '2026-12-04',
     sessionEntries: [{ dateStr: '2026-12-04', msp: 'M1', ten: 'QC1', lots: [{ lotId: 'P1_L1', kgList: [25, 25] }] }],
     groups: []
   });
-  assert.strictEqual(lsc5Written && lsc5Written.length, 1, 'Xóa tay dòng trên Sheet (mất lotId ở cột AB) phải gửi lại được ngay');
+  assert.strictEqual(lsc5Written && lsc5Written.length, 1, 'Xóa tay dòng trên Sheet (mất lotId ở cột AC) phải gửi lại được ngay');
 
-  // Hàm dọn Note cũ cột B -> chuyển lotId sang cột AB và giữ nguyên ghi chú tay của người dùng
+  // Hàm dọn Note cũ cột B -> chuyển lotId sang cột AC và giữ nguyên ghi chú tay của người dùng
   lsc5ExistingLastRow = 4;
-  lsc5ExistingAB = ['', ''];
+  lsc5ExistingAC = ['', ''];
   lsc5ExistingBNotes = ['lotId:OLD_99', 'Ghi chu thu cong'];
   const migRes = cx5Sandbox.donGhiChuLotIdSangCotAB();
   assert.strictEqual(migRes.success, true);
   assert.strictEqual(migRes.migrated, 1);
   assert.strictEqual(migRes.cleared, 1);
-  assert.strictEqual(lsc5ExistingAB[0], 'OLD_99', 'lotId từ Note cũ phải chuyển sang cột AB');
+  assert.strictEqual(lsc5ExistingAC[0], 'OLD_99', 'lotId từ Note cũ phải chuyển sang cột AC');
   assert.strictEqual(lsc5ExistingBNotes[0], '', 'Note lotId cũ ở cột B phải bị xóa sạch');
   assert.strictEqual(lsc5ExistingBNotes[1], 'Ghi chu thu cong', 'Ghi chú thủ công của người dùng phải giữ nguyên');
 
@@ -1331,24 +1351,27 @@ test('CX5 Xuất kho LSC5 (v2.79): tách V="AN"/"X", phục hồi W nuốt dấu
   assert.ok(gasSrc.includes('sh.getRange(row, 22).setValue("AN")'), 'xoaUngVienGhepCX5 phải ghi "AN" vào cột V thay vì "X"');
   assert.ok(gasSrc.includes('sh.getRange(g.rowNeo, 23).setNumberFormat("@")'), 'ghiGhepCX5 phải ép cột W định dạng Plain Text "@"');
 
-  // Chạy VM trực tiếp trên 02_LSC5.js với mock SpreadsheetApp
+  // Chạy VM trực tiếp trên 02_LSC5.js với mock SpreadsheetApp (29 cột A..AC, bao gồm hàng tiêu đề 2)
+  const mockHeader29 = ['Mã Pallet','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Trạng thái','Ngày xuất','Loại xuất','Bao lẻ xuất','Tồn còn lại','LotID'];
   const mockRows = [
-    // row 3: 5.5mm XĐ cũ ngày 2026-11-18, V="X" nhưng nằm trong W của row 6 -> PHẢI BỊ ẨN (đã ghép)
-    ['2026-11-18', '1118000001', '5.5mm XĐ', 68, 69, '', '', '', '', '', '', '', '', '', '', '', 137, '', 2, 137, 'X', '', '', '', '', ''],
+    // row 3: 5.5mm XĐ cũ ngày 2026-11-18, V="X" nằm trong W của row 6 -> PHẢI BỊ ẨN (đã ghép)
+    ['P3', '2026-11-18', '1118000001', '5.5mm XĐ', 68, 69, '', '', '', '', '', '', '', '', '', '', '', 137, '', 2, 137, 'X', '', '', '', '', '', '', ''],
     // row 4: 5.5mm XĐ ngày 2026-11-19, V="X" KHÔNG nằm trong W nào (lỡ bấm ×) -> PHẢI HIỆN LẠI
-    ['2026-11-19', '1118000001', '5.5mm XĐ', 67, 68, '', '', '', '', '', '', '', '', '', '', '', 135, '', 2, 135, 'X', '', '', '', '', ''],
-    // row 5: 5.5mm XĐ ngày 2026-11-20, V="X" nằm trong W bị nuốt dấu phẩy của row 6 (W="35"?? dùng row lớn hơn bên dưới)
-    ['2026-11-20', '1118000001', '5.5mm XĐ', 70, '', '', '', '', '', '', '', '', '', '', '', '', 70, '', 1, 70, 'X', '', '', '', '', ''],
+    ['P4', '2026-11-19', '1118000001', '5.5mm XĐ', 67, 68, '', '', '', '', '', '', '', '', '', '', '', 135, '', 2, 135, 'X', '', '', '', '', '', '', ''],
+    // row 5: 5.5mm XĐ ngày 2026-11-20, V="X" nằm trong W bị nuốt dấu phẩy của row 6
+    ['P5', '2026-11-20', '1118000001', '5.5mm XĐ', 70, '', '', '', '', '', '', '', '', '', '', '', '', 70, '', 1, 70, 'X', '', '', '', '', '', '', ''],
     // row 6: 5.5mm XĐ ngày 2026-12-01, V="AN" (ẩn ghép mới), W=35 (Sheets nuốt dấu phẩy của "3,5"), X="" -> PHẢI HIỆN và chứa cả bao của row 3 & row 5
-    ['2026-12-01', '1118000001', '5.5mm XĐ', 66, 65, '', '', '', '', '', '', '', '', '', '', '', 131, '', 5, 338, 'AN', 35, '', '', '', ''],
+    ['P6', '2026-12-01', '1118000001', '5.5mm XĐ', 66, 65, '', '', '', '', '', '', '', '', '', '', '', 131, '', 5, 338, 'AN', 35, '', '', '', '', '', ''],
     // row 7: 5.5mm XĐ ngày 2026-12-02, X="ĐÃ XUẤT" -> PHẢI BỊ ẨN
-    ['2026-12-02', '1118000001', '5.5mm XĐ', 69, '', '', '', '', '', '', '', '', '', '', '', '', 69, '', 1, 69, '', '', 'ĐÃ XUẤT', '', '', '']
+    ['P7', '2026-12-02', '1118000001', '5.5mm XĐ', 69, '', '', '', '', '', '', '', '', '', '', '', '', 69, '', 1, 69, '', '', 'ĐÃ XUẤT', '', '', '', '', '']
   ];
+  const mockAll29 = [mockHeader29].concat(mockRows);
   const mockBgs = mockRows.map(() => new Array(12).fill('#ffffff'));
   const mockSheet = {
     getLastRow: () => 2 + mockRows.length,
+    getMaxColumns: () => 29,
     getRange: (r, c, nr, nc) => ({
-      getValues: () => mockRows.slice(r - 3, r - 3 + nr).map(row => row.slice(c - 2, c - 2 + nc)),
+      getValues: () => mockAll29.slice(r - 2, r - 2 + nr).map(row => row.slice(c - 1, c - 1 + nc)),
       getBackgrounds: () => mockBgs.slice(r - 3, r - 3 + nr).map(row => row.slice(c - 5, c - 5 + nc))
     })
   };
@@ -1848,25 +1871,27 @@ test('CX5 Full-Stack Audit (v2.83): GAS idempotency/LSC5/0-suffix, chia kg khôn
   assert.strictEqual(c1.val, 5.01, 'combineValue_(0, 5, 1) phải gắn hậu tố .01 khi input > 0');
 
   // P1-01: layChiTietNguonGocCX5 với pallet 15 bao (2 dòng: dòng 3 có ngày + 12 bao, dòng 4 rỗng cột B + 3 bao)
+  const hdr29 = ['Mã Pallet','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Trạng thái','Ngày xuất','Loại xuất','Bao lẻ xuất','Tồn còn lại','LotID'];
   const fakeLsc5Rows = [
-    // row 3 (index 0): ngày 2026-12-01, 12 bao
-    ['2026-12-01', '1118000001', '5.5mm', 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, '', 666, '', 15, 816, '', '', '', '', '', '', 'LOT_2ROW'],
-    // row 4 (index 1): dòng nối tiếp 3 bao (cột B rỗng)
-    ['', '', '', 50, 50, 50, '', '', '', '', '', '', '', '', '', '', 150, '', 15, 816, '', '', '', '', '', '', '']
+    hdr29,
+    // row 3: ngày 2026-12-01, 12 bao
+    ['P3', '2026-12-01', '1118000001', '5.5mm', 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, '', 666, '', 15, 816, '', '', '', '', '', '', '', 'LOT_2ROW'],
+    // row 4: dòng nối tiếp 3 bao (cột B rỗng)
+    ['', '', '', '', 50, 50, 50, '', '', '', '', '', '', '', '', '', '', 150, '', 15, 816, '', '', '', '', '', '', '', '']
   ];
   const mockLsc5Sheet = {
     getLastRow: () => 4,
-    getMaxColumns: () => 28,
+    getMaxColumns: () => 29,
     getRange: (r, c, nr, nc) => ({
       getValue: () => {
-        const rowArr = fakeLsc5Rows[r - 3] || new Array(27).fill('');
-        return rowArr[c - 2];
+        const rowArr = fakeLsc5Rows[r - 2] || new Array(29).fill('');
+        return rowArr[c - 1];
       },
       getValues: () => {
         const out = [];
         for (let i = 0; i < (nr || 1); i++) {
-          const rowArr = fakeLsc5Rows[r - 3 + i] || new Array(27).fill('');
-          out.push(rowArr.slice(c - 2, c - 2 + (nc || 1)));
+          const rowArr = fakeLsc5Rows[r - 2 + i] || new Array(29).fill('');
+          out.push(rowArr.slice(c - 1, c - 1 + (nc || 1)));
         }
         return out;
       },
@@ -1885,20 +1910,21 @@ test('CX5 Full-Stack Audit (v2.83): GAS idempotency/LSC5/0-suffix, chia kg khôn
   assert.strictEqual(srcRes.nguon[0].ngay, '2026-12-01', 'layChiTietNguonGocCX5 phải giữ đúng ngày ở dòng đầu block (không bị off-by-one)');
   assert.strictEqual(srcRes.nguon[0].kgList.length, 15, 'layChiTietNguonGocCX5 phải đọc đủ toàn bộ 15 bao (12 + 3), không mất 12 bao đầu');
 
-  // P0-04 + P0-05: layUngVienGhepCX5 chặn pallet X="CÒN" (đã xuất 1 phần) và trả kèm lotId cột AB
+  // P0-04 + P0-05: layUngVienGhepCX5 chặn pallet X="CÒN" (đã xuất 1 phần) và trả kèm lotId cột ẩn AC + palletId cột A
   const rowsGhep = [
-    // row 3: ngày cũ 2026-12-05, 6 bao, X="CÒN" (đã xuất lẻ 2 bao -> PHẢI bị loại khỏi ứng viên ghép!)
-    ['2026-12-05', '1118000001', '5.5mm', 50, 50, 50, 50, 50, 50, '', '', '', '', '', '', '', 300, '', 6, 300, '', '', 'CÒN', '', '', '200(4)', 'LOT_PARTIAL'],
+    hdr29,
+    // row 3: ngày cũ 2026-12-05, 6 bao, X="CÒN" + AA="50, 50" -> PHẢI bị loại khỏi ứng viên ghép!
+    ['P3', '2026-12-05', '1118000001', '5.5mm', 50, 50, 50, 50, 50, 50, '', '', '', '', '', '', '', 300, '', 6, 300, '', '', 'CÒN', '', '', '50, 50', '200(4)', 'LOT_PARTIAL'],
     // row 4: ngày cũ 2026-12-06, 4 bao, chưa xuất -> ĐƯỢC chọn làm ứng viên ghép
-    ['2026-12-06', '1118000001', '5.5mm', 60, 60, 60, 60, '', '', '', '', '', '', '', '', '', 240, '', 4, 240, '', '', '', '', '', '', 'LOT_OLD_OK'],
-    // row 5: hôm nay 2026-12-08, 6 bao -> trả về kèm lotId="P1_1"
-    ['2026-12-08', '1118000001', '5.5mm', 55, 55, 55, 55, 55, 55, '', '', '', '', '', '', '', 330, '', 6, 330, '', '', '', '', '', '', 'P1_1']
+    ['P4', '2026-12-06', '1118000001', '5.5mm', 60, 60, 60, 60, '', '', '', '', '', '', '', '', '', 240, '', 4, 240, '', '', '', '', '', '', '', 'LOT_OLD_OK'],
+    // row 5: hôm nay 2026-12-08, 6 bao -> trả về kèm lotId="P1_1" và palletId="P5"
+    ['P5', '2026-12-08', '1118000001', '5.5mm', 55, 55, 55, 55, 55, 55, '', '', '', '', '', '', '', 330, '', 6, 330, '', '', '', '', '', '', '', 'P1_1']
   ];
   const mockLsc5Ghep = {
     getLastRow: () => 5,
-    getMaxColumns: () => 28,
+    getMaxColumns: () => 29,
     getRange: (r, c, nr, nc) => ({
-      getValues: () => Array.from({ length: nr }, (_, i) => (rowsGhep[r - 3 + i] || new Array(27).fill('')).slice(c - 2, c - 2 + nc)),
+      getValues: () => Array.from({ length: nr }, (_, i) => (rowsGhep[r - 2 + i] || new Array(29).fill('')).slice(c - 1, c - 1 + nc)),
       getBackgrounds: () => Array.from({ length: nr }, () => new Array(nc).fill('#ffffff'))
     })
   };
@@ -1915,7 +1941,8 @@ test('CX5 Full-Stack Audit (v2.83): GAS idempotency/LSC5/0-suffix, chia kg khôn
   assert.strictEqual(kUv.cu.length, 1, 'Phải loại bỏ pallet X="CÒN" khỏi danh sách ghép ngày cũ');
   assert.strictEqual(kUv.cu[0].row, 4, 'Chỉ giữ pallet chưa xuất dòng 4');
   assert.strictEqual(kUv.homNay.length, 1);
-  assert.strictEqual(kUv.homNay[0].lotId, 'P1_1', 'homNay phải trả kèm lotId từ cột ẩn AB');
+  assert.strictEqual(kUv.homNay[0].lotId, 'P1_1', 'homNay phải trả kèm lotId từ cột ẩn AC');
+  assert.strictEqual(kUv.homNay[0].palletId, 'P5', 'homNay phải trả kèm palletId từ cột A');
 
   // P0-06 + P0-07 + P0-02 + P2-13 static checks on GAS & CX1
   assert.ok(gasSrc.includes('!r.error && !r.partialError'), 'doPost không được cache kết quả batch khi partialError=true');
@@ -1987,44 +2014,47 @@ test('CX5 Full-Stack Audit (v2.83): GAS idempotency/LSC5/0-suffix, chia kg khôn
   assert.ok(vkSrc.includes('function isElementVisible(el)'), 'virtual-keyboard.js phải có kiểm tra isElementVisible chống mở/kẹt bàn phím trên ô ẩn');
 });
 
-// 33. LSC5 chống lan màu nền vàng #fde68a từ dòng cuối xuống hàng Nhập mới (2 lớp: ghi mới xóa nền + đánh dấu đáy bảng chèn dòng trắng trước)
-test('LSC5 chống lan màu nền: ghiGhepCX5/ghiLichSuC5 xóa nền dòng mới & danhDauXuatLSC5 chèn dòng trắng trước khi tô vàng ở đáy sheet', () => {
+// 33. LSC5 tách độc lập Nhập/Xuất (v2.85): không tô màu nền cứng #fde68a lên E:P, ghi A=Mã Pallet, X..AB đối chiếu sạch
+test('LSC5 tách độc lập Nhập/Xuất: không tô nền cứng #fde68a trên E:P, ghi A=Mã Pallet & chỉ cập nhật X..AB khi xuất', () => {
   const gasSrc = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
   const opLog = [];
-  let maxRows = 5;
-  let lastRow = 5;
-  const fakeRows = [
-    ['2026-12-08', '1118000001', '5.5mm', 50, 51, '', '', '', '', '', '', '', '', '', '', '', 101, '', 2, 101, '', '', '', '', '', '', 'LOT_R3'],
-    ['2026-12-08', '1118000001', '5.5mm', 60, 61, '', '', '', '', '', '', '', '', '', '', '', 121, '', 2, 121, '', '', '', '', '', '', 'LOT_R4'],
-    ['2026-12-08', '1118000001', '5.5mm', 55, 56, '', '', '', '', '', '', '', '', '', '', '', 111, '', 2, 111, '', '', '', '', '', '', 'LOT_R5']
+  const hdr29 = ['Mã Pallet','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Trạng thái','Ngày xuất','Loại xuất','Bao lẻ xuất','Tồn còn lại','LotID'];
+  const grid = [
+    hdr29.slice(),
+    ['P3', '2026-12-08', '1118000001', '5.5mm', 50, 51, '', '', '', '', '', '', '', '', '', '', '', 101, '', 2, 101, '', '', '', '', '', '', '', 'LOT_R3'],
+    ['P4', '2026-12-08', '1118000001', '5.5mm', 60, 61, '', '', '', '', '', '', '', '', '', '', '', 121, '', 2, 121, '', '', '', '', '', '', '', 'LOT_R4'],
+    ['P5', '2026-12-08', '1118000001', '5.5mm', 55, 56, '', '', '', '', '', '', '', '', '', '', '', 111, '', 2, 111, '', '', '', '', '', '', '', 'LOT_R5']
   ];
   const mockSh = {
-    getLastRow: () => lastRow,
-    getMaxRows: () => maxRows,
-    getMaxColumns: () => 28,
-    isColumnHiddenByUser: () => true,
+    getLastRow: () => 1 + grid.length,
+    getMaxRows: () => 1 + grid.length,
+    getMaxColumns: () => 29,
+    isColumnHiddenByUser: col => col === 29,
     hideColumns: () => {},
-    insertRowsAfter: (afterRow, howMany) => {
-      opLog.push({ op: 'insertRowsAfter', afterRow, howMany });
-      maxRows += howMany;
-    },
+    showColumns: () => {},
     getRange: (r, c, nr, nc) => ({
-      getValue: () => (r === 2 && c === 28 ? 'LotID' : ''),
-      setValue: () => {},
+      getValue: () => ((grid[r - 2] || [])[c - 1] ?? ''),
+      setValue: v => {
+        while (grid.length <= r - 2) grid.push(new Array(29).fill(''));
+        grid[r - 2][c - 1] = v;
+        opLog.push({ op: 'setValue', r, c, v });
+      },
       getValues: () => {
-        if (c === 28 && r >= 3) return fakeRows.slice(r - 3, r - 3 + (nr || 1)).map(row => [row[26] || '']);
         const out = [];
         for (let i = 0; i < (nr || 1); i++) {
-          const rowArr = fakeRows[r - 3 + i] || new Array(27).fill('');
-          out.push(rowArr.slice(c - 2, c - 2 + (nc || 1)));
+          const rowArr = grid[r - 2 + i] || new Array(29).fill('');
+          out.push(rowArr.slice(c - 1, c - 1 + (nc || 1)));
         }
         return out;
       },
       getBackgrounds: () => Array.from({ length: nr || 1 }, () => new Array(nc || 1).fill('#ffffff')),
       setNumberFormat: () => {},
       setValues: v => {
-        opLog.push({ op: 'setValues', r, c, nr: v.length, nc: v[0] ? v[0].length : 0 });
-        if (c === 2) lastRow = Math.max(lastRow, r + v.length - 1);
+        opLog.push({ op: 'setValues', r, c, nr: v.length, nc: v[0] ? v[0].length : 0, vals: v });
+        for (let i = 0; i < v.length; i++) {
+          while (grid.length <= r - 2 + i) grid.push(new Array(29).fill(''));
+          for (let j = 0; j < v[i].length; j++) grid[r - 2 + i][c - 1 + j] = v[i][j];
+        }
       },
       setBackground: color => {
         opLog.push({ op: 'setBackground', r, c, nr: nr || 1, nc: nc || 1, color });
@@ -2051,31 +2081,18 @@ test('LSC5 chống lan màu nền: ghiGhepCX5/ghiLichSuC5 xóa nền dòng mới
   };
   vm.runInNewContext(gasSrc, sb);
 
-  // Lớp 2: Đánh dấu xuất đúng dòng cuối cùng (row 5 === maxRows) -> phải insertRowsAfter + xóa nền dòng trắng TRƯỚC khi tô #fde68a
+  // Xuất nguyên lô dòng cuối (row 5): chỉ ghi X..AB (cols 24..28), KHÔNG tô màu nền #fde68a, KHÔNG chạm A..W
   const resMarkLast = sb.danhDauXuatLSC5({
-    marks: [{ type: 'LOT', row: 5, msp: '1118000001' }],
+    marks: [{ type: 'LOT', row: 5, palletId: 'P5', msp: '1118000001' }],
     dateStr: '2026-12-10',
     loaiText: 'Xuất SX'
   });
   assert.strictEqual(resMarkLast.success, true);
-  const idxIns = opLog.findIndex(o => o.op === 'insertRowsAfter' && o.afterRow === 5 && o.howMany === 100);
-  const idxPadBg = opLog.findIndex(o => o.op === 'setBackground' && o.r === 6 && o.nr === 100 && o.nc === 27 && o.color === null);
-  const idxYellow = opLog.findIndex(o => o.op === 'rangeListSetBackground' && o.color === '#fde68a');
-  assert.ok(idxIns !== -1, 'Đánh dấu xuất dòng chạm đáy sheet phải gọi insertRowsAfter(5, 100)');
-  assert.ok(idxPadBg > idxIns, 'Phải xóa nền trắng (null) cho 100 dòng đệm ngay sau insertRowsAfter');
-  assert.ok(idxYellow > idxPadBg, 'Phải chèn và xóa nền dòng đệm TRƯỚC khi tô vàng #fde68a');
+  assert.strictEqual(opLog.some(o => o.op === 'rangeListSetBackground' || (o.op === 'setBackground' && o.color === '#fde68a')), false, 'Xuất LSC5 tuyệt đối không được tô màu nền cứng #fde68a lên E:P');
+  assert.strictEqual(opLog.some(o => o.op === 'setValues' && o.c < 24), false, 'Xuất LSC5 tuyệt đối không được sửa cột nhập A..W');
+  assert.deepStrictEqual(grid[3].slice(23, 28), ['ĐÃ XUẤT', '10/12/2026', 'Xuất SX', '', ''], 'Xuất nguyên lô phải ghi đúng 5 cột X..AB');
 
-  // Đánh dấu dòng 3 (không chạm đáy vì maxRows đã lên 105) -> KHÔNG chèn thêm dòng nữa
-  opLog.length = 0;
-  const resMarkMid = sb.danhDauXuatLSC5({
-    marks: [{ type: 'LOT', row: 3, msp: '1118000001' }],
-    dateStr: '2026-12-10',
-    loaiText: 'Xuất SX'
-  });
-  assert.strictEqual(resMarkMid.success, true);
-  assert.strictEqual(opLog.some(o => o.op === 'insertRowsAfter'), false, 'Đánh dấu dòng giữa bảng không được chèn thừa dòng');
-
-  // Lớp 1a: ghiGhepCX5 ghi 2 pallet mới -> phải gọi setBackground(null) trên A:AA cho các dòng vừa ghi
+  // ghiGhepCX5 ghi 2 pallet mới -> tự cấp P6, P7 ở cột A + xóa nền dòng mới trên A..AB
   opLog.length = 0;
   const resGhep = sb.ghiGhepCX5({
     dateStr: '2026-12-10',
@@ -2083,14 +2100,17 @@ test('LSC5 chống lan màu nền: ghiGhepCX5/ghiLichSuC5 xóa nền dòng mới
     groups: []
   });
   assert.strictEqual(resGhep.success, true);
+  assert.strictEqual(grid[4][0], 'P6');
+  assert.strictEqual(grid[5][0], 'P7');
   const idxWrite = opLog.findIndex(o => o.op === 'setValues' && o.r === 6 && o.c === 2 && o.nr === 2);
-  const idxClearNew = opLog.findIndex(o => o.op === 'setBackground' && o.r === 6 && o.c === 1 && o.nr === 2 && o.nc === 27 && o.color === null);
-  assert.ok(idxWrite !== -1 && idxClearNew > idxWrite, 'ghiGhepCX5 phải xóa nền trắng (null) trên A:AA ngay sau setValues các dòng mới');
+  const idxClearNew = opLog.findIndex(o => o.op === 'setBackground' && o.r === 6 && o.c === 1 && o.nr === 2 && o.nc === 28 && o.color === null);
+  assert.ok(idxWrite !== -1 && idxClearNew > idxWrite, 'ghiGhepCX5 phải xóa nền trắng (null) trên A:AB ngay sau setValues các dòng mới');
 
-  // Lớp 1b: ghiLichSuC5 legacy ghi dòng mới -> cũng phải gọi setBackground(null)
+  // ghiLichSuC5 legacy ghi dòng mới -> cũng cấp Mã Pallet ở cột A và xóa nền dòng mới
   opLog.length = 0;
   sb.ghiLichSuC5({ dateStr: '2026-12-10', msp: '1118000001', ten: '5.5mm', lots: [{ lotId: 'LEG_1', kgList: [50] }] });
-  assert.ok(opLog.some(o => o.op === 'setBackground' && o.c === 1 && o.nr === 1 && o.nc === 27 && o.color === null), 'ghiLichSuC5 phải xóa nền dòng mới ghi');
+  assert.strictEqual(grid[6][0], 'P8', 'ghiLichSuC5 cũng phải cấp Mã Pallet nối tiếp ở cột A');
+  assert.ok(opLog.some(o => o.op === 'setBackground' && o.c === 1 && o.nr === 1 && o.nc === 28 && o.color === null), 'ghiLichSuC5 phải xóa nền dòng mới ghi');
 });
 
 // 34. Fix lỗi nhập tay nhiều bao CX1 & Quét QR (v2.84): chia đều tổng KG thay vì nhân mỗi bao bằng tổng KG
@@ -2166,6 +2186,324 @@ test('Nhập tay nhiều bao CX1 & Quét QR (v2.84): 7 bao 349.3kg -> mỗi bao 
   assert.strictEqual(tongQr, 349.3, 'Tổng 7 bao QR phải đúng 349.3 kg');
   assert.strictEqual(checkedKgArg, 49.9, 'QR phải kiểm tra bất thường theo kg mỗi bao (49.9) thay vì tổng 349.3');
   assert.strictEqual(qrEls['qr-bao'].value, '1', 'Sau khi thêm phải reset qr-bao về 1');
+});
+
+// 35. Kiến trúc LSC5 29 cột tách Nhập/Xuất (v2.85) — kiểm thử toàn diện cho CẢ 2026 & 2027
+test('Kiến trúc LSC5 29 cột (2026 & 2027): Mã Pallet A, W miễn nhiễm chèn dòng, AA bao lẻ trùng kg + hồi tồn khi sửa tay, tự nâng cấp 28->29 cột', () => {
+  function createMockGridSheet(initialRows, initialCols, initialHiddenCols, initialBgs) {
+    let maxCols = initialCols || 29;
+    const grid = initialRows.map(r => {
+      const copy = r.slice();
+      while (copy.length < maxCols) copy.push('');
+      return copy;
+    });
+    const bgs = initialRows.map((_, i) => (initialBgs && initialBgs[i] ? initialBgs[i].slice() : new Array(maxCols).fill('#ffffff')));
+    const notes = initialRows.map(() => new Array(maxCols).fill(''));
+    const hiddenCols = new Set(initialHiddenCols || []);
+    const numFmts = {};
+    const bgWrites = [];
+    const cfRules = [];
+    function ensureRow(rIdx) {
+      while (grid.length <= rIdx) {
+        grid.push(new Array(maxCols).fill(''));
+        bgs.push(new Array(maxCols).fill('#ffffff'));
+        notes.push(new Array(maxCols).fill(''));
+      }
+    }
+    const sh = {
+      _grid: grid, _bgs: bgs, _hiddenCols: hiddenCols, _numFmts: numFmts, _bgWrites: bgWrites, _cfRules: cfRules,
+      _insertEmptyRowsAt(rowNum, count) {
+        const idx = rowNum - 2;
+        for (let i = 0; i < count; i++) {
+          grid.splice(idx, 0, new Array(maxCols).fill(''));
+          bgs.splice(idx, 0, new Array(maxCols).fill('#ffffff'));
+          notes.splice(idx, 0, new Array(maxCols).fill(''));
+        }
+      },
+      getLastRow: () => 1 + grid.length,
+      getMaxRows: () => Math.max(100, 1 + grid.length),
+      getMaxColumns: () => maxCols,
+      insertColumnsAfter: (afterCol, count) => {
+        maxCols += count;
+        for (let i = 0; i < grid.length; i++) {
+          while (grid[i].length < maxCols) grid[i].push('');
+          while (bgs[i].length < maxCols) bgs[i].push('#ffffff');
+          while (notes[i].length < maxCols) notes[i].push('');
+        }
+      },
+      isColumnHiddenByUser: col => hiddenCols.has(col),
+      hideColumns: col => hiddenCols.add(col),
+      showColumns: col => hiddenCols.delete(col),
+      getConditionalFormatRules: () => cfRules.slice(),
+      setConditionalFormatRules: rules => { cfRules.length = 0; rules.forEach(x => cfRules.push(x)); },
+      getRange: (r, c, nr, nc) => {
+        const rows = nr || 1;
+        const cols = nc || 1;
+        return {
+          getColumn: () => c,
+          getValue: () => (grid[r - 2] ? grid[r - 2][c - 1] : ''),
+          setValue: v => { ensureRow(r - 2); grid[r - 2][c - 1] = v; },
+          getValues: () => {
+            const out = [];
+            for (let i = 0; i < rows; i++) {
+              const row = grid[r - 2 + i] || new Array(maxCols).fill('');
+              out.push(row.slice(c - 1, c - 1 + cols));
+            }
+            return out;
+          },
+          setValues: v => {
+            for (let i = 0; i < v.length; i++) {
+              ensureRow(r - 2 + i);
+              for (let j = 0; j < v[i].length; j++) grid[r - 2 + i][c - 1 + j] = v[i][j];
+            }
+          },
+          getBackgrounds: () => {
+            const out = [];
+            for (let i = 0; i < rows; i++) {
+              const row = bgs[r - 2 + i] || new Array(maxCols).fill('#ffffff');
+              out.push(row.slice(c - 1, c - 1 + cols));
+            }
+            return out;
+          },
+          setBackground: color => {
+            bgWrites.push({ r, c, rows, cols, color });
+            for (let i = 0; i < rows; i++) {
+              ensureRow(r - 2 + i);
+              for (let j = 0; j < cols; j++) bgs[r - 2 + i][c - 1 + j] = color || '#ffffff';
+            }
+          },
+          getNotes: () => {
+            const out = [];
+            for (let i = 0; i < rows; i++) {
+              const row = notes[r - 2 + i] || new Array(maxCols).fill('');
+              out.push(row.slice(c - 1, c - 1 + cols));
+            }
+            return out;
+          },
+          setNotes: arr => {
+            for (let i = 0; i < arr.length; i++) {
+              ensureRow(r - 2 + i);
+              for (let j = 0; j < arr[i].length; j++) notes[r - 2 + i][c - 1 + j] = arr[i][j];
+            }
+          },
+          setNumberFormat: f => { numFmts[r + ':' + c + ':' + cols] = f; }
+        };
+      },
+      getRangeList: list => ({
+        setValue: v => {
+          list.forEach(a1 => {
+            const m = a1.match(/^([A-Z]+)(\d+)$/i);
+            if (!m) return;
+            const col = m[1].toUpperCase().split('').reduce((s, ch) => s * 26 + ch.charCodeAt(0) - 64, 0);
+            const row = parseInt(m[2], 10);
+            ensureRow(row - 2);
+            grid[row - 2][col - 1] = v;
+          });
+        },
+        setBackground: color => {
+          bgWrites.push({ list: list.slice(), color });
+          list.forEach(a1 => {
+            const m = a1.match(/^E(\d+):P(\d+)$/i);
+            if (!m) return;
+            const row = parseInt(m[1], 10);
+            ensureRow(row - 2);
+            for (let j = 4; j <= 15; j++) bgs[row - 2][j] = color || '#ffffff';
+          });
+        }
+      })
+    };
+    return sh;
+  }
+
+  function runFullSuiteForGas(label, gasCode, is2027) {
+    const hdr29 = ['Mã Pallet','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Trạng thái','Ngày xuất','Loại xuất','Bao lẻ xuất','Tồn còn lại','LotID'];
+    const sh = createMockGridSheet([hdr29], 29, [29]);
+    const sb = {
+      LockService: { getDocumentLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+      SpreadsheetApp: {
+        getActiveSpreadsheet: () => ({
+          getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh',
+          getSheetByName: n => (n === 'LSC5' ? sh : null)
+        }),
+        flush: () => {},
+        newConditionalFormatRule: () => {
+          const rule = { _formula: '', _ranges: [] };
+          const api = {
+            whenFormulaSatisfied: f => { rule._formula = f; return api; },
+            setBackground: () => api,
+            setFontColor: () => api,
+            setBold: () => api,
+            setRanges: rs => { rule._ranges = rs; return api; },
+            build: () => ({
+              getBooleanCondition: () => ({ getCriteriaValues: () => [rule._formula] }),
+              getRanges: () => rule._ranges
+            })
+          };
+          return api;
+        }
+      },
+      Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' },
+      Utilities: { formatDate: d => {
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        return dd + '/' + mm + '/' + d.getFullYear();
+      }},
+      Date, Math, Number, String, Array, Object, JSON, RegExp, Set, Map, isFinite, isNaN, parseFloat, parseInt
+    };
+    vm.runInNewContext(gasCode, sb);
+
+    // 1) Nhập 2 pallet ngày 15/12 (P1: [60, 60] lẻ để ghép; P2: 10 bao đủ 700/21B) + 1 pallet ngày 16/12 (P3: [55] ghép với P1)
+    const rImp1 = sb.ghiGhepCX5({
+      dateStr: '2026-12-15',
+      sessionEntries: [{
+        dateStr: '2026-12-15', msp: '1113000033', ten: '700/21B',
+        lots: [
+          { lotId: 'L15_A', kgList: [60, 60] },
+          { lotId: 'L15_B', kgList: [61, 62, 63, 64, 65, 66, 67, 68, 69, 70] }
+        ]
+      }],
+      groups: []
+    });
+    assert.strictEqual(rImp1.success, true, label + ': ghi ngày 15/12 phải thành công');
+    assert.strictEqual(sh._grid[1][0], 'P1', label + ': dòng 3 phải mang mã P1');
+    assert.strictEqual(sh._grid[2][0], 'P2', label + ': dòng 4 phải mang mã P2');
+
+    // Ghép P1 (dòng 3) vào P3 (dòng 5 ngày 16/12) -> cột W phải lưu "P1", cột V dòng 3 = "X"
+    const rImp2 = sb.ghiGhepCX5({
+      dateStr: '2026-12-16',
+      sessionEntries: [{
+        dateStr: '2026-12-16', msp: '1113000033', ten: '700/21B',
+        lots: [{ lotId: 'L16_A', kgList: [55] }]
+      }],
+      groups: [{ key: '1113000033|700/21B', lotIdNeo: 'L16_A', cuList: [{ row: 3 }], tongBao: 3, tongKg: 175 }]
+    });
+    assert.strictEqual(rImp2.success, true, label + ': ghép P1 vào P3 phải thành công');
+    assert.strictEqual(sh._grid[3][0], 'P3', label + ': dòng 5 phải mang mã P3');
+    assert.strictEqual(sh._grid[3][22], 'P1', label + ': cột W phải lưu Mã Pallet "P1" thay vì số dòng "3"');
+    assert.strictEqual(sh._grid[1][21], 'X', label + ': dòng con P1 phải đánh V="X"');
+
+    // 2) MIỄN NHIỄM CHÈN DÒNG: Chèn 2 dòng trống ở đầu (dòng 3 & 4) -> toàn bộ P1, P2, P3 tụt xuống dòng 5, 6, 7!
+    sh._insertEmptyRowsAt(3, 2);
+    const tonAfterShift = sb.layTonChuaXuatLSC5({});
+    const lots700 = Array.from(tonAfterShift.itemsByMsp['1113000033'] || []);
+    assert.strictEqual(lots700.length, 2, label + ': sau khi chèn 2 dòng, vẫn phải hiện đúng 2 pallet (P3 & P2), P1 vẫn bị ẩn vì nằm trong W="P1"');
+    const p3Lot = lots700.find(x => x.palletId === 'P3');
+    assert.ok(p3Lot && p3Lot.bao === 3 && Math.abs(p3Lot.kg - 175) < 0.01 && p3Lot.row === 7, label + ': P3 sau khi tụt xuống dòng 7 vẫn liên kết đủ 3 bao (175kg) từ P1');
+    const srcP3 = sb.layChiTietNguonGocCX5({ palletId: 'P3' });
+    assert.strictEqual(srcP3.nguon.length, 2, label + ': layChiTietNguonGocCX5 theo palletId P3 vẫn truy đủ 2 nguồn sau chèn dòng');
+
+    // 3) XUẤT BAO LẺ TRÙNG KG (60, 60, 55) dùng palletId='P3' (kể cả truyền row cũ đã bị lệch!)
+    sh._bgWrites.length = 0;
+    const bag1 = p3Lot.bags.find(b => b.kg === 60);
+    const rBag1 = sb.danhDauXuatLSC5({
+      marks: [{ type: 'BAG', palletId: 'P3', lotRow: 5, bagRow: 99, bagCol: 5, kg: 60, msp: '1113000033' }],
+      dateStr: '2026-12-20',
+      loaiText: is2027 ? 'Xuất 55' : 'Xuất SX'
+    });
+    assert.strictEqual(rBag1.success, true, label + ': xuất bao lẻ 60kg theo palletId + fallback kg phải thành công dù row đã lệch');
+    assert.strictEqual(sh._bgWrites.length, 0, label + ': xuất bao lẻ tuyệt đối KHÔNG gọi setBackground lên Sheet');
+    assert.strictEqual(sh._grid[5][23], 'CÒN', label + ': cột X dòng 7 phải là CÒN');
+    assert.strictEqual(sh._grid[5][26], '60', label + ': cột AA phải ghi "60"');
+    assert.strictEqual(sh._grid[5][27], '115(2)', label + ': cột AB phải ghi "115(2)"');
+    if (is2027) {
+      assert.ok(sh._grid[5][24] instanceof Date, label + ': bản 2027 cột Y phải lưu Date object');
+    }
+
+    // Kiểm tra tồn còn lại: chỉ trừ ĐÚNG 1 bao 60, vẫn còn 1 bao 60 + 1 bao 55 = 115(2)
+    const tonAfterBag1 = sb.layTonChuaXuatLSC5({});
+    const p3After1 = tonAfterBag1.itemsByMsp['1113000033'].find(x => x.palletId === 'P3');
+    assert.strictEqual(p3After1.bao, 2, label + ': sau xuất 1 bao 60, P3 phải còn 2 bao');
+    assert.strictEqual(p3After1.kg, 115, label + ': sau xuất 1 bao 60, P3 phải còn 115 kg');
+
+    // Xuất tiếp bao 60 thứ 2 -> AA = "60, 60", AB = "55(1)"
+    const bag2 = p3After1.bags.find(b => b.kg === 60);
+    const rBag2 = sb.danhDauXuatLSC5({
+      marks: [{ type: 'BAG', palletId: 'P3', lotRow: p3After1.row, bagRow: bag2.row, bagCol: bag2.col, kg: 60, msp: '1113000033' }],
+      dateStr: '2026-12-20',
+      loaiText: is2027 ? 'Xuất 55' : 'Xuất SX'
+    });
+    assert.strictEqual(rBag2.success, true);
+    assert.strictEqual(sh._grid[5][26], '60, 60', label + ': xuất bao 60 thứ 2 -> AA phải là "60, 60"');
+    assert.strictEqual(sh._grid[5][27], '55(1)', label + ': xuất bao 60 thứ 2 -> AB phải là "55(1)"');
+
+    // 4) SỬA TAY HỒI TỒN: xóa 1 số "60" ở cột AA (còn "60") -> tồn lập tức hồi lại 2 bao (115 kg)!
+    sh._grid[5][26] = '60';
+    const tonUndoAA = sb.layTonChuaXuatLSC5({});
+    const p3Undo = tonUndoAA.itemsByMsp['1113000033'].find(x => x.palletId === 'P3');
+    assert.strictEqual(p3Undo.bao, 2, label + ': xóa 1 bao ở cột AA phải hồi ngay thành 2 bao');
+    assert.strictEqual(p3Undo.kg, 115, label + ': xóa 1 bao ở cột AA phải hồi ngay thành 115 kg');
+
+    // Xuất nốt nguyên lô P3 -> X="ĐÃ XUẤT", AA="", AB="", biến mất khỏi tồn; xóa X -> hồi nguyên 3 bao!
+    const rFull = sb.danhDauXuatLSC5({
+      marks: [{ type: 'LOT', palletId: 'P3', row: p3Undo.row, msp: '1113000033' }],
+      dateStr: '2026-12-21',
+      loaiText: is2027 ? 'Xuất 55' : 'Xuất SX'
+    });
+    assert.strictEqual(rFull.success, true);
+    assert.strictEqual(sh._grid[5][23], 'ĐÃ XUẤT');
+    assert.strictEqual(sh._grid[5][26], '');
+    assert.strictEqual(sh._grid[5][27], '');
+    assert.strictEqual(sb.layTonChuaXuatLSC5({}).itemsByMsp['1113000033'].some(x => x.palletId === 'P3'), false, label + ': P3 ĐÃ XUẤT phải ẩn khỏi tồn');
+    sh._grid[5][23] = '';
+    const p3Revived = sb.layTonChuaXuatLSC5({}).itemsByMsp['1113000033'].find(x => x.palletId === 'P3');
+    assert.ok(p3Revived && p3Revived.bao === 3 && p3Revived.kg === 175, label + ': xóa ĐÃ XUẤT ở cột X phải hồi ngay toàn bộ P3 (3 bao, 175kg)');
+
+    // 5) KIỂM TRA TỰ NÂNG CẤP 28 CỘT -> 29 CỘT + CHẶN LỆCH DÒNG 1793 (nangCapCauTrucLSC5)
+    const hdr28 = ['','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Loại','Ngày','Loại','','LotID'];
+    const oldRows = [
+      hdr28,
+      // row 3: dòng con ghép thật (V="X", cùng MSP)
+      ['','2026-12-10','1113000033','700/21B', 60, 61, '','','','','','','','','','','', 121,'', 2, 121,'X','','','','','','LOT_OLD_3'],
+      // row 4: pallet 10 bao KHÔNG ghép (V="", giống hệt dòng 1793!)
+      ['','2026-12-11','1113000033','700/21B', 61.4, 61, 66.7, 62.1, 59.5, 65.3, 68.7, 60.4, 71.7, 75.4,'','','', 652.2,'', 10, 652.2,'','','','','','','LOT_OLD_4'],
+      // row 5: dòng ghép hợp lệ vào row 3 (W="3") + đang xuất lẻ CÒN tô vàng 1 bao 50.5 ở ô E5
+      ['','2026-12-12','1113000033','700/21B', 50.5, 51.5, '','','','','','','','','','','', 102,'', 4, 223,'','3','CÒN','15/12/2026','Xuất SX','172.5(3)','LOT_OLD_5'],
+      // row 6: dòng bị lệch W cũ trỏ nhầm vào row 4 (V="" chưa ghép, giống hệt 1812 -> 1793!)
+      ['','2026-12-16','1113000033','700/21B', 57.3, '','','','','','','','','','','','', 57.3,'', 5, 301.3,'','4','','','','','LOT_OLD_6']
+    ];
+    const oldBgs = oldRows.map(() => new Array(28).fill('#ffffff'));
+    oldBgs[3][4] = '#fde68a'; // E5 tô vàng xuất lẻ cũ
+    const shOld = createMockGridSheet(oldRows, 28, [28], oldBgs);
+    sb.SpreadsheetApp = {
+      getActiveSpreadsheet: () => ({
+        getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh',
+        getSheetByName: n => (n === 'LSC5' ? shOld : null)
+      }),
+      flush: () => {},
+      newConditionalFormatRule: sb.SpreadsheetApp.newConditionalFormatRule
+    };
+
+    const upRes = sb.nangCapCauTrucLSC5();
+    assert.strictEqual(upRes.success, true, label + ': nangCapCauTrucLSC5 phải thành công');
+    assert.strictEqual(upRes.migratedCols, true, label + ': phải phát hiện và dời cột 28 -> 29');
+    assert.strictEqual(shOld.getMaxColumns(), 29, label + ': sheet phải mở rộng thành 29 cột');
+    assert.strictEqual(shOld._hiddenCols.has(29), true, label + ': cột AC (29) phải ẩn');
+    assert.strictEqual(shOld._hiddenCols.has(28), false, label + ': cột AB (28 - Tồn còn lại) phải được mở hiện lại');
+    assert.strictEqual(shOld._grid[1][28], 'LOT_OLD_3', label + ': LotID phải dời nguyên vẹn từ AB -> AC');
+    assert.strictEqual(shOld._grid[3][28], 'LOT_OLD_5', label + ': LotID dòng 5 phải dời nguyên vẹn sang AC');
+    assert.strictEqual(shOld._grid[3][26], '50.5', label + ': bao vàng E5 cũ trên dòng CÒN phải trích sang cột AA="50.5"');
+    assert.strictEqual(shOld._grid[3][27], '172.5(3)', label + ': tồn còn lại dòng 5 phải nằm ở cột AB="172.5(3)"');
+    assert.strictEqual(shOld._grid[3][22], 'P3', label + ': W="3" hợp lệ phải đổi thành Mã Pallet "P3"');
+    assert.strictEqual(shOld._grid[4][22], '4', label + ': W="4" lỗi trỏ vào pallet 10 bao V="" KHÔNG được đổi thành P4 (chặn nuốt nhầm)');
+    assert.strictEqual(shOld._bgs[3][4], '#ffffff', label + ': màu nền cứng #fde68a trên E5 phải được dọn sạch');
+    assert.strictEqual(shOld._cfRules.length, 3, label + ': phải tự cài đủ 3 rule Conditional Formatting');
+
+    // Quan trọng nhất: Pallet 652.2 (row 4) KHÔNG BAO GIỜ bị dòng 6 (W="4" lệch) nuốt mất!
+    const tonAfterUp = sb.layTonChuaXuatLSC5({});
+    const listAfterUp = tonAfterUp.itemsByMsp['1113000033'] || [];
+    const found652 = listAfterUp.find(x => Math.abs(x.kg - 652.2) < 0.01);
+    assert.ok(found652 && found652.bao === 10, label + ': pallet 10 bao 652.2kg (V="") PHẢI hiện đầy đủ ở Xuất kho dù có dòng W lệch trỏ vào!');
+  }
+
+  // Chạy toàn bộ bộ test trên CẢ bản 2026 (appscritp_cx5.txt) VÀ bản 2027 (logic 2027/gas/*.gs)
+  const gas2026 = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
+  runFullSuiteForGas('2026', gas2026, false);
+
+  const gas2027Dir = path.join(ROOT, 'logic 2027', 'gas');
+  const gas2027 = ['00_Config.gs', '01_Utils.gs', '09_LSC5_Core.gs', '10_LSC5_Merge.gs', '11_LSC5_Export.gs']
+    .map(f => fs.readFileSync(path.join(gas2027Dir, f), 'utf8'))
+    .join('\n');
+  runFullSuiteForGas('2027', gas2027, true);
 });
 
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);

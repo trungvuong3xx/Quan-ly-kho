@@ -1,4 +1,14 @@
 
+const LSC5_COL_PALLET_ID = 1;    // Cột A: Mã Pallet cố định (P1, P2, ...) không lệch khi thêm/xóa dòng
+const LSC5_COL_V = 22;           // Cột V: Trạng thái ghép (X = đã ghép, AN = ẩn khỏi danh sách Ghép)
+const LSC5_COL_W = 23;           // Cột W: Danh sách Mã Pallet ghép (VD: P1794 hoặc P1775,P1773)
+const LSC5_COL_TRANG_THAI = 24;  // Cột X: Trạng thái xuất (ĐÃ XUẤT / CÒN)
+const LSC5_COL_NGAY_XUAT = 25;   // Cột Y: Ngày xuất
+const LSC5_COL_LOAI_XUAT = 26;   // Cột Z: Loại xuất
+const LSC5_COL_BAO_LE_XUAT = 27; // Cột AA: Danh sách kg bao lẻ đã xuất (VD: 61.4, 62.1)
+const LSC5_COL_TON_CON_LAI = 28; // Cột AB: Tồn còn lại khi X="CÒN" (VD: 300.5(5))
+const LSC5_COL_LOT_ID = 29;      // Cột AC (ẩn): Mã định danh lotId chống ghi trùng (dời từ AB -> AC)
+
 function layMuiGioBangLSC5_(ssOpt) {
   try {
     if (ssOpt && typeof ssOpt.getSpreadsheetTimeZone === "function") {
@@ -45,8 +55,8 @@ function parseNgayLSC5ToNum_(dStr) {
 function xoaMauNenDongMoiLSC5_(sh, startRow, numRows) {
   if (!sh || !numRows || numRows <= 0 || !startRow || startRow < 1) return;
   try {
-    const maxCols = (typeof sh.getMaxColumns === "function") ? sh.getMaxColumns() : 27;
-    const numCols = Math.min(Math.max(maxCols || 27, 1), 27);
+    const maxCols = (typeof sh.getMaxColumns === "function") ? sh.getMaxColumns() : LSC5_COL_TON_CON_LAI;
+    const numCols = Math.min(Math.max(maxCols || LSC5_COL_TON_CON_LAI, 1), LSC5_COL_TON_CON_LAI);
     const rng = sh.getRange(startRow, 1, numRows, numCols);
     if (rng && typeof rng.setBackground === "function") {
       rng.setBackground(null);
@@ -59,6 +69,94 @@ function isDaAnGhepLSC5_(v) {
   return u === "X" || u === "AN";
 }
 
+function isCellToMauXuatLSC5_(bg) {
+  if (!bg) return false;
+  const c = String(bg).trim().toLowerCase();
+  if (!c || c === "#ffffff" || c === "#fff" || c === "white" || c === "transparent") return false;
+  // Chỉ dùng dự phòng khi chuyển đổi hoặc đọc dòng CÒN cũ chưa nâng cấp cột AA
+  const exportColors = [
+    "#fde68a", "#fef08a", "#ffff00", "#fff2cc", "#ffe599", "#ffd966",
+    "#fce5cd", "#f9cb9c", "#ffeb3b", "#ffee58", "#fff176", "#fef9c3",
+    "#fef3c7", "#f59e0b", "#fbbf24", "#d97706", "#ffc000", "#e69138"
+  ];
+  return exportColors.indexOf(c) !== -1;
+}
+
+function chuanHoaMaPalletLSC5_(v) {
+  const s = String(v == null ? "" : v).trim().toUpperCase();
+  return /^P\d+$/.test(s) ? s : "";
+}
+
+function timSoMaPalletMaxLSC5_(blocks, fallbackMin) {
+  let maxNum = Number(fallbackMin) || 0;
+  if (Array.isArray(blocks)) {
+    for (let i = 0; i < blocks.length; i++) {
+      const pid = chuanHoaMaPalletLSC5_(blocks[i] && blocks[i].palletId);
+      if (pid) {
+        const n = parseInt(pid.slice(1), 10) || 0;
+        if (n > maxNum) maxNum = n;
+      }
+    }
+  }
+  return maxNum;
+}
+
+function parseBaoLeXuatLSC5_(raw) {
+  if (raw === "" || raw === null || raw === undefined) return [];
+  if (typeof raw === "number") {
+    const n = Math.round(raw * 100) / 100;
+    return (isFinite(n) && n > 0) ? [n] : [];
+  }
+  const s = String(raw).trim();
+  if (!s) return [];
+  let tokens;
+  if (/[;\|\n]/.test(s)) {
+    tokens = s.split(/[;\|\n]+/).map(function (t) { return t.trim().replace(",", "."); });
+  } else {
+    tokens = s.split(/[,\s]+/).map(function (t) { return t.trim(); });
+  }
+  const out = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (!tokens[i]) continue;
+    const n = Math.round((Number(tokens[i]) || 0) * 100) / 100;
+    if (isFinite(n) && n > 0) out.push(n);
+  }
+  return out;
+}
+
+function apDungBaoLeXuatLenKhoiLSC5_(allBagCells, exportedKgList) {
+  if (!Array.isArray(allBagCells) || !Array.isArray(exportedKgList) || exportedKgList.length === 0) return;
+  for (let i = 0; i < exportedKgList.length; i++) {
+    const targetKg = Number(exportedKgList[i]) || 0;
+    if (targetKg <= 0) continue;
+    let matchIdx = -1;
+    for (let j = 0; j < allBagCells.length; j++) {
+      if (!allBagCells[j].daXuat && Math.abs(allBagCells[j].kg - targetKg) < 0.005) {
+        matchIdx = j;
+        break;
+      }
+    }
+    if (matchIdx === -1) {
+      for (let j = 0; j < allBagCells.length; j++) {
+        if (!allBagCells[j].daXuat && Math.abs(allBagCells[j].kg - targetKg) <= 0.05) {
+          matchIdx = j;
+          break;
+        }
+      }
+    }
+    if (matchIdx !== -1) {
+      allBagCells[matchIdx].daXuat = true;
+    }
+  }
+}
+
+function laLayoutCu28CotLSC5_(headerRow, readCols) {
+  if (readCols < LSC5_COL_LOT_ID) return true;
+  const hAB = String((headerRow && headerRow[27]) || "").trim().toUpperCase();
+  const hAC = String((headerRow && headerRow[28]) || "").trim().toUpperCase();
+  return (hAB === "LOTID" && hAC !== "LOTID");
+}
+
 function docCacKhoiLSC5_(opts) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sh = ss.getSheetByName("LSC5");
@@ -69,28 +167,37 @@ function docCacKhoiLSC5_(opts) {
   if (lastRow < 3) return blocks;
 
   const tz = layMuiGioBangLSC5_(ss);
-  const numRows = lastRow - 3 + 1;
-  // Đọc 26 cột: Từ Cột 2 (B: Ngày) đến Cột 27 (AA: Tồn còn lại)
-  const data = sh.getRange(3, 2, numRows, 26).getValues();
+  const maxCols = (typeof sh.getMaxColumns === "function") ? sh.getMaxColumns() : LSC5_COL_LOT_ID;
+  const readCols = Math.min(Math.max(maxCols || LSC5_COL_LOT_ID, 27), LSC5_COL_LOT_ID);
+  // Đọc 1 lần duy nhất từ hàng 2 (tiêu đề) đến hết dữ liệu, cột A..AC (1..readCols)
+  const allRows = sh.getRange(2, 1, lastRow - 1, readCols).getValues();
+  const headerRow = allRows[0] || [];
+  const isLegacy28 = laLayoutCu28CotLSC5_(headerRow, readCols);
+  const data = allRows.slice(1);
+  const numRows = data.length;
 
-  // Đọc thêm cột ẩn AB (lotId) nếu tồn tại để khớp 1-1 chính xác giữa PWA và Sheet
-  let lotIdCol = null;
-  try {
-    const hasLotCol = (typeof sh.getMaxColumns !== "function") || (sh.getMaxColumns() >= LSC5_COL_LOT_ID);
-    if (hasLotCol) {
-      lotIdCol = sh.getRange(3, LSC5_COL_LOT_ID, numRows, 1).getValues();
-    }
-  } catch (eLot) { lotIdCol = null; }
-
-  // Tùy chọn đọc màu nền E:P khi lấy ứng viên ghép để chặn pallet đã tô vàng xuất lẻ (kể cả tô tay)
+  // Chỉ đọc màu nền E:P khi sheet vẫn ở bản cũ 28 cột hoặc có dòng CÒN chưa chuyển AA (tránh RPC dư & không phụ thuộc màu nền)
   let exportBgs = null;
   if (opts && opts.checkExportBg) {
-    try {
-      const bgRange = sh.getRange(3, 5, numRows, 12);
-      if (bgRange && typeof bgRange.getBackgrounds === "function") {
-        exportBgs = bgRange.getBackgrounds();
+    let needBgCheck = isLegacy28;
+    if (!needBgCheck) {
+      for (let i = 0; i < data.length; i++) {
+        const xVal = String((data[i] && data[i][23]) || "").trim().toUpperCase();
+        const aaVal = String((data[i] && data[i][26]) || "").trim();
+        if ((xVal === "CÒN" || xVal === "CON") && !aaVal) {
+          needBgCheck = true;
+          break;
+        }
       }
-    } catch (eBg) { exportBgs = null; }
+    }
+    if (needBgCheck) {
+      try {
+        const bgRange = sh.getRange(3, 5, numRows, 12);
+        if (bgRange && typeof bgRange.getBackgrounds === "function") {
+          exportBgs = bgRange.getBackgrounds();
+        }
+      } catch (eBg) { exportBgs = null; }
+    }
   }
 
   let cur = null;
@@ -106,25 +213,25 @@ function docCacKhoiLSC5_(opts) {
   }
 
   for (let i = 0; i < data.length; i++) {
-    const r = data[i];
+    const r = data[i] || [];
     const rowNum = 3 + i;
-    let ngayRaw = r[0];
-    const msp = r[1];
-    const qc = r[2];
+    const rowPalletId = chuanHoaMaPalletLSC5_(r[0]);
+    let ngayRaw = r[1];
+    const msp = r[2];
+    const qc = r[3];
 
-    if (ngayRaw !== "" && ngayRaw !== null) {
+    if (ngayRaw !== "" && ngayRaw !== null && ngayRaw !== undefined) {
       curNgay = ngayRaw;
-    } else if ((msp !== "" && msp !== null) || (qc !== "" && qc !== null)) {
+    } else if ((msp !== "" && msp !== null && msp !== undefined) || (qc !== "" && qc !== null && qc !== undefined)) {
       ngayRaw = curNgay;
     }
 
-    const kgCells = r.slice(3, 15);
     const rowBg = (exportBgs && exportBgs[i]) ? exportBgs[i] : null;
     const kgRowVals = [];
     let rowHasYellowBag = false;
-    for (let cIdx = 0; cIdx < kgCells.length; cIdx++) {
-      const v = kgCells[cIdx];
-      if (v !== "" && v !== null) {
+    for (let cIdx = 0; cIdx < 12; cIdx++) {
+      const v = r[4 + cIdx];
+      if (v !== "" && v !== null && v !== undefined) {
         const nKg = Number(v) || 0;
         if (nKg > 0) {
           kgRowVals.push(nKg);
@@ -133,17 +240,21 @@ function docCacKhoiLSC5_(opts) {
       }
     }
     const soBaoDong = kgRowVals.length;
-    const tongCell = r[16];
-    const baoGhepCell = r[18];
-    const kgGhepCell = r[19];
-    const anCell = r[20];
-    const wCell = r[21];
-    const xCell = r[22];
-    const rowLotId = (lotIdCol && lotIdCol[i] && lotIdCol[i][0] != null) ? String(lotIdCol[i][0]).trim() : "";
+    const tongCell = r[17];
+    const baoGhepCell = r[19];
+    const kgGhepCell = r[20];
+    const anCell = r[21];
+    const wCell = r[22];
+    const xCell = r[23];
+    const aaCell = isLegacy28 ? "" : r[26];
+    const rowLotId = isLegacy28
+      ? (r[27] != null ? String(r[27]).trim() : "")
+      : (r[28] != null ? String(r[28]).trim() : "");
 
-    if ((msp !== "" && msp !== null) || (qc !== "" && qc !== null)) {
+    if ((msp !== "" && msp !== null && msp !== undefined) || (qc !== "" && qc !== null && qc !== undefined)) {
       dongLai();
       cur = {
+        palletId: rowPalletId,
         msp: String(msp == null ? "" : msp).trim(),
         ten: String(qc == null ? "" : qc).trim(),
         ngay: chuanHoaNgayLSC5_(ngayRaw, tz),
@@ -156,6 +267,7 @@ function docCacKhoiLSC5_(opts) {
         vRaw: "",
         daXuatHet: false,
         daXuatMotPhan: rowHasYellowBag,
+        baoLeXuatAA: "",
         lotId: rowLotId,
         w: "",
         rowDauTien: rowNum,
@@ -164,6 +276,7 @@ function docCacKhoiLSC5_(opts) {
       };
     } else if (cur) {
       cur.bao += soBaoDong;
+      if (!cur.palletId && rowPalletId) cur.palletId = rowPalletId;
       if (rowHasYellowBag) cur.daXuatMotPhan = true;
       if (!cur.lotId && rowLotId) cur.lotId = rowLotId;
       if (kgRowVals.length > 0) {
@@ -174,22 +287,30 @@ function docCacKhoiLSC5_(opts) {
     }
 
     if (cur) {
-      if (tongCell !== "" && tongCell !== null) {
+      if (tongCell !== "" && tongCell !== null && tongCell !== undefined) {
         cur.kg = Number(tongCell) || 0;
         cur.rowCuoiCung = rowNum;
       }
-      if ((baoGhepCell !== "" && baoGhepCell !== null) || (kgGhepCell !== "" && kgGhepCell !== null)) {
+      if ((baoGhepCell !== "" && baoGhepCell !== null && baoGhepCell !== undefined) ||
+          (kgGhepCell !== "" && kgGhepCell !== null && kgGhepCell !== undefined)) {
         cur.daGhep = true;
       }
-      if (baoGhepCell !== "" && baoGhepCell !== null) cur.baoGhep = Number(baoGhepCell) || 0;
-      if (kgGhepCell !== "" && kgGhepCell !== null) cur.kgGhep = Number(kgGhepCell) || 0;
+      if (baoGhepCell !== "" && baoGhepCell !== null && baoGhepCell !== undefined) cur.baoGhep = Number(baoGhepCell) || 0;
+      if (kgGhepCell !== "" && kgGhepCell !== null && kgGhepCell !== undefined) cur.kgGhep = Number(kgGhepCell) || 0;
       const vUpper = String(anCell == null ? "" : anCell).trim().toUpperCase();
       if (vUpper) cur.vRaw = vUpper;
       if (isDaAnGhepLSC5_(vUpper)) cur.daAn = true;
       const xUpper = String(xCell == null ? "" : xCell).trim().toUpperCase();
       if (xUpper === "ĐÃ XUẤT" || xUpper === "DA XUAT") cur.daXuatHet = true;
       if (xUpper === "CÒN" || xUpper === "CON") cur.daXuatMotPhan = true;
-      if (wCell !== "" && wCell !== null) cur.w = String(wCell).trim();
+      if (aaCell !== "" && aaCell !== null && aaCell !== undefined) {
+        const aaStr = String(aaCell).trim();
+        if (aaStr) {
+          cur.baoLeXuatAA = aaStr;
+          if (parseBaoLeXuatLSC5_(aaStr).length > 0) cur.daXuatMotPhan = true;
+        }
+      }
+      if (wCell !== "" && wCell !== null && wCell !== undefined) cur.w = String(wCell).trim();
     }
   }
   dongLai();
@@ -226,8 +347,10 @@ function layUngVienGhepCX5(payload) {
 
     const blocks = docCacKhoiLSC5_({ checkExportBg: true });
     const blockByRowCuoi = {};
+    const blockByPalletId = {};
     blocks.forEach(function (b) {
       blockByRowCuoi[b.rowCuoiCung] = b;
+      if (b.palletId) blockByPalletId[b.palletId] = b;
     });
 
     const dateNum = parseNgayLSC5ToNum_(dateStr);
@@ -237,10 +360,10 @@ function layUngVienGhepCX5(payload) {
       if (!loadAll && !(key in result)) return;
       const bDateNum = parseNgayLSC5ToNum_(b.ngay);
       const isToday = (bDateNum > 0 && bDateNum === dateNum) || b.ngay === dateStr;
-      // Chặn cả pallet đã xuất lẻ (X="CÒN" hoặc đã tô vàng bao trong E:P) không lọt vào ứng viên ghép ngày cũ
+      // Chặn cả pallet đã xuất lẻ (X="CÒN" hoặc đã ghi bao lẻ ở cột AA) không lọt vào ứng viên ghép ngày cũ
       let coBaoDaXuatTrongChuoi = !!b.daXuatMotPhan;
       if (!isToday && !coBaoDaXuatTrongChuoi && b.w) {
-        const dsW = layTatCaDongGhepLSC5_(b, blockByRowCuoi);
+        const dsW = layTatCaDongGhepLSC5_(b, blockByRowCuoi, blockByPalletId);
         for (let wi = 0; wi < dsW.length; wi++) {
           const wb = blockByRowCuoi[dsW[wi]];
           if (wb && (wb.daXuatHet || wb.daXuatMotPhan)) { coBaoDaXuatTrongChuoi = true; break; }
@@ -254,6 +377,7 @@ function layUngVienGhepCX5(payload) {
 
       const item = {
         row: b.rowCuoiCung,
+        palletId: b.palletId || "",
         lotId: b.lotId || "",
         ngay: b.ngay,
         bao: b.bao,
@@ -267,7 +391,7 @@ function layUngVienGhepCX5(payload) {
         result[key].homNay.push(item);
       } else if (isOldCand) {
         // Đính sẵn chi tiết từng bao (nguon + preview) để frontend bấm xem 0ms không cần gọi API phụ
-        const dsDongRaw = [b.rowCuoiCung].concat(layTatCaDongGhepLSC5_(b, blockByRowCuoi));
+        const dsDongRaw = [b.rowCuoiCung].concat(layTatCaDongGhepLSC5_(b, blockByRowCuoi, blockByPalletId));
         const seenRows = {};
         const nguon = [];
         for (let i = 0; i < dsDongRaw.length; i++) {
@@ -278,6 +402,7 @@ function layUngVienGhepCX5(payload) {
           if (blk) {
             nguon.push({
               row: rNum,
+              palletId: blk.palletId || "",
               ngay: blk.ngay,
               kgList: Array.isArray(blk.kgList) ? blk.kgList : []
             });
@@ -315,7 +440,6 @@ function chuoiThanhDsSo_(v, maxRow, blockByRowCuoi, parentBlock) {
     return [num];
   }
   // Phục hồi chuỗi số dòng bị Google Sheets nuốt dấu phẩy khi cột W định dạng số (#,##0)
-  // VD: "1636,1625" -> 16361625, "1549,1532,1599" -> 154915321599, hoặc bị làm tròn đuôi 000 khi vượt 15 chữ số IEEE-754
   const digits = s.replace(/\D/g, "");
   if (!digits || !maxRow || !blockByRowCuoi) return [];
   const allowZeroTail = digits.length >= 15;
@@ -349,12 +473,68 @@ function chuoiThanhDsSo_(v, maxRow, blockByRowCuoi, parentBlock) {
   return solve(0, true) || solve(0, false) || [];
 }
 
-function layTatCaDongGhepLSC5_(block, blockByRowCuoi) {
+function giaiMaCotWLSC5_(wRaw, maxRow, blockByRowCuoi, blockByPalletId, parentBlock) {
+  const s = String(wRaw == null ? "" : wRaw).trim();
+  if (!s) return [];
+  const out = [];
+  const seen = {};
+  const parentRow = parentBlock ? parentBlock.rowCuoiCung : 0;
+
+  function pushIfValid(rCu, isLegacyRowRef) {
+    if (!Number.isInteger(rCu) || rCu < 3 || rCu === parentRow || seen[rCu]) return;
+    const blkCu = blockByRowCuoi ? blockByRowCuoi[rCu] : null;
+    if (blkCu && parentBlock) {
+      // Chống liên kết nhầm khác MSP khi dòng bị lệch
+      if (parentBlock.msp && blkCu.msp && blkCu.msp !== parentBlock.msp) return;
+      // Với số dòng cũ (không có tiền tố P): chỉ chấp nhận dòng con thật sự đã đánh dấu V="X"
+      // (Chặn triệt để lỗi chèn dòng làm số dòng cũ nuốt nhầm pallet 10 bao chưa ghép như dòng 1793)
+      if (isLegacyRowRef && typeof blkCu.vRaw === "string" && blkCu.vRaw !== "X") return;
+    }
+    seen[rCu] = true;
+    out.push(rCu);
+  }
+
+  // Hỗ trợ danh sách Mã Pallet (P1794,P1775) hoặc trộn lẫn với số dòng cũ
+  if (/[pP]\d+/.test(s)) {
+    const tokens = s.split(/[,;\s]+/);
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = String(tokens[i] || "").trim();
+      if (!tok) continue;
+      const pid = chuanHoaMaPalletLSC5_(tok);
+      if (pid) {
+        const blkByPid = blockByPalletId ? blockByPalletId[pid] : null;
+        if (blkByPid) pushIfValid(blkByPid.rowCuoiCung, false);
+      } else {
+        const nums = chuoiThanhDsSo_(tok, maxRow, blockByRowCuoi, parentBlock);
+        for (let j = 0; j < nums.length; j++) pushIfValid(nums[j], true);
+      }
+    }
+    return out;
+  }
+
+  // Hoàn toàn là số dòng cũ (tương thích ngược tuyệt đối với dữ liệu 2026 trước nâng cấp)
+  const legacyNums = chuoiThanhDsSo_(s, maxRow, blockByRowCuoi, parentBlock);
+  for (let i = 0; i < legacyNums.length; i++) {
+    pushIfValid(legacyNums[i], true);
+  }
+  return out;
+}
+
+function layTatCaDongGhepLSC5_(block, blockByRowCuoi, blockByPalletId) {
   const res = [];
   if (!block || !block.w) return res;
+  let pidMap = blockByPalletId;
+  if (!pidMap && blockByRowCuoi) {
+    pidMap = {};
+    const keys = Object.keys(blockByRowCuoi);
+    for (let i = 0; i < keys.length; i++) {
+      const b = blockByRowCuoi[keys[i]];
+      if (b && b.palletId) pidMap[b.palletId] = b;
+    }
+  }
   const seen = {};
   seen[block.rowCuoiCung] = true;
-  const queue = chuoiThanhDsSo_(block.w, block.rowCuoiCung, blockByRowCuoi, block);
+  const queue = giaiMaCotWLSC5_(block.w, block.rowCuoiCung, blockByRowCuoi, pidMap, block);
   let head = 0;
   while (head < queue.length) {
     const r = queue[head++];
@@ -363,7 +543,7 @@ function layTatCaDongGhepLSC5_(block, blockByRowCuoi) {
     res.push(r);
     const blk = blockByRowCuoi ? blockByRowCuoi[r] : null;
     if (blk && blk.w) {
-      const sub = chuoiThanhDsSo_(blk.w, blk.rowCuoiCung, blockByRowCuoi, blk);
+      const sub = giaiMaCotWLSC5_(blk.w, blk.rowCuoiCung, blockByRowCuoi, pidMap, blk);
       for (let i = 0; i < sub.length; i++) {
         if (!seen[sub[i]]) queue.push(sub[i]);
       }
@@ -372,56 +552,214 @@ function layTatCaDongGhepLSC5_(block, blockByRowCuoi) {
   return res;
 }
 
-const LSC5_COL_LOT_ID = 28; // Cột AB (ẩn) lưu mã định danh lotId chống ghi trùng (thay cho Note ở cột B)
-
-function damBaoCotLotIdLSC5_(sh) {
-  if (!sh) return;
+function damBaoCauTrucLSC5_(sh) {
+  if (!sh) return { migratedCols: false };
   try {
-    const maxCols = typeof sh.getMaxColumns === "function" ? sh.getMaxColumns() : LSC5_COL_LOT_ID;
+    let maxCols = typeof sh.getMaxColumns === "function" ? sh.getMaxColumns() : LSC5_COL_LOT_ID;
+    const readHeaderCols = Math.min(Math.max(maxCols || LSC5_COL_LOT_ID, 28), LSC5_COL_LOT_ID);
+    let hA = "";
+    let hX = "";
+    let hY = "";
+    let hZ = "";
+    let hAA = "";
+    let hAB = "";
+    let hAC = "";
+    try {
+      const hRow = sh.getRange(2, 1, 1, readHeaderCols).getValues()[0] || [];
+      hA = String(hRow[0] || "").trim();
+      hX = String(hRow[23] || "").trim();
+      hY = String(hRow[24] || "").trim();
+      hZ = String(hRow[25] || "").trim();
+      hAA = String(hRow[26] || "").trim();
+      hAB = String(hRow[27] || "").trim();
+      hAC = String(hRow[28] || "").trim();
+    } catch (eHdr) {
+      try { hA = String(sh.getRange(2, LSC5_COL_PALLET_ID).getValue() || "").trim(); } catch (e1) {}
+      try { hAB = String(sh.getRange(2, LSC5_COL_TON_CON_LAI).getValue() || "").trim(); } catch (e2) {}
+      if (maxCols >= LSC5_COL_LOT_ID) {
+        try { hAC = String(sh.getRange(2, LSC5_COL_LOT_ID).getValue() || "").trim(); } catch (e3) {}
+      }
+    }
+
+    const needsColMigration = (hAB.toUpperCase() === "LOTID" && hAC.toUpperCase() !== "LOTID");
+
     if (maxCols < LSC5_COL_LOT_ID && typeof sh.insertColumnsAfter === "function") {
       sh.insertColumnsAfter(maxCols, LSC5_COL_LOT_ID - maxCols);
+      maxCols = LSC5_COL_LOT_ID;
     }
-    const headerRange = sh.getRange(2, LSC5_COL_LOT_ID);
-    const curHeader = typeof headerRange.getValue === "function" ? String(headerRange.getValue() || "").trim() : "";
-    if (!curHeader && typeof headerRange.setValue === "function") {
-      headerRange.setValue("LotID");
+
+    if (needsColMigration) {
+      const lastRow = sh.getLastRow();
+      if (lastRow >= 3) {
+        const numRows = lastRow - 3 + 1;
+        const oldAA_AB = sh.getRange(3, LSC5_COL_BAO_LE_XUAT, numRows, 2).getValues();
+        const newAA = [];
+        const newAB = [];
+        const newAC = [];
+        for (let i = 0; i < oldAA_AB.length; i++) {
+          const oldTon = oldAA_AB[i][0] != null ? String(oldAA_AB[i][0]).trim() : "";
+          const oldLot = oldAA_AB[i][1] != null ? String(oldAA_AB[i][1]).trim() : "";
+          newAA.push([""]);
+          newAB.push([oldTon]);
+          newAC.push([oldLot]);
+        }
+        const aaRng = sh.getRange(3, LSC5_COL_BAO_LE_XUAT, numRows, 1);
+        const abRng = sh.getRange(3, LSC5_COL_TON_CON_LAI, numRows, 1);
+        const acRng = sh.getRange(3, LSC5_COL_LOT_ID, numRows, 1);
+        if (typeof aaRng.setNumberFormat === "function") aaRng.setNumberFormat("@");
+        if (typeof abRng.setNumberFormat === "function") abRng.setNumberFormat("@");
+        if (typeof acRng.setNumberFormat === "function") acRng.setNumberFormat("@");
+        acRng.setValues(newAC);
+        abRng.setValues(newAB);
+        aaRng.setValues(newAA);
+      }
+    }
+
+    if (!hA || hA.toUpperCase() === "STT") {
+      try { sh.getRange(2, LSC5_COL_PALLET_ID).setValue("Mã Pallet"); } catch (eSetA) {}
+    }
+
+    if (needsColMigration || hAC.toUpperCase() !== "LOTID" || !hAA || !hAB) {
+      try {
+        const hdrRight = [
+          hX && hX.toUpperCase() !== "LOẠI" ? hX : "Trạng thái",
+          hY && hY.toUpperCase() !== "NGÀY" ? hY : "Ngày xuất",
+          hZ && hZ.toUpperCase() !== "LOẠI" ? hZ : "Loại xuất",
+          "Bao lẻ xuất",
+          "Tồn còn lại",
+          "LotID"
+        ];
+        const hdrRng = sh.getRange(2, LSC5_COL_TRANG_THAI, 1, 6);
+        if (hdrRng && typeof hdrRng.setValues === "function") {
+          hdrRng.setValues([hdrRight]);
+        } else {
+          sh.getRange(2, LSC5_COL_LOT_ID).setValue("LotID");
+        }
+      } catch (eSetH) {
+        try { sh.getRange(2, LSC5_COL_LOT_ID).setValue("LotID"); } catch (eSetL) {}
+      }
+    }
+
+    // Đảm bảo cột AB (Tồn còn lại) được hiện và cột AC (LotID) được ẩn
+    if (typeof sh.showColumns === "function") {
+      const isABHidden = typeof sh.isColumnHiddenByUser === "function" ? sh.isColumnHiddenByUser(LSC5_COL_TON_CON_LAI) : false;
+      if (isABHidden) {
+        sh.showColumns(LSC5_COL_TON_CON_LAI);
+      }
     }
     if (typeof sh.hideColumns === "function") {
-      const isHidden = typeof sh.isColumnHiddenByUser === "function" ? sh.isColumnHiddenByUser(LSC5_COL_LOT_ID) : false;
-      if (!isHidden) {
+      const isACHidden = typeof sh.isColumnHiddenByUser === "function" ? sh.isColumnHiddenByUser(LSC5_COL_LOT_ID) : false;
+      if (!isACHidden) {
         sh.hideColumns(LSC5_COL_LOT_ID);
       }
     }
-  } catch (e) {}
+    return { migratedCols: needsColMigration };
+  } catch (e) {
+    return { migratedCols: false };
+  }
+}
+
+function damBaoCotLotIdLSC5_(sh) {
+  return damBaoCauTrucLSC5_(sh);
+}
+
+function caiDatConditionalFormatLSC5_(sh) {
+  if (!sh) return 0;
+  try {
+    if (typeof sh.getConditionalFormatRules !== "function" ||
+        typeof sh.setConditionalFormatRules !== "function" ||
+        typeof SpreadsheetApp === "undefined" ||
+        typeof SpreadsheetApp.newConditionalFormatRule !== "function") {
+      return 0;
+    }
+    const existing = sh.getConditionalFormatRules() || [];
+    let hasFullEP = false;
+    let hasFullRight = false;
+    let hasConRight = false;
+    for (let i = 0; i < existing.length; i++) {
+      const bc = existing[i].getBooleanCondition && existing[i].getBooleanCondition();
+      if (!bc) continue;
+      const vals = bc.getCriteriaValues ? bc.getCriteriaValues() : [];
+      const formula = String(vals[0] || "").replace(/\s+/g, "").toUpperCase();
+      const ranges = existing[i].getRanges ? existing[i].getRanges() : [];
+      const firstCol = ranges[0] && ranges[0].getColumn ? ranges[0].getColumn() : 0;
+      if (formula === '=$X3="ĐÃXUẤT"' && firstCol === 5) hasFullEP = true;
+      if (formula === '=$X3="ĐÃXUẤT"' && firstCol === 24) hasFullRight = true;
+      if (formula === '=$X3="CÒN"' && firstCol === 24) hasConRight = true;
+    }
+
+    const maxRows = Math.max((typeof sh.getMaxRows === "function" ? sh.getMaxRows() : 2000), 100);
+    const numRows = maxRows - 2;
+    const added = [];
+
+    if (!hasFullEP) {
+      added.push(
+        SpreadsheetApp.newConditionalFormatRule()
+          .whenFormulaSatisfied('=$X3="ĐÃ XUẤT"')
+          .setBackground("#fef3c7")
+          .setRanges([sh.getRange(3, 5, numRows, 12)])
+          .build()
+      );
+    }
+    if (!hasFullRight) {
+      added.push(
+        SpreadsheetApp.newConditionalFormatRule()
+          .whenFormulaSatisfied('=$X3="ĐÃ XUẤT"')
+          .setBackground("#dcfce7")
+          .setFontColor("#166534")
+          .setBold(true)
+          .setRanges([sh.getRange(3, 24, numRows, 5)])
+          .build()
+      );
+    }
+    if (!hasConRight) {
+      added.push(
+        SpreadsheetApp.newConditionalFormatRule()
+          .whenFormulaSatisfied('=$X3="CÒN"')
+          .setBackground("#fef3c7")
+          .setFontColor("#92400e")
+          .setBold(true)
+          .setRanges([sh.getRange(3, 24, numRows, 5)])
+          .build()
+      );
+    }
+
+    if (added.length > 0) {
+      sh.setConditionalFormatRules(existing.concat(added));
+    }
+    return added.length;
+  } catch (e) {
+    return 0;
+  }
 }
 
 function donGhiChuLotIdSangCotABNoLock_(sh) {
   if (!sh) return { success: false, message: "Không tìm thấy sheet LSC5", migrated: 0, cleared: 0 };
-  damBaoCotLotIdLSC5_(sh);
+  damBaoCauTrucLSC5_(sh);
   const lastRow = sh.getLastRow();
   if (lastRow < 3) return { success: true, migrated: 0, cleared: 0 };
 
   const numRows = lastRow - 3 + 1;
   const colBRange = sh.getRange(3, 2, numRows, 1);
-  const colABRange = sh.getRange(3, LSC5_COL_LOT_ID, numRows, 1);
+  const colLotRange = sh.getRange(3, LSC5_COL_LOT_ID, numRows, 1);
   const bNotes = typeof colBRange.getNotes === "function" ? colBRange.getNotes() : [];
-  const abVals = typeof colABRange.getValues === "function" ? colABRange.getValues() : [];
-  while (abVals.length < bNotes.length) abVals.push([""]);
+  const lotVals = typeof colLotRange.getValues === "function" ? colLotRange.getValues() : [];
+  while (lotVals.length < bNotes.length) lotVals.push([""]);
 
   let migrated = 0;
   let cleared = 0;
-  let changedAB = false;
+  let changedLot = false;
   let changedB = false;
 
   for (let i = 0; i < bNotes.length; i++) {
     const note = String((bNotes[i] && bNotes[i][0]) || "").trim();
     if (note.indexOf("lotId:") === 0) {
       const lid = note.slice(6).trim();
-      if (!abVals[i]) abVals[i] = [""];
-      const curAB = String(abVals[i][0] || "").trim();
-      if (lid && !curAB) {
-        abVals[i][0] = lid;
-        changedAB = true;
+      if (!lotVals[i]) lotVals[i] = [""];
+      const curLot = String(lotVals[i][0] || "").trim();
+      if (lid && !curLot) {
+        lotVals[i][0] = lid;
+        changedLot = true;
         migrated++;
       }
       bNotes[i][0] = "";
@@ -430,9 +768,9 @@ function donGhiChuLotIdSangCotABNoLock_(sh) {
     }
   }
 
-  if (changedAB && typeof colABRange.setValues === "function") {
-    if (typeof colABRange.setNumberFormat === "function") colABRange.setNumberFormat("@");
-    colABRange.setValues(abVals);
+  if (changedLot && typeof colLotRange.setValues === "function") {
+    if (typeof colLotRange.setNumberFormat === "function") colLotRange.setNumberFormat("@");
+    colLotRange.setValues(lotVals);
   }
   if (changedB && typeof colBRange.setNotes === "function") {
     colBRange.setNotes(bNotes);
@@ -446,6 +784,146 @@ function donGhiChuLotIdSangCotAB() {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = ss.getSheetByName("LSC5");
     return donGhiChuLotIdSangCotABNoLock_(sh);
+  }, false);
+}
+
+function nangCapCauTrucLSC5() {
+  return withDocLockCX5_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sh = ss.getSheetByName("LSC5");
+    if (!sh) return { success: false, message: "Không tìm thấy sheet LSC5" };
+
+    const colRes = damBaoCauTrucLSC5_(sh);
+    const noteRes = donGhiChuLotIdSangCotABNoLock_(sh);
+    const cfAdded = caiDatConditionalFormatLSC5_(sh);
+
+    const lastRow = sh.getLastRow();
+    if (lastRow < 3) {
+      return {
+        success: true,
+        migratedCols: !!colRes.migratedCols,
+        notesMigrated: noteRes.migrated || 0,
+        palletIdsAssigned: 0,
+        wConverted: 0,
+        conMigrated: 0,
+        bgCleared: 0,
+        cfAdded: cfAdded
+      };
+    }
+
+    const parsed = docChiTietKhoiLSC5ChoXuat_(sh);
+    const blocks = parsed.blocks;
+    const blockByRowCuoi = parsed.blockByRowCuoi;
+    const numRows = lastRow - 3 + 1;
+
+    // 1) Gán Mã Pallet (P<n>) vào cột A cho mọi khối chưa có mã
+    const colAVals = sh.getRange(3, LSC5_COL_PALLET_ID, numRows, 1).getValues();
+    const usedPids = {};
+    for (let i = 0; i < blocks.length; i++) {
+      if (blocks[i].palletId) usedPids[blocks[i].palletId] = true;
+    }
+    let nextPidNum = timSoMaPalletMaxLSC5_(blocks, lastRow);
+    let palletIdsAssigned = 0;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (!b.palletId) {
+        let cand = "P" + b.rowCuoiCung;
+        if (usedPids[cand]) {
+          nextPidNum++;
+          cand = "P" + nextPidNum;
+        }
+        usedPids[cand] = true;
+        b.palletId = cand;
+        const rIdx = b.rowDauTien - 3;
+        if (rIdx >= 0 && rIdx < colAVals.length) {
+          colAVals[rIdx][0] = cand;
+          palletIdsAssigned++;
+        }
+      }
+    }
+    if (palletIdsAssigned > 0) {
+      const aRng = sh.getRange(3, LSC5_COL_PALLET_ID, numRows, 1);
+      if (typeof aRng.setNumberFormat === "function") aRng.setNumberFormat("@");
+      aRng.setValues(colAVals);
+    }
+
+    // 2) Chuyển đổi các tham chiếu cột W hợp lệ (cùng MSP & V="X") từ số dòng sang Mã Pallet (P<n>)
+    const colWVals = sh.getRange(3, LSC5_COL_W, numRows, 1).getValues();
+    let wConverted = 0;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (!b.w || /^P\d+(,P\d+)*$/i.test(b.w)) continue;
+      const validChildRows = giaiMaCotWLSC5_(b.w, b.rowCuoiCung, blockByRowCuoi, parsed.blockByPalletId, b);
+      if (validChildRows.length > 0) {
+        const pidList = [];
+        for (let j = 0; j < validChildRows.length; j++) {
+          const cb = blockByRowCuoi[validChildRows[j]];
+          if (cb && cb.palletId && pidList.indexOf(cb.palletId) === -1) {
+            pidList.push(cb.palletId);
+          }
+        }
+        if (pidList.length > 0) {
+          const rIdx = b.rowCuoiCung - 3;
+          if (rIdx >= 0 && rIdx < colWVals.length) {
+            colWVals[rIdx][0] = pidList.join(",");
+            b.w = pidList.join(",");
+            wConverted++;
+          }
+        }
+      }
+    }
+    if (wConverted > 0) {
+      const wRng = sh.getRange(3, LSC5_COL_W, numRows, 1);
+      if (typeof wRng.setNumberFormat === "function") wRng.setNumberFormat("@");
+      wRng.setValues(colWVals);
+    }
+
+    // 3) Với các dòng X="CÒN" còn lưu kiểu tô vàng cũ (chưa có cột AA): chép kg bao vàng sang cột AA + cập nhật AB
+    let conMigrated = 0;
+    const rowsToClearBg = [];
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (b.trangThaiX === "CÒN" || b.trangThaiX === "CON") {
+        if (!b.baoLeXuatAA && Array.isArray(b.exportedKgList) && b.exportedKgList.length > 0) {
+          const rem = (b.allBagCells || []).filter(function (c) { return !c.daXuat; });
+          const conBao = rem.length;
+          const conKg = Math.round(rem.reduce(function (s, c) { return s + c.kg; }, 0) * 100) / 100;
+          const aaText = b.exportedKgList.map(function (v) { return String(Math.round(v * 100) / 100); }).join(", ");
+          const abText = conBao > 0 ? (conKg + "(" + conBao + ")") : "";
+          const targetRng = sh.getRange(b.rowCuoiCung, LSC5_COL_BAO_LE_XUAT, 1, 2);
+          if (typeof targetRng.setNumberFormat === "function") targetRng.setNumberFormat("@");
+          targetRng.setValues([[aaText, abText]]);
+          conMigrated++;
+          for (let r = b.rowDauTien; r <= b.rowCuoiCung; r++) rowsToClearBg.push(r);
+        }
+      } else if (b.trangThaiX === "ĐÃ XUẤT" || b.trangThaiX === "DA XUAT") {
+        for (let r = b.rowDauTien; r <= b.rowCuoiCung; r++) rowsToClearBg.push(r);
+      }
+    }
+
+    // Xóa màu nền cứng #fde68a trên E:P của các dòng đã được Conditional Formatting thay thế
+    let bgCleared = 0;
+    if (rowsToClearBg.length > 0) {
+      try {
+        const uniqueRows = Array.from(new Set(rowsToClearBg));
+        const rangesToClear = uniqueRows.map(function (r) { return "E" + r + ":P" + r; });
+        if (typeof sh.getRangeList === "function") {
+          sh.getRangeList(rangesToClear).setBackground(null);
+          bgCleared = uniqueRows.length;
+        }
+      } catch (eClr) {}
+    }
+
+    return {
+      success: true,
+      migratedCols: !!colRes.migratedCols,
+      notesMigrated: noteRes.migrated || 0,
+      palletIdsAssigned: palletIdsAssigned,
+      wConverted: wConverted,
+      conMigrated: conMigrated,
+      bgCleared: bgCleared,
+      cfAdded: cfAdded
+    };
   }, false);
 }
 
@@ -463,32 +941,39 @@ function ghiGhepCX5(payload, hasOuterLock) {
         return { success: true, message: "Không có dữ liệu cần đồng bộ" };
       }
 
-      // BƯỚC 1: Đọc blocks hiện có từ LSC5 ĐÚNG 1 LẦN DUY NHẤT + đọc lotId ở cột ẩn AB (tự dọn Note cũ ở cột B nếu còn)
+      // Đảm bảo cấu trúc 29 cột (A: Mã Pallet, AA: Bao lẻ xuất, AB: Tồn còn lại, AC: LotID ẩn)
+      damBaoCauTrucLSC5_(sh);
+
+      // BƯỚC 1: Đọc blocks hiện có từ LSC5 ĐÚNG 1 LẦN DUY NHẤT + tự dọn Note cũ ở cột B nếu còn
       const blocks = docCacKhoiLSC5_({ checkExportBg: groups.length > 0 });
       const existingCounts = {};
       const lotIdToRowMap = {};
+      const lotIdToPalletIdMap = {};
+      const existingLotIds = {};
+      const usedPalletIds = {};
       blocks.forEach(function (b) {
         const key = b.ngay + "|" + b.msp + "|" + b.bao + "|" + Math.round(b.kg * 100) / 100;
         existingCounts[key] = (existingCounts[key] || 0) + 1;
-        if (b.lotId) lotIdToRowMap[b.lotId] = b.rowCuoiCung;
+        if (b.lotId) {
+          lotIdToRowMap[b.lotId] = b.rowCuoiCung;
+          existingLotIds[b.lotId] = true;
+          if (b.palletId) lotIdToPalletIdMap[b.lotId] = b.palletId;
+        }
+        if (b.palletId) usedPalletIds[b.palletId] = true;
       });
 
-      const existingLotIds = {};
       const lastRowBefore = sh.getLastRow();
       if (lastRowBefore >= 3) {
         const numRowsBefore = lastRowBefore - 3 + 1;
-        const hasLotCol = (typeof sh.getMaxColumns !== "function") || (sh.getMaxColumns() >= LSC5_COL_LOT_ID);
-        let abVals = null;
-        if (hasLotCol) {
-          try {
-            abVals = sh.getRange(3, LSC5_COL_LOT_ID, numRowsBefore, 1).getValues();
-            for (let n = 0; n < abVals.length; n++) {
-              const lid = String((abVals[n] && abVals[n][0]) || "").trim();
-              if (lid) existingLotIds[lid] = true;
-            }
-          } catch (eCol) { abVals = null; }
-        }
-        // Tương thích ngược & tự động dọn ghi chú lotId cũ ở cột B sang cột ẩn AB (chỉ chạy đúng 1 lần khi còn Note cũ)
+        // Đọc thêm cột AC để chắc chắn bắt được cả các lotId nằm trên dòng không có MSP/QC
+        try {
+          const acVals = sh.getRange(3, LSC5_COL_LOT_ID, numRowsBefore, 1).getValues();
+          for (let n = 0; n < acVals.length; n++) {
+            const lid = String((acVals[n] && acVals[n][0]) || "").trim();
+            if (lid) existingLotIds[lid] = true;
+          }
+        } catch (eCol) {}
+        // Tương thích ngược & tự động dọn ghi chú lotId cũ ở cột B sang cột ẩn AC
         try {
           const colBRange = sh.getRange(3, 2, numRowsBefore, 1);
           const bNotes = typeof colBRange.getNotes === "function" ? colBRange.getNotes() : [];
@@ -507,8 +992,22 @@ function ghiGhepCX5(payload, hasOuterLock) {
         } catch (eNote) {}
       }
 
+      // Bộ sinh Mã Pallet tuần tự không bao giờ trùng (chỉ lấy mốc lastRowBefore nếu còn khối cũ chưa có Mã Pallet)
+      const hasUnassignedBlock = blocks.some(function (b) { return !b.palletId; });
+      let nextPalletNum = timSoMaPalletMaxLSC5_(blocks, hasUnassignedBlock ? lastRowBefore : 0);
+      function capMaPalletMoi_() {
+        let pid;
+        do {
+          nextPalletNum++;
+          pid = "P" + nextPalletNum;
+        } while (usedPalletIds[pid]);
+        usedPalletIds[pid] = true;
+        return pid;
+      }
+
       // BƯỚC 2: Gom TẤT CẢ các lot mới của mọi sessionEntries vào 1 matrix duy nhất (CHƯA ghi xuống Sheet để kiểm tra tính hợp lệ trước)
       const bigMatrix = [];
+      const palletIdColValues = [];
       const lotIdColValues = [];
       let hasAnyLotId = false;
       let currentRow = Math.max(lastRowBefore + 1, 3);
@@ -524,13 +1023,12 @@ function ghiGhepCX5(payload, hasOuterLock) {
           kgList.forEach(function (v) { lotKg += (Number(v) || 0); });
           lotKg = Math.round(lotKg * 100) / 100;
 
-          // Chống trùng chính xác theo lotId lưu trên cột ẩn AB (2 pallet giống nhau cùng ngày có lotId khác nhau VẪN được ghi đủ; xóa tay dòng trên Sheet sẽ gửi lại được ngay)
+          // Chống trùng chính xác theo lotId lưu trên cột ẩn AC
           const cleanLotId = lot.lotId ? String(lot.lotId).trim() : "";
           if (cleanLotId) {
             if (existingLotIds[cleanLotId]) return;
             existingLotIds[cleanLotId] = true;
           } else {
-            // Tương thích ngược với client cũ không gửi lotId
             const checkKey = se.dateStr + "|" + se.msp + "|" + lotBao + "|" + lotKg;
             if (existingCounts[checkKey] > 0) {
               existingCounts[checkKey]--;
@@ -538,6 +1036,7 @@ function ghiGhepCX5(payload, hasOuterLock) {
             }
           }
 
+          const newPalletId = capMaPalletMoi_();
           const dongDauLot = currentRow;
           let dongCuoiLot = currentRow;
           const numChunks = Math.ceil(kgList.length / 12);
@@ -568,6 +1067,7 @@ function ghiGhepCX5(payload, hasOuterLock) {
               rowData[19] = lotKg;         // Cột 21: Tổng KG hiệu lực
             }
             bigMatrix.push(rowData);
+            palletIdColValues.push([isFirstRowOfLot ? newPalletId : ""]);
             lotIdColValues.push([isFirstRowOfLot ? cleanLotId : ""]);
             if (isFirstRowOfLot && cleanLotId) hasAnyLotId = true;
             dongCuoiLot = currentRow;
@@ -577,10 +1077,12 @@ function ghiGhepCX5(payload, hasOuterLock) {
 
           if (cleanLotId) {
             lotIdToRowMap[cleanLotId] = dongCuoiLot;
+            lotIdToPalletIdMap[cleanLotId] = newPalletId;
           }
 
           // Tạo block trực tiếp trong RAM - KHÔNG CẦN ĐỌC LẠI SHEET LẦN 2
           blocks.push({
+            palletId: newPalletId,
             msp: String(se.msp || "").trim(),
             ten: String(se.ten || "").trim(),
             ngay: String(se.dateStr || "").trim(),
@@ -594,6 +1096,7 @@ function ghiGhepCX5(payload, hasOuterLock) {
             vRaw: "",
             daXuatHet: false,
             daXuatMotPhan: false,
+            baoLeXuatAA: "",
             lotId: cleanLotId,
             w: "",
             rowDauTien: dongDauLot,
@@ -603,10 +1106,12 @@ function ghiGhepCX5(payload, hasOuterLock) {
         });
       });
 
-      // KIỂM TRA HỢP LỆ BƯỚC GHÉP TRƯỚC KHI GHI XUỐNG SHEET (đảm bảo toàn vẹn, tránh ghi nửa vời & tránh đánh X mồ côi khi thiếu rowNeo)
+      // KIỂM TRA HỢP LỆ BƯỚC GHÉP TRƯỚC KHI GHI XUỐNG SHEET
       const blockByRowCuoi = {};
+      const blockByPalletId = {};
       blocks.forEach(function (b) {
         blockByRowCuoi[b.rowCuoiCung] = b;
+        if (b.palletId) blockByPalletId[b.palletId] = b;
       });
 
       if (groups.length > 0) {
@@ -614,6 +1119,9 @@ function ghiGhepCX5(payload, hasOuterLock) {
           const g = groups[gi];
           if (g.lotIdNeo && lotIdToRowMap[g.lotIdNeo]) {
             g.rowNeo = lotIdToRowMap[g.lotIdNeo];
+          }
+          if (!g.rowNeo && g.palletIdNeo && blockByPalletId[chuanHoaMaPalletLSC5_(g.palletIdNeo)]) {
+            g.rowNeo = blockByPalletId[chuanHoaMaPalletLSC5_(g.palletIdNeo)].rowCuoiCung;
           }
           if (!g.rowNeo && g.key) {
             const parts = g.key.split("|");
@@ -630,7 +1138,13 @@ function ghiGhepCX5(payload, hasOuterLock) {
 
         const rowsCu = [];
         groups.forEach(function (g) {
-          (g.cuList || []).forEach(function (item) { rowsCu.push(Number(item.row)); });
+          (g.cuList || []).forEach(function (item) {
+            const itemPid = chuanHoaMaPalletLSC5_(item && item.palletId);
+            if (itemPid && blockByPalletId[itemPid]) {
+              item.row = blockByPalletId[itemPid].rowCuoiCung;
+            }
+            rowsCu.push(Number(item.row));
+          });
         });
         if (new Set(rowsCu).size !== rowsCu.length) {
           return { success: false, message: "Một số dư đang được chọn ở nhiều khối" };
@@ -647,42 +1161,78 @@ function ghiGhepCX5(payload, hasOuterLock) {
         }
       }
 
-      // TỐI ƯU TUYỆT ĐỐI: Ghi toàn bộ dữ liệu phiên hôm nay + cột ẩn AB (lotId) theo batch, không tạo Note ở cột B
+      // TỐI ƯU TUYỆT ĐỐI: Ghi toàn bộ dữ liệu phiên hôm nay (A: Mã Pallet, B:U dữ liệu, AC: LotID ẩn) theo batch
       if (bigMatrix.length > 0) {
+        const pidRange = sh.getRange(startRowGhi, LSC5_COL_PALLET_ID, palletIdColValues.length, 1);
+        if (typeof pidRange.setNumberFormat === "function") pidRange.setNumberFormat("@");
+        pidRange.setValues(palletIdColValues);
+
         sh.getRange(startRowGhi, 2, bigMatrix.length, 20).setValues(bigMatrix);
-        // Lớp 1: Xóa màu nền kế thừa từ dòng cuối (tránh kế thừa nền vàng #fde68a khi dòng trên vừa đánh dấu xuất -> hiểu nhầm hàng mới nhập đã xuất)
         xoaMauNenDongMoiLSC5_(sh, startRowGhi, bigMatrix.length);
+
         if (hasAnyLotId) {
-          damBaoCotLotIdLSC5_(sh);
           const lotRange = sh.getRange(startRowGhi, LSC5_COL_LOT_ID, lotIdColValues.length, 1);
           if (typeof lotRange.setNumberFormat === "function") lotRange.setNumberFormat("@");
           lotRange.setValues(lotIdColValues);
         }
       }
 
-      // Nếu không có khối ghép nào thì kết thúc ngay
       if (groups.length === 0) {
-        return { success: true, message: "Đã ghi dữ liệu phiên vào Sheet LSC5 thành công", lotIdToRowMap: lotIdToRowMap };
+        return {
+          success: true,
+          message: "Đã ghi dữ liệu phiên vào Sheet LSC5 thành công",
+          lotIdToRowMap: lotIdToRowMap,
+          lotIdToPalletIdMap: lotIdToPalletIdMap
+        };
       }
 
-      // BƯỚC 3: Ghép pallet (toàn bộ đã được kiểm tra hợp lệ ở trên)
+      // Đảm bảo khối cũ/neo tham gia ghép luôn có Mã Pallet ở cột A để cột W lưu theo Mã Pallet cố định (bất biến khi thêm/xóa dòng)
+      function damBaoMaPalletChoKhoi_(blk) {
+        if (!blk) return "";
+        if (blk.palletId) return blk.palletId;
+        let cand = "P" + blk.rowCuoiCung;
+        if (usedPalletIds[cand]) {
+          cand = capMaPalletMoi_();
+        } else {
+          usedPalletIds[cand] = true;
+        }
+        blk.palletId = cand;
+        blockByPalletId[cand] = blk;
+        const cellA = sh.getRange(blk.rowDauTien, LSC5_COL_PALLET_ID);
+        if (typeof cellA.setNumberFormat === "function") cellA.setNumberFormat("@");
+        cellA.setValue(cand);
+        return cand;
+      }
+
+      // BƯỚC 3: Ghép pallet — ghi danh sách Mã Pallet cố định vào cột W
       const xRowsList = [];
       groups.forEach(function (g) {
         if (!g.rowNeo) return;
         const blkNeo = blockByRowCuoi[g.rowNeo];
-        const wHienCo = chuoiThanhDsSo_(blkNeo ? blkNeo.w : "", g.rowNeo, blockByRowCuoi, blkNeo);
-        const wMoi = new Set(wHienCo);
+        damBaoMaPalletChoKhoi_(blkNeo);
+
+        const existingChildRows = layTatCaDongGhepLSC5_(blkNeo, blockByRowCuoi, blockByPalletId);
+        const wPids = new Set();
+        existingChildRows.forEach(function (r) {
+          const bEx = blockByRowCuoi[r];
+          if (bEx) wPids.add(damBaoMaPalletChoKhoi_(bEx));
+        });
 
         (g.cuList || []).forEach(function (item) {
-          wMoi.add(Number(item.row));
           const blkCu = blockByRowCuoi[item.row];
-          if (blkCu && blkCu.w) {
-            layTatCaDongGhepLSC5_(blkCu, blockByRowCuoi).forEach(function (r) { wMoi.add(r); });
+          if (blkCu) {
+            wPids.add(damBaoMaPalletChoKhoi_(blkCu));
+            if (blkCu.w) {
+              layTatCaDongGhepLSC5_(blkCu, blockByRowCuoi, blockByPalletId).forEach(function (r) {
+                const subBlk = blockByRowCuoi[r];
+                if (subBlk) wPids.add(damBaoMaPalletChoKhoi_(subBlk));
+              });
+            }
           }
         });
 
         const vCell = (blkNeo && blkNeo.vRaw) ? blkNeo.vRaw : ((blkNeo && blkNeo.daAn) ? "X" : "");
-        const wCell = (wMoi.size > 0) ? Array.from(wMoi).join(",") : (blkNeo ? blkNeo.w : "");
+        const wCell = (wPids.size > 0) ? Array.from(wPids).join(",") : (blkNeo ? blkNeo.w : "");
 
         if (blkNeo) {
           blkNeo.baoHieuLuc = g.tongBao;
@@ -690,7 +1240,7 @@ function ghiGhepCX5(payload, hasOuterLock) {
           blkNeo.w = wCell;
         }
 
-        // Ép cột W (23) về Plain Text "@" trước khi ghi để Google Sheets không nuốt dấu phẩy của danh sách dòng ghép
+        // Ép cột W (23) về Plain Text "@" trước khi ghi
         sh.getRange(g.rowNeo, 23).setNumberFormat("@");
         // Ghi cột 20..23 (T, U, V, W) cho dòng neo trong 1 lần gọi
         sh.getRange(g.rowNeo, 20, 1, 4).setValues([[
@@ -716,7 +1266,12 @@ function ghiGhepCX5(payload, hasOuterLock) {
         sh.getRangeList(uniqueXRows).setValue("X");
       }
 
-      return { success: true, message: "Đã đồng bộ LSC5 thành công", lotIdToRowMap: lotIdToRowMap };
+      return {
+        success: true,
+        message: "Đã đồng bộ LSC5 thành công",
+        lotIdToRowMap: lotIdToRowMap,
+        lotIdToPalletIdMap: lotIdToPalletIdMap
+      };
     } catch (err) {
       return { success: false, message: "Lỗi: " + err.message };
     }
@@ -726,23 +1281,36 @@ function ghiGhepCX5(payload, hasOuterLock) {
 function layChiTietNguonGocCX5(payload) {
   try {
     const row = Number(payload && payload.row);
-    if (!Number.isInteger(row) || row < 3) return { error: "Dòng không hợp lệ" };
+    const reqPid = chuanHoaMaPalletLSC5_(payload && payload.palletId);
+    if ((!Number.isInteger(row) || row < 3) && !reqPid) return { error: "Dòng không hợp lệ" };
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sheetLSC5 = ss.getSheetByName("LSC5");
     if (!sheetLSC5) return { error: "Không tìm thấy sheet LSC5" };
     const tz = layMuiGioBangLSC5_(ss);
 
-    const rawW = sheetLSC5.getRange(row, 23).getValue();
+    const allBlocks = docCacKhoiLSC5_();
+    const byRow = {};
+    const byPid = {};
+    allBlocks.forEach(function (b) {
+      byRow[b.rowCuoiCung] = b;
+      if (b.palletId) byPid[b.palletId] = b;
+    });
+
+    let parentBlk = (reqPid && byPid[reqPid]) ? byPid[reqPid] : byRow[row];
+    let targetRow = parentBlk ? parentBlk.rowCuoiCung : row;
+    if (!Number.isInteger(targetRow) || targetRow < 3) return { error: "Dòng không hợp lệ" };
+
     let dsPhu = [];
-    if (rawW !== "" && rawW !== null) {
-      const allBlocks = docCacKhoiLSC5_();
-      const byRow = {};
-      allBlocks.forEach(function (b) { byRow[b.rowCuoiCung] = b; });
-      const parentBlk = byRow[row] || { rowCuoiCung: row, w: String(rawW).trim() };
-      dsPhu = layTatCaDongGhepLSC5_(parentBlk, byRow);
+    if (parentBlk && parentBlk.w) {
+      dsPhu = layTatCaDongGhepLSC5_(parentBlk, byRow, byPid);
+    } else if (!parentBlk) {
+      const rawW = sheetLSC5.getRange(targetRow, 23).getValue();
+      if (rawW !== "" && rawW !== null) {
+        dsPhu = layTatCaDongGhepLSC5_({ rowCuoiCung: targetRow, w: String(rawW).trim() }, byRow, byPid);
+      }
     }
-    const dsDong = [row].concat(dsPhu);
+    const dsDong = [targetRow].concat(dsPhu);
 
     // TỐI ƯU HÓA: Đọc toàn bộ vùng dữ liệu các dòng nguồn gốc trong 1 lần duy nhất
     let minRow = Math.min.apply(null, dsDong) - 20;
@@ -755,7 +1323,6 @@ function layChiTietNguonGocCX5(payload) {
       const idx = r - minRow;
       if (idx < 0 || idx >= rangeData.length) return { row: r, ngay: "", kgList: [] };
 
-      // Sửa lỗi off-by-one cho pallet nhiều dòng (>12 bao): lùi lên tới đúng dòng đầu tiên có cột B (Ngày) khác rỗng
       let startIdx = idx;
       while (startIdx > 0 && (rangeData[startIdx][0] === "" || rangeData[startIdx][0] === null)) {
         startIdx--;
@@ -826,32 +1393,44 @@ function formatNgayDayDuLSC5_(dVal) {
   return s;
 }
 
-function isCellToMauXuatLSC5_(bg) {
-  if (!bg) return false;
-  const c = String(bg).trim().toLowerCase();
-  if (!c || c === "#ffffff" || c === "#fff" || c === "white" || c === "transparent") return false;
-  // Chỉ nhận diện dương tính các màu vàng/cam xuất kho (bỏ qua màu xen kẽ xám/xanh Zebra stripes)
-  const exportColors = [
-    "#fde68a", "#fef08a", "#ffff00", "#fff2cc", "#ffe599", "#ffd966",
-    "#fce5cd", "#f9cb9c", "#ffeb3b", "#ffee58", "#fff176", "#fef9c3",
-    "#fef3c7", "#f59e0b", "#fbbf24", "#d97706", "#ffc000", "#e69138"
-  ];
-  return exportColors.indexOf(c) !== -1;
-}
-
 function docChiTietKhoiLSC5ChoXuat_(sh) {
   const blocks = [];
-  if (!sh) return { blocks: blocks, blockByRowCuoi: {} };
+  if (!sh) return { blocks: blocks, blockByRowCuoi: {}, blockByPalletId: {}, mergedChildRows: {} };
 
   const lastRow = sh.getLastRow();
-  if (lastRow < 3) return { blocks: blocks, blockByRowCuoi: {}, mergedChildRows: {} };
+  if (lastRow < 3) return { blocks: blocks, blockByRowCuoi: {}, blockByPalletId: {}, mergedChildRows: {} };
 
   const tz = layMuiGioBangLSC5_(sh.getParent ? sh.getParent() : null);
-  const numRows = lastRow - 3 + 1;
-  // Cột 2 (B) -> Cột 27 (AA): 26 cột
-  const data = sh.getRange(3, 2, numRows, 26).getValues();
-  // Đọc màu nền vùng bao lẻ Cột 5 (E) -> Cột 16 (P): 12 cột
-  const bgs = sh.getRange(3, 5, numRows, 12).getBackgrounds();
+  const maxCols = (typeof sh.getMaxColumns === "function") ? sh.getMaxColumns() : LSC5_COL_LOT_ID;
+  const readCols = Math.min(Math.max(maxCols || LSC5_COL_LOT_ID, 27), LSC5_COL_LOT_ID);
+  // Đọc 1 lần duy nhất từ hàng 2 (tiêu đề) đến dòng cuối, cột A..AC
+  const allRows = sh.getRange(2, 1, lastRow - 1, readCols).getValues();
+  const headerRow = allRows[0] || [];
+  const isLegacy28 = laLayoutCu28CotLSC5_(headerRow, readCols);
+  const data = allRows.slice(1);
+  const numRows = data.length;
+
+  // Chỉ đọc nền E:P khi tồn tại dòng X="CÒN" cũ chưa có danh sách cột AA (0 RPC màu nền trên sheet mới!)
+  let bgs = null;
+  let needBgFallback = isLegacy28;
+  if (!needBgFallback) {
+    for (let i = 0; i < data.length; i++) {
+      const xVal = String((data[i] && data[i][23]) || "").trim().toUpperCase();
+      const aaVal = String((data[i] && data[i][26]) || "").trim();
+      if ((xVal === "CÒN" || xVal === "CON") && !aaVal) {
+        needBgFallback = true;
+        break;
+      }
+    }
+  }
+  if (needBgFallback) {
+    try {
+      const bgRng = sh.getRange(3, 5, numRows, 12);
+      if (bgRng && typeof bgRng.getBackgrounds === "function") {
+        bgs = bgRng.getBackgrounds();
+      }
+    } catch (eBg) { bgs = null; }
+  }
 
   let cur = null;
   let curNgay = "";
@@ -866,16 +1445,17 @@ function docChiTietKhoiLSC5ChoXuat_(sh) {
   }
 
   for (let i = 0; i < data.length; i++) {
-    const r = data[i];
-    const rowBg = bgs[i] || [];
+    const r = data[i] || [];
+    const rowBg = (bgs && bgs[i]) ? bgs[i] : null;
     const rowNum = 3 + i;
-    let ngayRaw = r[0];
-    const msp = r[1];
-    const qc = r[2];
+    const rowPalletId = chuanHoaMaPalletLSC5_(r[0]);
+    let ngayRaw = r[1];
+    const msp = r[2];
+    const qc = r[3];
 
-    if (ngayRaw !== "" && ngayRaw !== null) {
+    if (ngayRaw !== "" && ngayRaw !== null && ngayRaw !== undefined) {
       curNgay = ngayRaw;
-    } else if ((msp !== "" && msp !== null) || (qc !== "" && qc !== null)) {
+    } else if ((msp !== "" && msp !== null && msp !== undefined) || (qc !== "" && qc !== null && qc !== undefined)) {
       ngayRaw = curNgay;
     }
 
@@ -884,15 +1464,16 @@ function docChiTietKhoiLSC5ChoXuat_(sh) {
 
     const rowBagCells = [];
     for (let cIdx = 0; cIdx < 12; cIdx++) {
-      const v = r[3 + cIdx];
-      if (v !== "" && v !== null) {
+      const v = r[4 + cIdx];
+      if (v !== "" && v !== null && v !== undefined) {
         const kgVal = Math.round((Number(v) || 0) * 100) / 100;
         if (kgVal > 0) {
           rowBagCells.push({
             row: rowNum,
             col: 5 + cIdx,
             kg: kgVal,
-            daXuat: isCellToMauXuatLSC5_(rowBg[cIdx]),
+            daXuat: false,
+            legacyYellow: !!(rowBg && isCellToMauXuatLSC5_(rowBg[cIdx])),
             ngay: ngayChuan,
             ngayNgan: ngayNgan
           });
@@ -901,19 +1482,21 @@ function docChiTietKhoiLSC5ChoXuat_(sh) {
     }
 
     const soBaoDong = rowBagCells.length;
-    const tongCell = r[16];
-    const baoGhepCell = r[18];
-    const kgGhepCell = r[19];
-    const anCell = r[20];
-    const wCell = r[21];
-    const xCell = r[22];
-    const yCell = r[23];
-    const zCell = r[24];
-    const aaCell = r[25];
+    const tongCell = r[17];
+    const baoGhepCell = r[19];
+    const kgGhepCell = r[20];
+    const anCell = r[21];
+    const wCell = r[22];
+    const xCell = r[23];
+    const yCell = r[24];
+    const zCell = r[25];
+    const aaCell = isLegacy28 ? "" : r[26];
+    const tonCell = isLegacy28 ? r[26] : r[27];
 
-    if ((msp !== "" && msp !== null) || (qc !== "" && qc !== null)) {
+    if ((msp !== "" && msp !== null && msp !== undefined) || (qc !== "" && qc !== null && qc !== undefined)) {
       dongLai();
       cur = {
+        palletId: rowPalletId,
         msp: String(msp == null ? "" : msp).trim(),
         ten: String(qc == null ? "" : qc).trim(),
         ngay: ngayChuan,
@@ -928,62 +1511,92 @@ function docChiTietKhoiLSC5ChoXuat_(sh) {
         trangThaiX: "",
         ngayXuatY: "",
         loaiXuatZ: "",
-        tonAA: "",
+        baoLeXuatAA: "",
+        tonAB: "",
+        exportedKgList: [],
         rowDauTien: rowNum,
         rowCuoiCung: rowNum,
         ownBagCells: rowBagCells.slice()
       };
     } else if (cur) {
       cur.bao += soBaoDong;
+      if (!cur.palletId && rowPalletId) cur.palletId = rowPalletId;
       for (let bIdx = 0; bIdx < rowBagCells.length; bIdx++) {
         cur.ownBagCells.push(rowBagCells[bIdx]);
       }
     }
 
     if (cur) {
-      if (tongCell !== "" && tongCell !== null) {
+      if (tongCell !== "" && tongCell !== null && tongCell !== undefined) {
         cur.kg = Number(tongCell) || 0;
         cur.rowCuoiCung = rowNum;
       }
-      if (baoGhepCell !== "" && baoGhepCell !== null) cur.baoGhep = Number(baoGhepCell) || 0;
-      if (kgGhepCell !== "" && kgGhepCell !== null) cur.kgGhep = Number(kgGhepCell) || 0;
+      if (baoGhepCell !== "" && baoGhepCell !== null && baoGhepCell !== undefined) cur.baoGhep = Number(baoGhepCell) || 0;
+      if (kgGhepCell !== "" && kgGhepCell !== null && kgGhepCell !== undefined) cur.kgGhep = Number(kgGhepCell) || 0;
       const vUpper = String(anCell == null ? "" : anCell).trim().toUpperCase();
       if (vUpper) cur.vRaw = vUpper;
       if (isDaAnGhepLSC5_(vUpper)) cur.daAn = true;
-      if (wCell !== "" && wCell !== null) cur.w = String(wCell).trim();
-      if (xCell !== "" && xCell !== null) cur.trangThaiX = String(xCell).trim().toUpperCase();
-      if (yCell !== "" && yCell !== null) cur.ngayXuatY = chuanHoaNgayLSC5_(yCell, tz);
-      if (zCell !== "" && zCell !== null) cur.loaiXuatZ = String(zCell).trim();
-      if (aaCell !== "" && aaCell !== null) cur.tonAA = String(aaCell).trim();
+      if (wCell !== "" && wCell !== null && wCell !== undefined) cur.w = String(wCell).trim();
+      if (xCell !== "" && xCell !== null && xCell !== undefined) cur.trangThaiX = String(xCell).trim().toUpperCase();
+      if (yCell !== "" && yCell !== null && yCell !== undefined) cur.ngayXuatY = chuanHoaNgayLSC5_(yCell, tz);
+      if (zCell !== "" && zCell !== null && zCell !== undefined) cur.loaiXuatZ = String(zCell).trim();
+      if (aaCell !== "" && aaCell !== null && aaCell !== undefined) cur.baoLeXuatAA = String(aaCell).trim();
+      if (tonCell !== "" && tonCell !== null && tonCell !== undefined) cur.tonAB = String(tonCell).trim();
     }
   }
   dongLai();
 
   const blockByRowCuoi = {};
+  const blockByPalletId = {};
   blocks.forEach(function (b) {
     blockByRowCuoi[b.rowCuoiCung] = b;
+    if (b.palletId) blockByPalletId[b.palletId] = b;
   });
 
   const mergedChildRows = {};
-  // Liên kết toàn bộ bao lẻ (bao gồm cả các dòng cũ đã ghép trong cột W) và tập các dòng con đã bị ghép
+  // Liên kết toàn bộ bao lẻ (kể cả dòng con đã ghép trong cột W) + áp dụng cột AA (Bao lẻ xuất)
   blocks.forEach(function (b) {
-    const allCells = b.ownBagCells.slice();
+    const allCells = b.ownBagCells.map(function (c) { return Object.assign({}, c); });
     if (b.w) {
-      const dsCu = layTatCaDongGhepLSC5_(b, blockByRowCuoi);
+      const dsCu = layTatCaDongGhepLSC5_(b, blockByRowCuoi, blockByPalletId);
       dsCu.forEach(function (rCu) {
         mergedChildRows[rCu] = true;
         const blkCu = blockByRowCuoi[rCu];
         if (blkCu && blkCu.ownBagCells) {
           blkCu.ownBagCells.forEach(function (cell) {
-            allCells.push(cell);
+            allCells.push(Object.assign({}, cell));
           });
         }
       });
     }
+
+    const exportedFromAA = parseBaoLeXuatLSC5_(b.baoLeXuatAA);
+    if (exportedFromAA.length > 0) {
+      apDungBaoLeXuatLenKhoiLSC5_(allCells, exportedFromAA);
+      b.exportedKgList = exportedFromAA.slice();
+    } else if (b.trangThaiX === "CÒN" || b.trangThaiX === "CON") {
+      // Dự phòng tương thích ngược: dòng CÒN cũ tô vàng tay trước khi nâng cấp cột AA
+      const legacyExported = [];
+      for (let ci = 0; ci < allCells.length; ci++) {
+        if (allCells[ci].legacyYellow) {
+          allCells[ci].daXuat = true;
+          legacyExported.push(allCells[ci].kg);
+        }
+      }
+      b.exportedKgList = legacyExported;
+    } else {
+      b.exportedKgList = [];
+    }
+
     b.allBagCells = allCells;
   });
 
-  return { blocks: blocks, blockByRowCuoi: blockByRowCuoi, mergedChildRows: mergedChildRows };
+  return {
+    blocks: blocks,
+    blockByRowCuoi: blockByRowCuoi,
+    blockByPalletId: blockByPalletId,
+    mergedChildRows: mergedChildRows
+  };
 }
 
 function layTonChuaXuatLSC5(payload) {
@@ -1003,8 +1616,7 @@ function layTonChuaXuatLSC5(payload) {
       const itemKey = b.msp || b.ten;
       if (!itemKey) continue;
       if (targetMsp && b.msp !== targetMsp && b.ten !== targetMsp) continue;
-      // Chỉ bỏ qua dòng đã THỰC SỰ bị ghép vào pallet khác (có trong cột W của dòng khác) hoặc đã xuất hết (cột X = ĐÃ XUẤT)
-      // Các dòng chỉ bấm × ẩn khỏi Ghép ngày cũ (V = "AN", hoặc V = "X" cũ không nằm trong W) vẫn hiện đầy đủ để Xuất kho
+      // Chỉ bỏ qua dòng đã THỰC SỰ bị ghép vào pallet khác (có trong cột W hợp lệ của dòng khác) hoặc đã xuất hết (X = ĐÃ XUẤT)
       if (mergedChildRows[b.rowCuoiCung]) continue;
       if (b.trangThaiX === "ĐÃ XUẤT" || b.trangThaiX === "DA XUAT") continue;
 
@@ -1015,8 +1627,8 @@ function layTonChuaXuatLSC5(payload) {
       let conKg = 0;
 
       if (allCells.length > 0) {
-        if (unexportedBags.length === 0) continue; // Tất cả các ô E-P đều đã tô màu xuất
-        if (unexportedBags.length === allCells.length && b.trangThaiX !== "CÒN" && b.baoHieuLuc > 0 && b.kgHieuLuc > 0) {
+        if (unexportedBags.length === 0) continue; // Toàn bộ bao đã ghi trong cột AA
+        if (unexportedBags.length === allCells.length && !b.baoLeXuatAA && b.trangThaiX !== "CÒN" && b.baoHieuLuc > 0 && b.kgHieuLuc > 0) {
           conBao = b.baoHieuLuc;
           conKg = Math.round(b.kgHieuLuc * 100) / 100;
         } else {
@@ -1034,6 +1646,7 @@ function layTonChuaXuatLSC5(payload) {
       if (!itemsByMsp[itemKey]) itemsByMsp[itemKey] = [];
       itemsByMsp[itemKey].push({
         row: b.rowCuoiCung,
+        palletId: b.palletId || "",
         msp: b.msp || b.ten,
         ten: b.ten,
         ngay: b.ngay,
@@ -1078,14 +1691,17 @@ function danhDauXuatLSC5NoLock_(payload) {
     return { success: true, count: 0 };
   }
 
+  // Đảm bảo sheet có đủ 29 cột (A..AC) trước khi ghi vùng đối chiếu X..AB
+  damBaoCauTrucLSC5_(sh);
+
   const defaultNgay = formatNgayDayDuLSC5_(payload && payload.dateStr);
   const defaultLoai = String((payload && payload.loaiText) || "Đã xuất").trim();
 
   const parsed = docChiTietKhoiLSC5ChoXuat_(sh);
   const blockByRowCuoi = parsed.blockByRowCuoi;
+  const blockByPalletId = parsed.blockByPalletId || {};
 
   const affectedLotRows = {};
-  const cellsToColor = [];
   let updatedCount = 0;
   let alreadyExportedCount = 0;
   let skippedCount = 0;
@@ -1097,36 +1713,55 @@ function danhDauXuatLSC5NoLock_(payload) {
     const mNgay = m.ngayXuat ? formatNgayDayDuLSC5_(m.ngayXuat) : defaultNgay;
     const mLoai = String(m.loaiText || defaultLoai).trim();
     const reqMsp = String(m.msp || "").trim();
+    const reqPid = chuanHoaMaPalletLSC5_(m.palletId);
 
-    if (m.type === "BAG") {
-      const lotRow = Number(m.lotRow || m.row);
-      const bagRow = Number(m.bagRow || m.row);
-      const bagCol = Number(m.bagCol || m.col);
-      if (!Number.isInteger(lotRow) || lotRow < 3) {
+    // Ưu tiên định vị bằng Mã Pallet cố định (không sai kể cả khi vừa chèn/xóa dòng!), fallback về số dòng
+    let blk = null;
+    if (reqPid && blockByPalletId[reqPid]) {
+      blk = blockByPalletId[reqPid];
+    }
+    if (!blk) {
+      const rawRow = Number(m.type === "BAG" ? (m.lotRow || m.row) : (m.row || m.lotRow));
+      if (!Number.isInteger(rawRow) || rawRow < 3) {
         skippedCount++;
-        errors.push("Dòng LSC5 không hợp lệ: " + lotRow);
+        errors.push("Dòng LSC5 không hợp lệ: " + rawRow);
         continue;
       }
-      const blk = blockByRowCuoi[lotRow];
+      blk = blockByRowCuoi[rawRow];
       if (!blk) {
         skippedCount++;
-        errors.push("Không tìm thấy pallet dòng " + lotRow + " trên LSC5");
+        errors.push("Không tìm thấy pallet dòng " + rawRow + " trên LSC5");
         continue;
       }
-      if (reqMsp && blk.msp && blk.msp !== reqMsp) {
-        skippedCount++;
-        errors.push("Dòng " + lotRow + " lệch MSP (Sheet: " + blk.msp + ", yêu cầu: " + reqMsp + ")");
-        continue;
-      }
-      if (blk.trangThaiX === "ĐÃ XUẤT" || blk.trangThaiX === "DA XUAT") {
-        alreadyExportedCount++;
-        continue;
-      }
+    }
+
+    const targetLotRow = blk.rowCuoiCung;
+    if (reqMsp && blk.msp && blk.msp !== reqMsp) {
+      skippedCount++;
+      errors.push("Dòng " + targetLotRow + " lệch MSP (Sheet: " + blk.msp + ", yêu cầu: " + reqMsp + ")");
+      continue;
+    }
+    if (blk.trangThaiX === "ĐÃ XUẤT" || blk.trangThaiX === "DA XUAT") {
+      alreadyExportedCount++;
+      continue;
+    }
+
+    if (m.type === "BAG") {
+      const bagRow = Number(m.bagRow || m.row);
+      const bagCol = Number(m.bagCol || m.col);
+      const reqKg = Number(m.kg) || 0;
+
       let targetCell = null;
       if (blk.allBagCells) {
         targetCell = blk.allBagCells.find(function (c) {
           return c.row === bagRow && c.col === bagCol;
         });
+        // Nếu dòng bị dịch chuyển sau khi tải tồn -> tự khớp theo đúng số kg chưa xuất của pallet đó
+        if (!targetCell && reqKg > 0) {
+          targetCell = blk.allBagCells.find(function (c) {
+            return !c.daXuat && Math.abs(c.kg - reqKg) <= 0.05;
+          });
+        }
       }
       if (!targetCell) {
         skippedCount++;
@@ -1137,72 +1772,23 @@ function danhDauXuatLSC5NoLock_(payload) {
         alreadyExportedCount++;
         continue;
       }
-      if (Number.isInteger(bagRow) && bagRow >= 3 && Number.isInteger(bagCol) && bagCol >= 5 && bagCol <= 16) {
-        const colLetter = String.fromCharCode(64 + bagCol); // 5 -> E, 16 -> P
-        cellsToColor.push(colLetter + bagRow);
-      }
       targetCell.daXuat = true;
-      affectedLotRows[lotRow] = { mode: "RECALC", ngay: mNgay, loai: mLoai };
+      if (!Array.isArray(blk.exportedKgList)) blk.exportedKgList = [];
+      blk.exportedKgList.push(targetCell.kg);
+      affectedLotRows[targetLotRow] = { mode: "RECALC", ngay: mNgay, loai: mLoai };
       updatedCount++;
     } else {
       // Nguyên lô (LOT)
-      const lotRow = Number(m.row || m.lotRow);
-      if (!Number.isInteger(lotRow) || lotRow < 3) {
-        skippedCount++;
-        errors.push("Dòng LSC5 không hợp lệ: " + lotRow);
-        continue;
-      }
-      const blk = blockByRowCuoi[lotRow];
-      if (!blk) {
-        skippedCount++;
-        errors.push("Không tìm thấy pallet dòng " + lotRow + " trên LSC5");
-        continue;
-      }
-      if (reqMsp && blk.msp && blk.msp !== reqMsp) {
-        skippedCount++;
-        errors.push("Dòng " + lotRow + " lệch MSP (Sheet: " + blk.msp + ", yêu cầu: " + reqMsp + ")");
-        continue;
-      }
-      if (blk.trangThaiX === "ĐÃ XUẤT" || blk.trangThaiX === "DA XUAT") {
-        alreadyExportedCount++;
-        continue;
-      }
-      affectedLotRows[lotRow] = { mode: "FULL", ngay: mNgay, loai: mLoai };
+      affectedLotRows[targetLotRow] = { mode: "FULL", ngay: mNgay, loai: mLoai };
+      blk.trangThaiX = "ĐÃ XUẤT";
       if (blk.allBagCells) {
-        blk.allBagCells.forEach(function (c) {
-          if (!c.daXuat && c.col >= 5 && c.col <= 16) {
-            const colLetter = String.fromCharCode(64 + c.col);
-            cellsToColor.push(colLetter + c.row);
-            c.daXuat = true;
-          }
-        });
+        blk.allBagCells.forEach(function (c) { c.daXuat = true; });
       }
       updatedCount++;
     }
   }
 
-  // Tô màu các ô bao lẻ đã xuất trong 1 lần gọi RangeList
-  if (cellsToColor.length > 0) {
-    const uniqueCells = Array.from(new Set(cellsToColor));
-    // Lớp 2: Nếu ô sắp tô vàng nằm ở dòng cuối cùng của sheet -> chèn sẵn dòng trống trắng phía dưới TRƯỚC khi tô vàng
-    // để tránh Google Sheets nhân bản màu vàng #fde68a sang các dòng mới khi thêm hàng sau này
-    if (typeof sh.getMaxRows === "function" && typeof sh.insertRowsAfter === "function") {
-      let maxColoredRow = 0;
-      for (let ci = 0; ci < uniqueCells.length; ci++) {
-        const mRow = parseInt(String(uniqueCells[ci]).replace(/^[A-Z]+/i, ""), 10) || 0;
-        if (mRow > maxColoredRow) maxColoredRow = mRow;
-      }
-      const curMaxRows = sh.getMaxRows();
-      if (maxColoredRow > 0 && curMaxRows > 0 && maxColoredRow >= curMaxRows) {
-        const padRows = 100;
-        sh.insertRowsAfter(curMaxRows, padRows);
-        xoaMauNenDongMoiLSC5_(sh, curMaxRows + 1, padRows);
-      }
-    }
-    sh.getRangeList(uniqueCells).setBackground("#fde68a");
-  }
-
-  // Cập nhật các cột X (24), Y (25), Z (26), AA (27) cho từng lô bị ảnh hưởng
+  // CHỈ GHI VÙNG ĐỐI CHIẾU XUẤT X..AB (Cột 24..28) — TUYỆT ĐỐI KHÔNG TÔ MÀU HAY CHẠM VÀO CỘT NHẬP A..W
   const lotRowKeys = Object.keys(affectedLotRows);
   for (let k = 0; k < lotRowKeys.length; k++) {
     const lRow = Number(lotRowKeys[k]);
@@ -1210,15 +1796,19 @@ function danhDauXuatLSC5NoLock_(payload) {
     const blk = blockByRowCuoi[lRow];
 
     if (info.mode === "FULL") {
-      sh.getRange(lRow, 24, 1, 4).setValues([["ĐÃ XUẤT", info.ngay, info.loai, ""]]);
+      sh.getRange(lRow, LSC5_COL_TRANG_THAI, 1, 5).setValues([["ĐÃ XUẤT", info.ngay, info.loai, "", ""]]);
     } else if (blk) {
       const remaining = (blk.allBagCells || []).filter(function (c) { return !c.daXuat; });
       const conBao = remaining.length;
       const conKg = Math.round(remaining.reduce(function (s, c) { return s + c.kg; }, 0) * 100) / 100;
       if (conBao <= 0 || conKg <= 0) {
-        sh.getRange(lRow, 24, 1, 4).setValues([["ĐÃ XUẤT", info.ngay, info.loai, ""]]);
+        sh.getRange(lRow, LSC5_COL_TRANG_THAI, 1, 5).setValues([["ĐÃ XUẤT", info.ngay, info.loai, "", ""]]);
       } else {
-        sh.getRange(lRow, 24, 1, 4).setValues([["CÒN", info.ngay, info.loai, conKg + "(" + conBao + ")"]]);
+        const aaText = (blk.exportedKgList || []).map(function (v) { return String(Math.round(v * 100) / 100); }).join(", ");
+        const abText = conKg + "(" + conBao + ")";
+        const fmtRng = sh.getRange(lRow, LSC5_COL_BAO_LE_XUAT, 1, 2);
+        if (fmtRng && typeof fmtRng.setNumberFormat === "function") fmtRng.setNumberFormat("@");
+        sh.getRange(lRow, LSC5_COL_TRANG_THAI, 1, 5).setValues([["CÒN", info.ngay, info.loai, aaText, abText]]);
       }
     }
   }

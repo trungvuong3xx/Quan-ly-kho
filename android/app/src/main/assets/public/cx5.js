@@ -1177,6 +1177,7 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
         source: isFor ? "CX1" : "LSC5",
         row: lotRow,
         lotRow: lotRow,
+        palletId: lot.palletId || "",
         msp: mspClean || cacheKey,
         ten: lot.ten || tenClean || "",
         cacheKey: cacheKey,
@@ -1202,6 +1203,7 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
             source: "LSC5",
             row: lotRow,
             lotRow: lotRow,
+            palletId: lot.palletId || "",
             bagRow: Number(b.row),
             bagCol: Number(b.col),
             msp: mspClean || cacheKey,
@@ -1429,8 +1431,8 @@ function taoMarkItemTuCandCX5_(cand) {
   const tenEl = typeof document !== "undefined" ? document.getElementById("cx5-ten") : null;
   const tenVal = (cand && cand.ten) || traTenQCTuMspCX5(cand && cand.msp) || (tenEl ? tenEl.value.trim() : "") || "";
   return cand.kind === "BAG"
-    ? { type: "BAG", source: cand.source, msp: cand.msp || "", ten: tenVal, cacheKey: cand.cacheKey || "", row: cand.lotRow, lotRow: cand.lotRow, bagRow: cand.bagRow, bagCol: cand.bagCol, bao: 1, kg: cand.kg, label: cand.label }
-    : { type: "LOT", source: cand.source, msp: cand.msp || "", ten: tenVal, cacheKey: cand.cacheKey || "", row: cand.row, lotRow: cand.row, bao: cand.bao, kg: cand.kg, label: cand.label };
+    ? { type: "BAG", source: cand.source, msp: cand.msp || "", ten: tenVal, cacheKey: cand.cacheKey || "", row: cand.lotRow, lotRow: cand.lotRow, palletId: cand.palletId || "", bagRow: cand.bagRow, bagCol: cand.bagCol, bao: 1, kg: cand.kg, label: cand.label }
+    : { type: "LOT", source: cand.source, msp: cand.msp || "", ten: tenVal, cacheKey: cand.cacheKey || "", row: cand.row, lotRow: cand.row, palletId: cand.palletId || "", bao: cand.bao, kg: cand.kg, label: cand.label };
 }
 
 function xepHangQuickMarkCX5_(candList, guiNgay) {
@@ -1626,8 +1628,8 @@ function timMarkTuDongKhiThemCX5(msp, vung, bao, kg) {
   // Chỉ gắn mark LSC5/CX1 khi người dùng CHỌN TRỰC TIẾP từ dropdown gợi ý Kg (nhập tay tuyệt đối không tự khớp)
   if (Math.abs(Number(c.kg) - kg) < 0.05 && Number(c.bao) === bao) {
     return c.kind === "BAG"
-      ? { type: "BAG", source: candSource, cacheKey: c.cacheKey || "", row: c.lotRow, lotRow: c.lotRow, bagRow: c.bagRow, bagCol: c.bagCol, bao: 1, kg: c.kg, label: c.label }
-      : { type: "LOT", source: candSource, cacheKey: c.cacheKey || "", row: c.row, lotRow: c.row, bao: c.bao, kg: c.kg, label: c.label };
+      ? { type: "BAG", source: candSource, cacheKey: c.cacheKey || "", row: c.lotRow, lotRow: c.lotRow, palletId: c.palletId || "", bagRow: c.bagRow, bagCol: c.bagCol, bao: 1, kg: c.kg, label: c.label }
+      : { type: "LOT", source: candSource, cacheKey: c.cacheKey || "", row: c.row, lotRow: c.row, palletId: c.palletId || "", bao: c.bao, kg: c.kg, label: c.label };
   }
   return null;
 }
