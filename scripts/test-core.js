@@ -2493,6 +2493,39 @@ test('Kiến trúc LSC5 29 cột (2026 & 2027): Mã Pallet A, W miễn nhiễm c
     const listAfterUp = tonAfterUp.itemsByMsp['1113000033'] || [];
     const found652 = listAfterUp.find(x => Math.abs(x.kg - 652.2) < 0.01);
     assert.ok(found652 && found652.bao === 10, label + ': pallet 10 bao 652.2kg (V="") PHẢI hiện đầy đủ ở Xuất kho dù có dòng W lệch trỏ vào!');
+
+    // 6) Ca thực tế 2026: Sheet 29 cột bị trống header AB2 ("") nhưng AB3:AB còn LotID & AC rỗng + dòng con ghép V="X" của lô ĐÃ XUẤT có nền vàng #fde68a
+    const hdr29MissingAB = ['','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Loại','Ngày','Loại','','',''];
+    const realCaseRows = [
+      hdr29MissingAB,
+      // row 3: dòng con ghép thật (V="X", cùng MSP)
+      ['','2026-12-10','1113000031','700/15B', 50, 51, '','','','','','','','','','','', 101,'', 2, 101,'X','','','','','','LOT_C3',''],
+      // row 4: dòng cha đã xuất hết (W="3", X="ĐÃ XUẤT")
+      ['','2026-12-16','1113000031','700/15B', 55, 56, '','','','','','','','','','','', 111,'', 4, 212,'','3','ĐÃ XUẤT','18/12/2026','Xuất SX','','LOT_P4','']
+    ];
+    const realCaseBgs = realCaseRows.map(() => new Array(29).fill('#ffffff'));
+    realCaseBgs[1][4] = '#fde68a'; // dòng con row 3 (E3) có nền vàng cứng
+    realCaseBgs[2][4] = '#fde68a'; // dòng cha row 4 (E4) có nền vàng cứng
+    const shReal = createMockGridSheet(realCaseRows, 29, [29], realCaseBgs);
+    sb.SpreadsheetApp = {
+      getActiveSpreadsheet: () => ({
+        getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh',
+        getSheetByName: n => (n === 'LSC5' ? shReal : null)
+      }),
+      flush: () => {},
+      newConditionalFormatRule: sb.SpreadsheetApp.newConditionalFormatRule
+    };
+    const realUpRes = sb.nangCapCauTrucLSC5();
+    assert.strictEqual(realUpRes.success, true, label + ': ca trống AB2 phải nâng cấp thành công');
+    assert.strictEqual(realUpRes.migratedCols, true, label + ': trống AB2 nhưng AB còn LotID & AC rỗng phải tự kích hoạt dời cột AB->AC');
+    assert.strictEqual(shReal._grid[1][28], 'LOT_C3', label + ': LotID dòng 3 phải dời sang AC');
+    assert.strictEqual(shReal._grid[2][28], 'LOT_P4', label + ': LotID dòng 4 phải dời sang AC');
+    assert.strictEqual(shReal._grid[1][27], '', label + ': AB dòng 3 phải sạch sau khi dời');
+    assert.strictEqual(shReal._grid[2][27], '', label + ': AB dòng 4 phải sạch sau khi dời');
+    assert.strictEqual(shReal._grid[2][22], 'P3', label + ': W="3" hợp lệ phải đổi sang P3');
+    assert.strictEqual(shReal._bgs[1][4], '#ffffff', label + ': nền vàng cứng E3 ở dòng con V="X" của lô ĐÃ XUẤT phải được dọn sạch');
+    assert.strictEqual(shReal._bgs[2][4], '#ffffff', label + ': nền vàng cứng E4 ở dòng cha ĐÃ XUẤT phải được dọn sạch');
+    assert.strictEqual(shReal._cfRules.length, 3, label + ': phải cài đủ 3 rule Conditional Formatting');
   }
 
   // Chạy toàn bộ bộ test trên CẢ bản 2026 (appscritp_cx5.txt) VÀ bản 2027 (logic 2027/gas/*.gs)

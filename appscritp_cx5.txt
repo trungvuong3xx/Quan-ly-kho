@@ -1298,11 +1298,37 @@ function damBaoCauTrucLSC5_(sh) {
       }
     }
 
-    const needsColMigration = (hAB.toUpperCase() === "LOTID" && hAC.toUpperCase() !== "LOTID");
+    let needsColMigration = (hAB.toUpperCase() === "LOTID" && hAC.toUpperCase() !== "LOTID");
 
     if (maxCols < LSC5_COL_LOT_ID && typeof sh.insertColumnsAfter === "function") {
       sh.insertColumnsAfter(maxCols, LSC5_COL_LOT_ID - maxCols);
       maxCols = LSC5_COL_LOT_ID;
+    }
+
+    // Dự phòng nếu tiêu đề AB2 bị trống/mất nhưng dữ liệu thực ở AB3:AB vẫn là LotID và AC3:AC đang rỗng
+    if (!needsColMigration && hAC.toUpperCase() !== "LOTID" && maxCols >= LSC5_COL_LOT_ID) {
+      const checkLastRow = sh.getLastRow();
+      if (checkLastRow >= 3) {
+        try {
+          const sampleAB_AC = sh.getRange(3, LSC5_COL_TON_CON_LAI, checkLastRow - 3 + 1, 2).getValues();
+          let hasAnyAC = false;
+          let hasLotLikeAB = false;
+          for (let i = 0; i < sampleAB_AC.length; i++) {
+            const vAB = sampleAB_AC[i][0] != null ? String(sampleAB_AC[i][0]).trim() : "";
+            const vAC = sampleAB_AC[i][1] != null ? String(sampleAB_AC[i][1]).trim() : "";
+            if (vAC) {
+              hasAnyAC = true;
+              break;
+            }
+            if (vAB && !/^\d+(\.\d+)?\(\d+\)$/.test(vAB)) {
+              hasLotLikeAB = true;
+            }
+          }
+          if (!hasAnyAC && hasLotLikeAB) {
+            needsColMigration = true;
+          }
+        } catch (eProbe) {}
+      }
     }
 
     if (needsColMigration) {
@@ -1612,9 +1638,19 @@ function nangCapCauTrucLSC5() {
           targetRng.setValues([[aaText, abText]]);
           conMigrated++;
           for (let r = b.rowDauTien; r <= b.rowCuoiCung; r++) rowsToClearBg.push(r);
+          if (Array.isArray(b.allBagCells)) {
+            b.allBagCells.forEach(function (c) {
+              if (c && c.row >= 3) rowsToClearBg.push(c.row);
+            });
+          }
         }
       } else if (b.trangThaiX === "ĐÃ XUẤT" || b.trangThaiX === "DA XUAT") {
         for (let r = b.rowDauTien; r <= b.rowCuoiCung; r++) rowsToClearBg.push(r);
+        if (Array.isArray(b.allBagCells)) {
+          b.allBagCells.forEach(function (c) {
+            if (c && c.row >= 3) rowsToClearBg.push(c.row);
+          });
+        }
       }
     }
 
