@@ -52,6 +52,61 @@ function tongHopBTP() {
   }
 }
 
+// Hàm nội bộ chạy tổng hợp tự động khi doPost đã giữ sẵn DocumentLock (không tự lấy/nhả lock)
+function chayTongHopBTPTuDong_(opts) {
+  opts = opts || {};
+  var ss = opts.ss || SpreadsheetApp.getActiveSpreadsheet();
+  var sheetTH = ss.getSheetByName("Tổng Hợp");
+  if (!sheetTH) {
+    sheetTH = ss.insertSheet("Tổng Hợp");
+  }
+
+  var ngayLoc = null;
+  if (opts.ngayLoc instanceof Date && !isNaN(opts.ngayLoc.getTime())) {
+    ngayLoc = new Date(opts.ngayLoc.getFullYear(), opts.ngayLoc.getMonth(), opts.ngayLoc.getDate());
+    sheetTH.getRange("C2").setValue(ngayLoc);
+  } else {
+    var valC2 = sheetTH.getRange("C2").getValue();
+    if (valC2 instanceof Date) {
+      ngayLoc = valC2;
+    } else if (valC2 && !isNaN(new Date(valC2).getTime())) {
+      ngayLoc = new Date(valC2);
+    }
+  }
+
+  var phienLoc = null;
+  if (opts.phienLoc !== undefined) {
+    if (opts.phienLoc !== null && opts.phienLoc !== "" && !isNaN(opts.phienLoc)) {
+      phienLoc = parseInt(opts.phienLoc, 10);
+      sheetTH.getRange("C3").setValue(phienLoc);
+    } else {
+      phienLoc = null;
+      sheetTH.getRange("C3").setValue("");
+    }
+  } else {
+    var valC3 = sheetTH.getRange("C3").getValue();
+    if (valC3 && !isNaN(valC3)) {
+      phienLoc = parseInt(valC3, 10);
+    }
+  }
+
+  // Ô C4 (Trạng thái vá): chỉ đọc, không ghi đè để người dùng linh hoạt chỉnh tay trên Sheet
+  var trangThaiVa = "chưa vá";
+  var valC4 = sheetTH.getRange("C4").getValue();
+  if (valC4 !== null && valC4 !== undefined && String(valC4).trim() !== "") {
+    trangThaiVa = String(valC4).trim();
+  }
+
+  var summary = tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa);
+  return {
+    ok: true,
+    rowCount: summary ? summary.rowCount : 0,
+    warningCount: summary ? summary.warningCount : 0,
+    ngay: ngayLoc ? Utilities.formatDate(ngayLoc, Session.getScriptTimeZone(), "yyyy-MM-dd") : "",
+    phien: phienLoc || ""
+  };
+}
+
 // Tách số mắt (sau chữ "x" thứ 2) và chiều dài từ chuỗi quy cách QC
 function tachSoMatVaChieuDaiQC(qcV) {
   var matVal = 0;
@@ -176,10 +231,10 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
     sheetTH = ss.insertSheet("Tổng Hợp");
   }
   
-  if (!sheetQR) return;
+  if (!sheetQR) return { rowCount: 0, warningCount: 0 };
   var fromRow = 5;
   var toRow = sheetQR.getLastRow();
-  if (toRow < 5) return;
+  if (toRow < 5) return { rowCount: 0, warningCount: 0 };
 
   var mapQC = {};
   if (sheetQC) {
@@ -259,11 +314,14 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
   }
 
   var numRows = toRow - fromRow + 1;
-  if (numRows <= 0) return;
+  if (numRows <= 0) return { rowCount: 0, warningCount: 0 };
 
   // Đọc 6 cột (A đến F) để lấy Cột D (Ngày) và Cột F (Phiên)
   var qrVals = sheetQR.getRange(fromRow, 1, numRows, 6).getValues();
   var gomData = {};
+  var locY = ngayLoc ? ngayLoc.getFullYear() : 0;
+  var locM = ngayLoc ? ngayLoc.getMonth() : 0;
+  var locD = ngayLoc ? ngayLoc.getDate() : 0;
 
   for (var j = 0; j < qrVals.length; j++) {
     var qrRow = qrVals[j];
@@ -272,9 +330,7 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
     if (ngayLoc) {
       var ngayCell = qrRow[3];
       if (!(ngayCell instanceof Date)) continue;
-      var ngayCellNorm = new Date(ngayCell.getFullYear(), ngayCell.getMonth(), ngayCell.getDate());
-      var ngayLocNorm = new Date(ngayLoc.getFullYear(), ngayLoc.getMonth(), ngayLoc.getDate());
-      if (ngayCellNorm.getTime() !== ngayLocNorm.getTime()) continue;
+      if (ngayCell.getFullYear() !== locY || ngayCell.getMonth() !== locM || ngayCell.getDate() !== locD) continue;
     }
 
     // 2. Lọc theo Phiên (Cột F - index 5) nếu ô C3 có chọn phiên
@@ -416,4 +472,6 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
       sheetTH.getRange(7 + idx, 1, 1, 12).setBackground("#fff2cc");
     });
   }
+
+  return { rowCount: rowsTongHop.length, warningCount: rowsCanhBao.length };
 }

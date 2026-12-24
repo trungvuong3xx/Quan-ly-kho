@@ -1152,7 +1152,7 @@ async function dongBoThietBiBTP(isSilent = false) {
   if (!isSilent) showCanhBaoBTP("Đang gửi " + pending.length + " bản ghi lên Sheet...", "info");
 
   try {
-    await guiLenSheetBTP(pending);
+    const resSync = await guiLenSheetBTP(pending);
 
     // CHỈ XÓA ĐÚNG CÁC BẢN GHI ĐÃ GỬI THÀNH CÔNG DỰA VÀO recordId HOẶC KHÓA DUY NHẤT
     const successKeys = new Set(pending.map(p => p.recordId || ((p.rawQR || p.id) + "_" + p.thoiGian)));
@@ -1161,7 +1161,20 @@ async function dongBoThietBiBTP(isSilent = false) {
     luuPendingBTP(remainingPending);
     danhDauDaGuiBTPTuPending_(pending);
 
-    if (!isSilent) showCanhBaoBTP("✅ Đã đồng bộ thành công " + pending.length + " bản ghi!", "success");
+    if (!isSilent) {
+      const thSync = resSync && resSync.autoTongHop;
+      if (thSync && thSync.ok === true && !thSync.skipped) {
+        if (thSync.warningCount > 0) {
+          showCanhBaoBTP("Đã đồng bộ " + pending.length + " bản ghi & tự động Tổng Hợp (" + (thSync.rowCount || 0) + " dòng — ⚠ " + thSync.warningCount + " dòng cảnh báo QC)!", "warning");
+        } else {
+          showCanhBaoBTP("Đã đồng bộ " + pending.length + " bản ghi & tự động Tổng Hợp (" + (thSync.rowCount || 0) + " dòng)!", "success");
+        }
+      } else if (thSync && thSync.ok === false) {
+        showCanhBaoBTP("Đã đồng bộ " + pending.length + " bản ghi lên QRBTP, nhưng Tổng Hợp tự động lỗi — bấm Tổng Hợp trên Sheet", "warning");
+      } else {
+        showCanhBaoBTP("✅ Đã đồng bộ thành công " + pending.length + " bản ghi!", "success");
+      }
+    }
   } catch (err) {
     if (!isSilent) showCanhBaoBTP("❌ Lỗi đồng bộ: " + (err.message || err), "error");
   } finally {
@@ -1172,7 +1185,7 @@ async function dongBoThietBiBTP(isSilent = false) {
 }
 window.dongBoThietBiBTP = dongBoThietBiBTP;
 
-// ── [TỐI ƯU MỤC 7.3]: Gửi lên Sheet qua APP_CONFIG.postGas (timeout 20s + appToken + requestId cố định) ──
+// ── [TỐI ƯU MỤC 7.3]: Gửi lên Sheet qua APP_CONFIG.postGas (timeout 30s + appToken + requestId cố định) ──
 async function guiLenSheetBTP(rows) {
   const firstRow = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
   const reqId = (firstRow && firstRow.requestId)
@@ -1183,25 +1196,26 @@ async function guiLenSheetBTP(rows) {
     json = await window.APP_CONFIG.postGas("BTP", {
       action: "luuBTP",
       requestId: reqId,
+      autoTongHop: true,
       data: rows
-    }, { timeoutMs: 20000 });
+    }, { timeoutMs: 30000 });
   } else {
     const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && window.APP_CONFIG.ENDPOINTS.BTP)
       || "https://script.google.com/macros/s/AKfycbxjnWLrJXZk1MJN4bSXdf72Wly7Of1Rc7iRtUNpcKk3iZDkxk-N1W7mE965tNMyhA9z1Q/exec";
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20000);
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
 
     let res;
     try {
       res = await fetch(URL_API, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "luuBTP", requestId: reqId, data: rows }),
+        body: JSON.stringify({ action: "luuBTP", requestId: reqId, autoTongHop: true, data: rows }),
         signal: controller.signal
       });
     } catch (fetchErr) {
       clearTimeout(timeoutId);
-      const errObj = new Error(fetchErr.name === 'AbortError' ? "Quá thời gian kết nối máy chủ (Timeout 20s)" : "Mất kết nối mạng hoặc máy chủ không phản hồi");
+      const errObj = new Error(fetchErr.name === 'AbortError' ? "Quá thời gian kết nối máy chủ (Timeout 30s)" : "Mất kết nối mạng hoặc máy chủ không phản hồi");
       errObj.isNetwork = true;
       throw errObj;
     }
@@ -1291,7 +1305,7 @@ async function guiDuLieuBTP() {
   });
 
   try {
-    await guiLenSheetBTP(rows);
+    const resGui = await guiLenSheetBTP(rows);
 
     moiBoSung.forEach(r => { r.daGui = true; });
     soLuongDaGuiHienTaiBTP = phienBTP.filter(r => r.daGui).length;
@@ -1299,7 +1313,18 @@ async function guiDuLieuBTP() {
     luuPhienDoDangBTPNgay();
     luuVaoLichSuBTP();
 
-    showCanhBaoBTP("Đã gửi thành công " + rows.length + " mã lên Sheet!", "success");
+    const thGui = resGui && resGui.autoTongHop;
+    if (thGui && thGui.ok === true && !thGui.skipped) {
+      if (thGui.warningCount > 0) {
+        showCanhBaoBTP("Đã gửi " + rows.length + " mã & tự động Tổng Hợp (" + (thGui.rowCount || 0) + " dòng — ⚠ " + thGui.warningCount + " dòng cảnh báo QC)!", "warning");
+      } else {
+        showCanhBaoBTP("Đã gửi " + rows.length + " mã & tự động Tổng Hợp (" + (thGui.rowCount || 0) + " dòng)!", "success");
+      }
+    } else if (thGui && thGui.ok === false) {
+      showCanhBaoBTP("Đã lưu " + rows.length + " mã lên QRBTP, nhưng Tổng Hợp tự động lỗi — bấm Tổng Hợp trên Sheet", "warning");
+    } else {
+      showCanhBaoBTP("Đã gửi thành công " + rows.length + " mã lên Sheet!", "success");
+    }
     if (btnGui) {
       btnGui.disabled = false;
       const daGuiHet = soLuongDaGuiHienTaiBTP >= phienBTP.length && phienBTP.length > 0;

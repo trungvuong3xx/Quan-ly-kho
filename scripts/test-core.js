@@ -2670,5 +2670,228 @@ test('Tìm kiếm CX5 (v2.86, 2026 & 2027): giữ query khi chạm lại ô, cap
   assert.ok(styleSrc.includes('.cx5-hl') && styleSrc.includes('.cx5-stock-tag') && styleSrc.includes('.cx5-dropdown-empty'), 'style.css thiếu style .cx5-hl / .cx5-stock-tag / .cx5-dropdown-empty');
 });
 
+// 37. Tự động Tổng Hợp BTP (Phương án A, v2.87): luuBTP tự cập nhật C2/C3 (giữ C4), gửi nối tiếp cộng gộp, cô lập lỗi & giữ nút thủ công
+test('BTP Auto Tổng Hợp (Phương án A, v2.87): luuBTP tự tổng hợp, giữ C4, không lồng Lock, gửi nối tiếp, cô lập lỗi & giữ nút thủ công', () => {
+  const btpPostSrc = fs.readFileSync(path.join(ROOT, 'dopostbtp.txt'), 'utf8');
+  const btpThSrc = fs.readFileSync(path.join(ROOT, 'appscript_btp.txt'), 'utf8');
+  const btpJsSrc = fs.readFileSync(path.join(ROOT, 'btp.js'), 'utf8');
+
+  // 7) Kiểm tra tĩnh phía PWA btp.js
+  assert.ok(btpJsSrc.includes('autoTongHop: true'), 'btp.js phải gửi autoTongHop: true');
+  assert.ok(btpJsSrc.includes('timeoutMs: 30000') && btpJsSrc.includes('controller.abort(), 30000'), 'btp.js phải nâng timeout lên 30s');
+  assert.ok(btpJsSrc.includes('resGui && resGui.autoTongHop') && btpJsSrc.includes('resSync && resSync.autoTongHop'), 'btp.js phải đọc phản hồi autoTongHop ở cả guiDuLieuBTP và dongBoThietBiBTP');
+
+  // Dựng mock Google Sheets giống file BTP thực tế
+  const pad2 = n => String(n).padStart(2, '0');
+  const qrData = []; // 0-based tương ứng từ dòng 5 trở đi
+  const qcRow2 = new Array(30).fill('');
+  qcRow2[0] = 'EM260936'; qcRow2[9] = '1113200621'; qcRow2[21] = '380/30BX x 25mm x 960 x 345'; qcRow2[26] = 60;
+  const qcRow3 = new Array(30).fill('');
+  qcRow3[0] = 'EM260936'; qcRow3[9] = '1113200621'; qcRow3[21] = '380/30BX x 25mm x 320 x 345'; qcRow3[26] = 20;
+  const qcRows = [qcRow2, qcRow3];
+
+  const thCells = { C2: new Date(2026, 11, 20), C3: 1, C4: 'vá rồi' };
+  let thRows = []; // dữ liệu từ dòng 7 trở đi
+  let thClearCalls = 0;
+  let c2NumberFormatCalls = 0;
+  let throwOnAutoTH = false;
+  let lockStats = { wait: 0, try: 0, release: 0 };
+  const cacheMap = new Map();
+  let flushCalls = 0;
+
+  const mockQR = {
+    getLastRow: () => 4 + qrData.length,
+    getRange: (r, c, nr, nc) => ({
+      getValues: () => {
+        const out = [];
+        for (let i = 0; i < nr; i++) {
+          const row = qrData[r - 5 + i] || [];
+          out.push(Array.from({ length: nc }, (_, j) => row[c - 1 + j] !== undefined ? row[c - 1 + j] : ''));
+        }
+        return out;
+      },
+      setValues: vals => {
+        vals.forEach((v, i) => {
+          const idx = r - 5 + i;
+          qrData[idx] = qrData[idx] ? qrData[idx].slice() : [];
+          for (let j = 0; j < v.length; j++) qrData[idx][c - 1 + j] = v[j];
+        });
+      },
+      setNumberFormat: () => {}
+    })
+  };
+
+  const mockQC = {
+    getLastRow: () => 1 + qcRows.length,
+    getRange: (r, c, nr, nc) => ({
+      getValues: () => {
+        const out = [];
+        for (let i = 0; i < nr; i++) {
+          const row = qcRows[r - 2 + i] || [];
+          out.push(Array.from({ length: nc }, (_, j) => row[c - 1 + j] !== undefined ? row[c - 1 + j] : ''));
+        }
+        return out;
+      }
+    })
+  };
+
+  const mockTH = {
+    getLastRow: () => 6 + thRows.length,
+    getRange: (a1OrRow, c, nr, nc) => {
+      if (throwOnAutoTH) throw new Error('TH_BOOM');
+      if (typeof a1OrRow === 'string') {
+        const key = a1OrRow;
+        return {
+          getValue: () => thCells[key],
+          setValue: v => { thCells[key] = v; },
+          setNumberFormat: () => { if (key === 'C2') c2NumberFormatCalls++; }
+        };
+      }
+      return {
+        clearContent: () => { thClearCalls++; thRows = []; },
+        setBackground: () => {},
+        setValues: vals => {
+          vals.forEach((v, i) => {
+            thRows[a1OrRow - 7 + i] = v.slice();
+          });
+        }
+      };
+    }
+  };
+
+  const mockSS = {
+    getSheetByName: name => name === 'QRBTP' ? mockQR : (name === 'QC' ? mockQC : (name === 'Tổng Hợp' ? mockTH : null)),
+    getActiveSheet: () => mockQR,
+    insertSheet: () => mockTH
+  };
+
+  const gasSb = {
+    Date, Math, Object, Array, String, Number, JSON, RegExp, Error, parseInt, parseFloat, isNaN,
+    SpreadsheetApp: { getActiveSpreadsheet: () => mockSS, flush: () => { flushCalls++; } },
+    LockService: {
+      getDocumentLock: () => ({
+        waitLock: () => { lockStats.wait++; },
+        tryLock: () => { lockStats.try++; return true; },
+        releaseLock: () => { lockStats.release++; }
+      })
+    },
+    CacheService: { getScriptCache: () => ({ get: k => cacheMap.get(k) || null, put: (k, v) => cacheMap.set(k, v) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
+    Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' },
+    Utilities: {
+      formatDate: (d, tz, fmt) => {
+        if (fmt === 'yyyy-MM-dd') return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+        if (fmt === 'HH:mm:ss') return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+        return d.toISOString();
+      }
+    },
+    ContentService: {
+      MimeType: { JSON: 'application/json' },
+      createTextOutput: str => ({ setMimeType: () => ({ getContent: () => str }), getContent: () => str })
+    }
+  };
+
+  vm.runInNewContext(btpPostSrc + '\n' + btpThSrc, gasSb);
+
+  const post = payload => JSON.parse(gasSb.doPost({ postData: { contents: JSON.stringify(payload) } }).getContent());
+
+  // 1) Luồng chuẩn: 1 ngày, 1 phiên (2 mã: 1 tấm nguyên 960 + 1 kiện lẻ 320)
+  const r1 = post({
+    action: 'luuBTP',
+    requestId: 'req_btp_1',
+    autoTongHop: true,
+    data: [
+      { rawQR: '1AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:01:00.000Z' },
+      { rawQR: '2AEM260936-320', msp: 'EM260936', kg: 320, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:01:05.000Z' }
+    ]
+  });
+  assert.strictEqual(r1.success, true);
+  assert.strictEqual(r1.count, 2);
+  assert.ok(r1.autoTongHop && r1.autoTongHop.ok === true, 'Phải tự động tổng hợp thành công');
+  assert.strictEqual(r1.autoTongHop.rowCount, 2, 'Phải có 2 dòng (1 tấm nguyên + 1 kiện lẻ)');
+  assert.ok(thCells.C2 instanceof Date && thCells.C2.getFullYear() === 2026 && thCells.C2.getMonth() === 11 && thCells.C2.getDate() === 24, 'C2 phải cập nhật thành Date 2026-12-24');
+  assert.strictEqual(c2NumberFormatCalls, 0, 'KHÔNG được gọi setNumberFormat đè lên ô C2');
+  assert.strictEqual(thCells.C3, 2, 'C3 phải cập nhật sang phiên 2');
+  assert.strictEqual(thCells.C4, 'vá rồi', 'C4 phải được giữ nguyên "vá rồi"');
+  assert.ok(String(thRows[0][9]).includes('vá rồi') && String(thRows[1][9]).includes('vá rồi'), 'Cột J phải dùng trạng thái vá từ C4');
+  assert.strictEqual(lockStats.wait, 1);
+  assert.strictEqual(lockStats.release, 1, 'DocumentLock chỉ được release đúng 1 lần (không nhả khóa lồng nhau)');
+  assert.strictEqual(lockStats.try, 0, 'doPost không được gọi tongHopBTP() có lock lồng nhau');
+
+  // 2) Gửi nối tiếp cùng ngày & phiên -> tự cộng gộp đủ 3 mã (2 cũ + 1 mới)
+  const r2 = post({
+    action: 'luuBTP',
+    requestId: 'req_btp_2',
+    autoTongHop: true,
+    data: [
+      { rawQR: '3AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:02:00.000Z' }
+    ]
+  });
+  assert.strictEqual(r2.success, true);
+  assert.strictEqual(r2.count, 1);
+  assert.strictEqual(qrData.length, 3, 'QRBTP phải nối tiếp đủ 3 dòng');
+  assert.strictEqual(thRows[0][5], 2, 'Tổng Hợp phải cộng gộp 2 tấm nguyên (1 cũ + 1 mới)');
+  assert.strictEqual(thRows[1][9], '260936 vá rồi 1k 320md', 'Kiện lẻ cũ vẫn phải còn nguyên');
+
+  // 3) Chống ghi đè khi toàn bộ mã trùng (requestId khác)
+  const prevClearCalls = thClearCalls;
+  const rDup = post({
+    action: 'luuBTP',
+    requestId: 'req_btp_dup',
+    autoTongHop: true,
+    data: [
+      { rawQR: '3AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:02:00.000Z' }
+    ]
+  });
+  assert.strictEqual(rDup.success, true);
+  assert.strictEqual(rDup.count, 0);
+  assert.strictEqual(rDup.skipped, 1);
+  assert.strictEqual(rDup.autoTongHop.skipped, true, 'Không có dòng mới thì phải skip tổng hợp');
+  assert.strictEqual(thClearCalls, prevClearCalls, 'Toàn bộ mã trùng không được xóa/ghi đè Tổng Hợp');
+
+  // 4) Đồng bộ bù nhiều phiên cùng ngày -> C3 xóa trống và gộp cả 2 phiên
+  const rMulti = post({
+    action: 'luuBTP',
+    requestId: 'req_btp_multi',
+    autoTongHop: true,
+    data: [
+      { rawQR: '4AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 1, thoiGian: '2026-12-24T03:00:00.000Z' },
+      { rawQR: '5AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:05:00.000Z' }
+    ]
+  });
+  assert.strictEqual(rMulti.success, true);
+  assert.strictEqual(thCells.C3, '', 'Lô nhiều phiên cùng ngày phải xóa trống C3 để gộp cả ngày');
+  assert.strictEqual(thRows[0][5], 4, 'Phải gộp đủ 4 tấm nguyên của cả phiên 1 và phiên 2');
+
+  // 5) Cô lập lỗi: lỗi ở sheet Tổng Hợp KHÔNG làm fail lưu QRBTP
+  throwOnAutoTH = true;
+  const rErr = post({
+    action: 'luuBTP',
+    requestId: 'req_btp_err',
+    autoTongHop: true,
+    data: [
+      { rawQR: '6AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:10:00.000Z' }
+    ]
+  });
+  throwOnAutoTH = false;
+  assert.strictEqual(rErr.success, true, 'Lỗi Tổng Hợp không được làm fail success của luuBTP');
+  assert.strictEqual(rErr.count, 1);
+  assert.strictEqual(rErr.autoTongHop.ok, false, 'autoTongHop.ok phải là false khi Tổng Hợp lỗi');
+  assert.strictEqual(qrData.length, 6, 'Dòng mới vẫn phải được ghi vào QRBTP');
+
+  // 6) Nút thủ công tongHopBTP() vẫn hoạt động độc lập theo C2/C3/C4 và giữ DocumentLock
+  thCells.C2 = new Date(2026, 11, 24);
+  thCells.C3 = 1;
+  thCells.C4 = 'chưa vá';
+  const prevTry = lockStats.try;
+  const prevRel = lockStats.release;
+  gasSb.tongHopBTP();
+  assert.strictEqual(lockStats.try, prevTry + 1, 'tongHopBTP thủ công phải lấy DocumentLock');
+  assert.strictEqual(lockStats.release, prevRel + 1, 'tongHopBTP thủ công phải nhả DocumentLock');
+  assert.strictEqual(thRows.length, 1, 'Lọc thủ công phiên 1 phải chỉ ra 1 nhóm');
+  assert.strictEqual(thRows[0][5], 1, 'Phiên 1 chỉ có 1 tấm nguyên');
+  assert.ok(String(thRows[0][9]).includes('chưa vá'), 'Lọc thủ công phải tôn trọng C4 = "chưa vá"');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

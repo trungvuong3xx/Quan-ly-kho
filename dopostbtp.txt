@@ -81,6 +81,9 @@ function doPost(e) {
 
         var rowsToAppend = [];
         var skippedCount = 0;
+        var maxNgayStr = "";
+        var maxNgayDate = null;
+        var phienSetByNgay = {};
         for (var i = 0; i < data.length; i++) {
           var item = data[i];
           if (!item) continue;
@@ -128,6 +131,13 @@ function doPost(e) {
             thoiGianStr,   // Cột E: Thời gian dạng "HH:mm:ss" (VD: 17:38:51)
             phienVal       // Cột F: Phiên
           ]);
+
+          if (!maxNgayStr || ngayStr > maxNgayStr) {
+            maxNgayStr = ngayStr;
+            maxNgayDate = ngayDate;
+          }
+          if (!phienSetByNgay[ngayStr]) phienSetByNgay[ngayStr] = {};
+          phienSetByNgay[ngayStr][phienVal] = true;
         }
         
         if (rowsToAppend.length > 0) {
@@ -143,7 +153,37 @@ function doPost(e) {
           SpreadsheetApp.flush();
         }
         
-        var respJson = JSON.stringify({ success: true, count: rowsToAppend.length, skipped: skippedCount });
+        var autoTongHop = null;
+        if (rowsToAppend.length > 0 && contents.autoTongHop !== false) {
+          var phienKeys = (maxNgayStr && phienSetByNgay[maxNgayStr]) ? Object.keys(phienSetByNgay[maxNgayStr]) : [];
+          var targetPhienVal = (phienKeys.length === 1) ? parseInt(phienKeys[0], 10) : null;
+          if (typeof chayTongHopBTPTuDong_ === "function") {
+            try {
+              autoTongHop = chayTongHopBTPTuDong_({
+                ss: ss,
+                ngayLoc: maxNgayDate,
+                phienLoc: targetPhienVal
+              });
+              SpreadsheetApp.flush();
+            } catch (errTH) {
+              autoTongHop = {
+                ok: false,
+                error: (errTH && errTH.message) ? errTH.message : String(errTH)
+              };
+            }
+          } else {
+            autoTongHop = {
+              ok: false,
+              error: "Chưa có hàm chayTongHopBTPTuDong_ trong dự án Apps Script"
+            };
+          }
+        } else if (rowsToAppend.length === 0) {
+          autoTongHop = { ok: true, skipped: true };
+        }
+
+        var respObj = { success: true, count: rowsToAppend.length, skipped: skippedCount };
+        if (autoTongHop) respObj.autoTongHop = autoTongHop;
+        var respJson = JSON.stringify(respObj);
         if (reqId && cache) {
           try { cache.put(reqId, respJson, 600); } catch (ePut) {}
         }
