@@ -2,28 +2,25 @@ function chayTongHopBTP() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheetTH = ss.getSheetByName("Tổng Hợp");
 
-  var ngayLoc = null;   // null = lấy tất cả ngày
-  var phienLoc = null;  // null = lấy tất cả phiên
-  var trangThaiVa = "chưa vá"; // Mặc định nếu ô C4 để trống
+  var ngayLoc = null;
+  var phienLoc = null;
+  var trangThaiVa = "chưa vá";
 
   if (sheetTH) {
     var valC2 = sheetTH.getRange("C2").getValue();
     var valC3 = sheetTH.getRange("C3").getValue();
     var valC4 = sheetTH.getRange("C4").getValue();
 
-    // Ô C2: Ngày cần tổng hợp (dạng Date hoặc text)
     if (valC2 instanceof Date) {
       ngayLoc = valC2;
     } else if (valC2 && !isNaN(new Date(valC2).getTime())) {
       ngayLoc = new Date(valC2);
     }
 
-    // Ô C3: Phiên quét (1, 2, 3, 4, 5...). Để trống = lấy tất cả phiên
     if (valC3 && !isNaN(valC3)) {
       phienLoc = parseInt(valC3, 10);
     }
 
-    // Ô C4: Trạng thái vá (VD: "chưa vá", "vá rồi"...)
     if (valC4 !== null && valC4 !== undefined && String(valC4).trim() !== "") {
       trangThaiVa = String(valC4).trim();
     }
@@ -52,7 +49,6 @@ function tongHopBTP() {
   }
 }
 
-// Hàm nội bộ chạy tổng hợp tự động khi doPost đã giữ sẵn DocumentLock (không tự lấy/nhả lock)
 function chayTongHopBTPTuDong_(opts) {
   opts = opts || {};
   var ss = opts.ss || SpreadsheetApp.getActiveSpreadsheet();
@@ -90,7 +86,6 @@ function chayTongHopBTPTuDong_(opts) {
     }
   }
 
-  // Ô C4 (Trạng thái vá): chỉ đọc, không ghi đè để người dùng linh hoạt chỉnh tay trên Sheet
   var trangThaiVa = "chưa vá";
   var valC4 = sheetTH.getRange("C4").getValue();
   if (valC4 !== null && valC4 !== undefined && String(valC4).trim() !== "") {
@@ -107,19 +102,18 @@ function chayTongHopBTPTuDong_(opts) {
   };
 }
 
-// Tách số mắt (sau chữ "x" thứ 2) và chiều dài từ chuỗi quy cách QC
 function tachSoMatVaChieuDaiQC(qcV) {
   var matVal = 0;
   var daiVal = 0;
   if (!qcV) return { mat: 0, dai: 0 };
-  
+
   var partsQC = String(qcV).trim().split(/\s+[xX]\s+/);
   if (partsQC.length < 3) {
     partsQC = String(qcV).trim().split(/\s*[xX]\s*/);
   }
 
   if (partsQC.length >= 3) {
-    // Lấy phần sau chữ "x" thứ 2 (số mắt / số kèo MD)
+
     var valStr = partsQC[2].replace(/[^0-9\.]/g, "");
     matVal = parseFloat(valStr) || 0;
   } else {
@@ -130,7 +124,7 @@ function tachSoMatVaChieuDaiQC(qcV) {
   }
 
   if (partsQC.length >= 4) {
-    // Lấy phần sau chữ "x" thứ 3 (chiều dài)
+
     var daiStr = partsQC[3].replace(/[^0-9\.]/g, "");
     daiVal = parseFloat(daiStr) || 0;
   }
@@ -138,7 +132,6 @@ function tachSoMatVaChieuDaiQC(qcV) {
   return { mat: matVal, dai: daiVal };
 }
 
-// Tìm đúng quy cách TẤM NGUYÊN phù hợp dựa trên mã EM và số kèo (so thêm chiều dài sau chữ "x" thứ 3)
 function timInfoQCBTP(mapQC, maEM, soKeo) {
   var key = String(maEM || "").trim().toUpperCase();
   var qcEntry = mapQC[key];
@@ -146,7 +139,6 @@ function timInfoQCBTP(mapQC, maEM, soKeo) {
 
   var targetSoKeo = parseFloat(soKeo) || 0;
 
-  // 1. Kiểm tra xem soKeo tương ứng với dòng nào trong QC để tìm ra CHIỀU DÀI (sau chữ "x" thứ 3)
   var matchedRow = null;
   if (targetSoKeo > 0 && qcEntry.rowByMat && qcEntry.rowByMat[targetSoKeo]) {
     matchedRow = qcEntry.rowByMat[targetSoKeo];
@@ -159,11 +151,6 @@ function timInfoQCBTP(mapQC, maEM, soKeo) {
     }
   }
 
-  // 2. Nếu tìm được dòng tương ứng với soKeo:
-  // Lấy TẤM NGUYÊN có CÙNG CHIỀU DÀI (sau chữ "x" thứ 3) với dòng đó!
-  // (Ví dụ: kiện lẻ 320md dài 505 sẽ lấy tấm nguyên 960md dài 505)
-  // (Ví dụ: kiện lẻ 125md dài 1201 sẽ lấy tấm nguyên 250md dài 1201)
-  // (Ví dụ: tem 200md dài 1080 sẽ lấy dòng 200md dài 1080 vì chiều dài 1080 không có dòng nào lớn hơn)
   if (matchedRow) {
     var keyDai = String(matchedRow.dai);
     if (qcEntry.nguyenTamByDai && qcEntry.nguyenTamByDai[keyDai]) {
@@ -171,8 +158,6 @@ function timInfoQCBTP(mapQC, maEM, soKeo) {
     }
   }
 
-  // 3. Nếu soKeo là kiện lẻ không có trong QC (ví dụ kiện lẻ bất kỳ):
-  // Tìm tấm nguyên có mat >= soKeo nhỏ nhất
   if (targetSoKeo > 0 && qcEntry.rows && qcEntry.rows.length > 0) {
     var bestMatch = null;
     for (var r = 0; r < qcEntry.rows.length; r++) {
@@ -192,7 +177,6 @@ function timInfoQCBTP(mapQC, maEM, soKeo) {
     }
   }
 
-  // 4. Fallback: trả về dòng mặc định / lớn nhất của mã EM
   return {
     maEM: qcEntry.maEM,
     mspERP: qcEntry.mspERP,
@@ -202,7 +186,6 @@ function timInfoQCBTP(mapQC, maEM, soKeo) {
   };
 }
 
-// Tạo text cảnh báo cho cột L: số kèo trên tem không khớp dòng nào trong QC
 function taoTextCanhBao(canhBaoObj, qcEntry) {
   var keys = Object.keys(canhBaoObj);
   if (keys.length === 0) return "";
@@ -230,7 +213,7 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
   if (!sheetTH) {
     sheetTH = ss.insertSheet("Tổng Hợp");
   }
-  
+
   if (!sheetQR) return { rowCount: 0, warningCount: 0 };
   var fromRow = 5;
   var toRow = sheetQR.getLastRow();
@@ -263,10 +246,9 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
             kgAA: kgAA,
             matMax: matVal,
             rows: [],
-            // Map theo chiều dài (sau chữ "x" thứ 3): key = daiVal
-            // Lưu dòng có số mắt (sau chữ "x" thứ 2) LỚN NHẤT trong cùng chiều dài -> TẤM NGUYÊN
+
             nguyenTamByDai: {},
-            // Map theo số mắt trực tiếp để tra chiều dài
+
             rowByMat: {}
           };
         }
@@ -287,7 +269,6 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
           }
         }
 
-        // Xác định TẤM NGUYÊN cho từng chiều dài (dòng có mat lớn nhất trong cùng chiều dài dai)
         var keyDai = String(daiVal);
         if (!mapQC[maEM].nguyenTamByDai[keyDai]) {
           mapQC[maEM].nguyenTamByDai[keyDai] = rowItem;
@@ -300,7 +281,6 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
           }
         }
 
-        // Dòng mặc định / lớn nhất toàn đơn
         if (matVal > mapQC[maEM].matMax) {
           mapQC[maEM].matMax = matVal;
           if (qcV) mapQC[maEM].qcV = qcV;
@@ -316,7 +296,6 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
   var numRows = toRow - fromRow + 1;
   if (numRows <= 0) return { rowCount: 0, warningCount: 0 };
 
-  // Đọc 6 cột (A đến F) để lấy Cột D (Ngày) và Cột F (Phiên)
   var qrVals = sheetQR.getRange(fromRow, 1, numRows, 6).getValues();
   var gomData = {};
   var locY = ngayLoc ? ngayLoc.getFullYear() : 0;
@@ -326,14 +305,12 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
   for (var j = 0; j < qrVals.length; j++) {
     var qrRow = qrVals[j];
 
-    // 1. Lọc theo Ngày (Cột D - index 3) nếu ô C2 có chọn ngày
     if (ngayLoc) {
       var ngayCell = qrRow[3];
       if (!(ngayCell instanceof Date)) continue;
       if (ngayCell.getFullYear() !== locY || ngayCell.getMonth() !== locM || ngayCell.getDate() !== locD) continue;
     }
 
-    // 2. Lọc theo Phiên (Cột F - index 5) nếu ô C3 có chọn phiên
     if (phienLoc) {
       var phienRow = parseInt(qrRow[5], 10) || 1;
       if (phienRow !== phienLoc) continue;
@@ -343,7 +320,6 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
     var soKeo = parseFloat(qrRow[2]) || 0;
     if (!maEM || soKeo <= 0) continue;
 
-    // Tìm quy cách QC tương ứng dựa trên maEM và soKeo (sau dấu "-")
     var infoQC = timInfoQCBTP(mapQC, maEM, soKeo) || {};
     var matTam = infoQC.mat || 960;
     var isNguyenTam = (soKeo >= matTam && matTam > 0) || (soKeo === 960);
@@ -351,7 +327,7 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
     var qcV = infoQC.qcV || "";
     var mspERP = infoQC.mspERP || maEM;
     var kgAA = infoQC.kgAA || 0;
-    // Khóa nhóm phân biệt theo cả mã EM và quy cách để tách riêng các quy cách khác nhau
+
     var groupKey = maEM + "__" + (qcV || matTam);
 
     if (!gomData[groupKey]) {
@@ -366,12 +342,11 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
         nguyenTamSize: matTam,
         kienMap: {},
         tongKienEyes: 0,
-        canhBaoLe: {},      // số kèo kiện lẻ không khớp QC
-        canhBaoNguyen: {}   // số kèo tấm nguyên không khớp QC
+        canhBaoLe: {},
+        canhBaoNguyen: {}
       };
     }
 
-    // Số kèo không khớp dòng nào trong QC (dung sai < 1 cho các mã có số lẻ như 150.5, 600.5)
     var qcE = mapQC[maEM];
     var coKhopQC = false;
     if (qcE && qcE.rows) {
@@ -417,7 +392,6 @@ function tongHopBTPSheet(ngayLoc, phienLoc, trangThaiVa) {
     var matTam = item.matTam || item.nguyenTamSize || 960;
     var maSoDonOnly = maEM.replace(/^EM/i, "");
 
-    // Kiểm tra đơn này có CẢ tấm hoàn chỉnh VÀ kiện lẻ không
     var coNguyenTam = item.nguyenTamCount > 0;
     var soKeoKeys = Object.keys(item.kienMap).sort(function(a, b) {
       return (parseFloat(b) || 0) - (parseFloat(a) || 0);

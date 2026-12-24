@@ -1,14 +1,7 @@
-/**
- * ===================================================================
- * SERVER WEB APP: Nhận dữ liệu BTP, định dạng Giờ chuẩn & Chống trùng
- * Kèm API lấy danh sách QC tính KG tự động cho Bảng Tổng Hợp
- * ===================================================================
- */
-
 function kiemTraTokenTuyChonBTP_(contents) {
   try {
     var requiredToken = PropertiesService.getScriptProperties().getProperty("APP_API_TOKEN");
-    if (!requiredToken) return true; // Tương thích ngược: chưa cấu hình token thì cho qua
+    if (!requiredToken) return true;
     return contents && contents.appToken === requiredToken;
   } catch (e) {
     return true;
@@ -27,8 +20,7 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
     var action = contents.action;
-    
-    // 1. LƯU DỮ LIỆU QUÉT BTP TỪ THIẾT BỊ (bọc LockService + Idempotency trong lock)
+
     if (action === "luuBTP") {
       var data = contents.data || [];
       if (!Array.isArray(data) || data.length === 0) {
@@ -55,24 +47,23 @@ function doPost(e) {
         var sheet = ss.getSheetByName("QRBTP") || ss.getActiveSheet();
         var lastRow = sheet.getLastRow();
         var tz = Session.getScriptTimeZone();
-        
-        // 1. Đọc tối đa 500 dòng gần nhất để kiểm tra chống trùng lặp (kèm cả Ngày + Giờ)
+
         var existingKeys = {};
         if (lastRow >= 5) {
           var startCheckRow = Math.max(5, lastRow - 500);
           var checkCount = lastRow - startCheckRow + 1;
           var existingVals = sheet.getRange(startCheckRow, 1, checkCount, 5).getValues();
-          
+
           for (var k = 0; k < existingVals.length; k++) {
             var exRow = existingVals[k];
             var exID = String(exRow[0] || "").trim();
             var exDate = exRow[3] instanceof Date
               ? Utilities.formatDate(exRow[3], tz, "yyyy-MM-dd")
               : String(exRow[3] || "").trim();
-            var exTime = exRow[4] instanceof Date 
-              ? Utilities.formatDate(exRow[4], tz, "HH:mm:ss") 
+            var exTime = exRow[4] instanceof Date
+              ? Utilities.formatDate(exRow[4], tz, "HH:mm:ss")
               : String(exRow[4] || "").trim();
-            
+
             if (exID) {
               existingKeys[exID + "|" + exDate + "|" + exTime] = true;
             }
@@ -90,7 +81,6 @@ function doPost(e) {
           var rawID = String(item.rawQR || item.id || "").trim();
           if (!rawID) continue;
 
-          // Cột D (4): Ngày -> Date Object
           var ngayDate;
           if (item.ngay) {
             var p = String(item.ngay).split("-");
@@ -105,31 +95,28 @@ function doPost(e) {
           if (isNaN(ngayDate.getTime())) ngayDate = new Date();
           var ngayStr = Utilities.formatDate(ngayDate, tz, "yyyy-MM-dd");
 
-          // Cột E (5): Thời gian -> Chuỗi giờ chuẩn "HH:mm:ss" (VD: "17:38:51")
           var thoiGianDate = item.thoiGian ? new Date(item.thoiGian) : new Date();
           if (isNaN(thoiGianDate.getTime())) thoiGianDate = new Date();
-          
+
           var thoiGianStr = Utilities.formatDate(thoiGianDate, tz, "HH:mm:ss");
 
-          // Key chống trùng lặp bao gồm ID + Ngày + Giờ
           var key = rawID + "|" + ngayStr + "|" + thoiGianStr;
 
           if (existingKeys[key]) {
             skippedCount++;
-            continue; // ĐÃ CÓ TRÊN SHEET -> BỎ QUA BẢN GHI TRÙNG
+            continue;
           }
           existingKeys[key] = true;
 
-          // Cột F (6): Số phiên (1..5)
           var phienVal = item.phien ? parseInt(item.phien, 10) : 1;
 
           rowsToAppend.push([
-            rawID,         // Cột A: ID
-            item.msp || "",// Cột B: Đơn
-            item.kg || 0,  // Cột C: Loại
-            ngayDate,      // Cột D: Ngày
-            thoiGianStr,   // Cột E: Thời gian dạng "HH:mm:ss" (VD: 17:38:51)
-            phienVal       // Cột F: Phiên
+            rawID,
+            item.msp || "",
+            item.kg || 0,
+            ngayDate,
+            thoiGianStr,
+            phienVal
           ]);
 
           if (!maxNgayStr || ngayStr > maxNgayStr) {
@@ -139,20 +126,18 @@ function doPost(e) {
           if (!phienSetByNgay[ngayStr]) phienSetByNgay[ngayStr] = {};
           phienSetByNgay[ngayStr][phienVal] = true;
         }
-        
+
         if (rowsToAppend.length > 0) {
           var startRow = lastRow < 4 ? 5 : lastRow + 1;
           var numRows = rowsToAppend.length;
 
-          // Ghi dữ liệu
           sheet.getRange(startRow, 1, numRows, 6).setValues(rowsToAppend);
 
-          // Định dạng hiển thị Cột D (Ngày) và Cột E (Giờ hh:mm:ss)
           sheet.getRange(startRow, 4, numRows, 1).setNumberFormat("yyyy-MM-dd");
           sheet.getRange(startRow, 5, numRows, 1).setNumberFormat("hh:mm:ss");
           SpreadsheetApp.flush();
         }
-        
+
         var autoTongHop = null;
         if (rowsToAppend.length > 0 && contents.autoTongHop !== false) {
           var phienKeys = (maxNgayStr && phienSetByNgay[maxNgayStr]) ? Object.keys(phienSetByNgay[maxNgayStr]) : [];
@@ -193,8 +178,7 @@ function doPost(e) {
         try { lock.releaseLock(); } catch (eLock) {}
       }
     }
-    
-    // 2. LẤY DANH MỤC QC ĐỂ TÍNH KG TRÊN BẢNG TỔNG HỢP
+
     else if (action === "layDanhSachQCBTP" || action === "layDanhSachQC") {
       var ssQC = SpreadsheetApp.getActiveSpreadsheet();
       var sheetQC = ssQC.getSheetByName("QC");
@@ -237,12 +221,11 @@ function doPost(e) {
   }
 }
 
-// Hàm phụ trợ tách số mắt và chiều dài từ chuỗi quy cách QC (tên riêng tránh trùng với file tổng hợp)
 function tachSoMatVaChieuDaiQC_DoPost(qcV) {
   var matVal = 0;
   var daiVal = 0;
   if (!qcV) return { mat: 0, dai: 0 };
-  
+
   var partsQC = String(qcV).trim().split(/\s+[xX]\s+/);
   if (partsQC.length < 3) {
     partsQC = String(qcV).trim().split(/\s*[xX]\s*/);
