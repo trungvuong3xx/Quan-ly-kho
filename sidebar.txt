@@ -1270,13 +1270,13 @@
 
         const ngayNgan = lot.ngayNgan || '';
         const ngayNum = this.parseNgayNum(lot.ngay);
-        const loaiNhap = String(lot.loaiNhap || (entry.isX1 ? 'Nhập X1' : 'Nhập Trả Dệt')).trim();
+        const loaiNhap = String(lot.loaiNhap || 'Chỉ X1').trim();
         const lotLabel = effKg + '(' + effBao + ')' + (ngayNgan ? ' ' + ngayNgan : '');
 
         if (!q || String(effKg).includes(q) || lotLabel.toLowerCase().includes(q) || loaiNhap.toLowerCase().includes(q)) {
           lotCandidates.push({
             key: 'LSCX_L_' + lotRow,
-            kind: 'LOT', source: 'LSCX', loaiNhap: loaiNhap, vung: entry.isX1 ? 'X1' : 'X5',
+            kind: 'LOT', source: 'CX1', loaiNhap: loaiNhap, vung: entry.isX1 ? 'X1' : 'X5',
             row: lotRow, lotRow: lotRow,
             msp: mspClean || cacheKey, cacheKey: cacheKey,
             bao: effBao, kg: effKg, ngayNum: ngayNum, ngayNgan: ngayNgan, label: lotLabel
@@ -1332,7 +1332,7 @@
       if (!isLoaiXuat() || !State.selectedItem) { this.close(true); return; }
 
       if (State.loadingTon && State.kgCandidates.length === 0) {
-        el.innerHTML = '<div class="kg-dropdown-head"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="spinner"></span> Đang tải tồn LSC5...</span></div>';
+        el.innerHTML = '<div class="kg-dropdown-head"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="spinner"></span> Đang tải tồn LSC5/CX1...</span></div>';
         el.classList.add('open');
         State.kgDropdownOpen = true;
         return;
@@ -1356,7 +1356,7 @@
         const isSel = State.selectedCand && State.selectedCand.key === cand.key;
         const tagBag = cand.kind === 'BAG' ? '<span class="kg-tag-bag">(bao lẻ)</span>' : '';
         const tagSrc = this.isLscxSource(cand.source)
-          ? '<span class="kg-tag-lscx">' + Utils.escapeHtml(cand.loaiNhap || 'LSCX') + '</span>'
+          ? '<span class="kg-tag-lscx">' + Utils.escapeHtml(cand.loaiNhap || 'CX1') + '</span>'
           : '';
         return '<div class="kg-dropdown-item' + (isAct ? ' active' : '') + (isSel ? ' selected' : '') + '" data-kidx="' + idx + '">' +
           '<span class="kg-cand-text">' + Utils.escapeHtml(cand.label) + tagBag + tagSrc + '</span>' +
@@ -1437,11 +1437,11 @@
       if (!isLoaiXuat() || !State.selectedCand) return null;
       const c = State.selectedCand;
       const isX1 = this.isVungX1(vung);
-      const candSource = this.isLscxSource(c.source) ? 'LSCX' : 'LSC5';
+      const candSource = this.isLscxSource(c.source) ? 'CX1' : 'LSC5';
       if (isX1) {
-        if (candSource !== 'LSCX' || !this.isVungX1(c.vung || 'X1')) return null;
+        if (candSource !== 'CX1' || !this.isVungX1(c.vung || 'X1')) return null;
       } else {
-        if (candSource === 'LSCX' && this.isVungX1(c.vung || 'X1')) return null;
+        if (candSource === 'CX1' && this.isVungX1(c.vung || 'X1')) return null;
       }
       const tenClean = Dom.ten.value.trim();
       const mspMatch = (c.msp && c.msp === msp) || (tenClean && (c.cacheKey === tenClean || c.msp === tenClean));
@@ -1542,7 +1542,7 @@
       const totalCount = lsc5Marks.length + lscxMarks.length;
       const singleLabel = totalCount === 1 ? ((lsc5Marks[0] || lscxMarks[0]).label || '') : '';
 
-      Api.call('danhDauXuatNhanhSidebar26', { lsc5Marks, dateStr, loaiText })
+      Api.call('danhDauXuatNhanhSidebar26', { lsc5Marks, lscxMarks, dateStr, loaiText })
         .then(res => {
           if (res && res.success !== false) {
             Toast.ok(totalCount === 1 ? ('Đã xóa tồn: ' + singleLabel) : ('Đã xóa ' + totalCount + ' mục tồn trên Sheet'));

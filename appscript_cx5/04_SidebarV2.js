@@ -1,3 +1,235 @@
+const CX1_EXTERNAL_CFG_26_ = {
+  SPREADSHEET_ID: '1B8GJ5KRnEH4deU2gTkciKuSeT6wAdtVhSPjNR5_oEAg',
+  SHEET_NAME: 'CX1',
+  START_ROW: 5
+};
+
+function formatNgayNganCX1Ext26_(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'dd/MM');
+  }
+  const s = String(val).trim().split(/[\sT]/)[0];
+  let p = s.split('/');
+  if (p.length >= 2) {
+    if (p.length >= 3 && p[0].length === 4) return p[2].padStart(2, '0') + '/' + p[1].padStart(2, '0');
+    return p[0].padStart(2, '0') + '/' + p[1].padStart(2, '0');
+  }
+  p = s.split('-');
+  if (p.length === 3) {
+    if (p[0].length === 4) return p[2].padStart(2, '0') + '/' + p[1].padStart(2, '0');
+    return p[0].padStart(2, '0') + '/' + p[1].padStart(2, '0');
+  }
+  return s;
+}
+
+function parseNgayCX1Ext26ToNum_(val) {
+  if (!val) return 0;
+  if (val instanceof Date) {
+    return parseInt(Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyyMMdd'), 10) || 0;
+  }
+  const s = String(val).trim().split(/[\sT]/)[0];
+  let p = s.split('/');
+  if (p.length === 3) {
+    if (p[0].length === 4) return parseInt(p[0] + p[1].padStart(2, '0') + p[2].padStart(2, '0'), 10) || 0;
+    return parseInt(p[2] + p[1].padStart(2, '0') + p[0].padStart(2, '0'), 10) || 0;
+  }
+  p = s.split('-');
+  if (p.length === 3) {
+    if (p[0].length === 4) return parseInt(p[0] + p[1].padStart(2, '0') + p[2].padStart(2, '0'), 10) || 0;
+    return parseInt(p[2] + p[1].padStart(2, '0') + p[0].padStart(2, '0'), 10) || 0;
+  }
+  return 0;
+}
+
+function formatNgayDayDuCX1Ext26_(val) {
+  if (!val) return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
+  if (val instanceof Date) return Utilities.formatDate(val, Session.getScriptTimeZone(), 'dd/MM/yyyy');
+  const s = String(val).trim();
+  const p = s.split('-');
+  if (p.length === 3 && p[0].length === 4) {
+    return p[2].padStart(2, '0') + '/' + p[1].padStart(2, '0') + '/' + p[0];
+  }
+  return s;
+}
+
+function layTonChuaXuatCX1Ext26_() {
+  try {
+    const cx1Ss = SpreadsheetApp.openById(CX1_EXTERNAL_CFG_26_.SPREADSHEET_ID);
+    const sh = cx1Ss.getSheetByName(CX1_EXTERNAL_CFG_26_.SHEET_NAME);
+    if (!sh) return { success: true, itemsByMsp: {} };
+
+    const lastRow = sh.getLastRow();
+    if (lastRow < CX1_EXTERNAL_CFG_26_.START_ROW) return { success: true, itemsByMsp: {} };
+
+    const numRows = lastRow - CX1_EXTERNAL_CFG_26_.START_ROW + 1;
+    const data = sh.getRange(CX1_EXTERNAL_CFG_26_.START_ROW, 2, numRows, 9).getValues();
+    const itemsByMsp = {};
+
+    for (let i = 0; i < data.length; i++) {
+      const r = data[i];
+      const rowNum = CX1_EXTERNAL_CFG_26_.START_ROW + i;
+      const msp = String(r[0] || '').trim();
+      const ten = String(r[1] || '').trim();
+      if (!msp) continue;
+
+      const trangThaiG = String(r[5] || '').trim().toUpperCase();
+      if (trangThaiG === 'ĐÃ XUẤT' || trangThaiG === 'DA XUAT') continue;
+
+      const baoGoc = Number(r[2]) || 0;
+      const kgGoc = Math.round((parseFloat(r[3]) || 0) * 100) / 100;
+      const tonJ = String(r[8] || '').trim();
+
+      let conBao = baoGoc;
+      let conKg = kgGoc;
+      if (trangThaiG === 'CÒN' && tonJ) {
+        const m = tonJ.match(/^([\d.,]+)\s*\((\d+)\)$/);
+        if (m) {
+          conKg = Math.round((parseFloat(String(m[1]).replace(',', '.')) || 0) * 100) / 100;
+          conBao = parseInt(m[2], 10) || 0;
+        }
+      }
+
+      if (conBao <= 0 || conKg <= 0) continue;
+
+      const ngayNgan = formatNgayNganCX1Ext26_(r[4]);
+      if (!itemsByMsp[msp]) itemsByMsp[msp] = [];
+      itemsByMsp[msp].push({
+        source: 'CX1',
+        row: rowNum,
+        msp: msp,
+        ten: ten,
+        ngay: formatNgayDayDuCX1Ext26_(r[4]),
+        ngayNum: parseNgayCX1Ext26ToNum_(r[4]),
+        ngayNgan: ngayNgan,
+        bao: conBao,
+        kg: conKg,
+        trangThai: trangThaiG,
+        loaiNhap: 'Chỉ X1',
+        vung: 'X1',
+        bags: []
+      });
+    }
+
+    Object.keys(itemsByMsp).forEach(function (k) {
+      itemsByMsp[k].sort(function (a, b) {
+        if ((b.ngayNum || 0) !== (a.ngayNum || 0)) return (b.ngayNum || 0) - (a.ngayNum || 0);
+        return (Number(b.row) || 0) - (Number(a.row) || 0);
+      });
+    });
+
+    return { success: true, itemsByMsp: itemsByMsp };
+  } catch (err) {
+    return { success: false, itemsByMsp: {}, error: err.message };
+  }
+}
+
+function danhDauXuatCX1Ext26_(marks, dateStr, loaiText) {
+  if (!Array.isArray(marks) || marks.length === 0) {
+    return { success: true, count: 0, skippedCount: 0, errors: [] };
+  }
+
+  const sLock = LockService.getScriptLock();
+  let hasLock = false;
+  try {
+    hasLock = sLock.tryLock(10000);
+    const cx1Ss = SpreadsheetApp.openById(CX1_EXTERNAL_CFG_26_.SPREADSHEET_ID);
+    const sh = cx1Ss.getSheetByName(CX1_EXTERNAL_CFG_26_.SHEET_NAME);
+    if (!sh) return { success: false, count: 0, skippedCount: 0, errors: [], message: 'Không tìm thấy sheet CX1' };
+
+    const defaultNgay = formatNgayDayDuCX1Ext26_(dateStr);
+    const defaultLoai = String(loaiText || 'Đã xuất').trim();
+    const lastRow = sh.getLastRow();
+    let updatedCount = 0;
+    let skippedCount = 0;
+    const errors = [];
+    const hardErrors = [];
+
+    for (let i = 0; i < marks.length; i++) {
+      const m = marks[i];
+      if (!m) continue;
+      const row = Number(m.row || m.lotRow);
+      if (!Number.isInteger(row) || row < CX1_EXTERNAL_CFG_26_.START_ROW || row > lastRow) {
+        skippedCount++;
+        const msg = 'Dòng CX1 không hợp lệ: ' + row;
+        errors.push(msg);
+        hardErrors.push(msg);
+        continue;
+      }
+
+      const rowData = sh.getRange(row, 2, 1, 9).getValues()[0];
+      const rowMsp = String(rowData[0] || '').trim();
+      const reqMsp = String(m.msp || '').trim();
+      if (reqMsp && rowMsp && rowMsp !== reqMsp) {
+        skippedCount++;
+        const msg = 'Dòng ' + row + ' lệch MSP (Sheet: ' + rowMsp + ', yêu cầu: ' + reqMsp + ')';
+        errors.push(msg);
+        hardErrors.push(msg);
+        continue;
+      }
+
+      const trangThaiG = String(rowData[5] || '').trim().toUpperCase();
+      if (trangThaiG === 'ĐÃ XUẤT' || trangThaiG === 'DA XUAT') {
+        skippedCount++;
+        errors.push('Dòng ' + row + ' đã được đánh dấu ĐÃ XUẤT trước đó');
+        continue;
+      }
+
+      const mNgay = m.ngayXuat ? formatNgayDayDuCX1Ext26_(m.ngayXuat) : defaultNgay;
+      const mLoai = String(m.loaiText || defaultLoai).trim();
+
+      if (m.type === 'LOT' && !m.isPartial) {
+        sh.getRange(row, 7, 1, 4).setValues([['ĐÃ XUẤT', mNgay, mLoai, '']]);
+        updatedCount++;
+      } else {
+        let conBao = Number(rowData[2]) || 0;
+        let conKg = Math.round((parseFloat(rowData[3]) || 0) * 100) / 100;
+        const tonJ = String(rowData[8] || '').trim();
+        if (trangThaiG === 'CÒN' && tonJ) {
+          const match = tonJ.match(/^([\d.,]+)\s*\((\d+)\)$/);
+          if (match) {
+            conKg = Math.round((parseFloat(String(match[1]).replace(',', '.')) || 0) * 100) / 100;
+            conBao = parseInt(match[2], 10) || 0;
+          }
+        }
+        const baoXuat = Number(m.bao);
+        const kgXuat = Math.round((parseFloat(m.kg) || 0) * 100) / 100;
+        if (!isFinite(baoXuat) || baoXuat <= 0 || !isFinite(kgXuat) || kgXuat < 0) {
+          skippedCount++;
+          const msg = 'Dòng ' + row + ' số bao/kg xuất không hợp lệ';
+          errors.push(msg);
+          hardErrors.push(msg);
+          continue;
+        }
+        const newBao = conBao - baoXuat;
+        const newKg = Math.round((conKg - kgXuat) * 100) / 100;
+        if (newBao <= 0 || newKg <= 0.05) {
+          sh.getRange(row, 7, 1, 4).setValues([['ĐÃ XUẤT', mNgay, mLoai, '']]);
+        } else {
+          sh.getRange(row, 7, 1, 4).setValues([['CÒN', mNgay, mLoai, newKg + '(' + newBao + ')']]);
+        }
+        updatedCount++;
+      }
+    }
+
+    SpreadsheetApp.flush();
+    const ok = updatedCount > 0 || hardErrors.length === 0;
+    return {
+      success: ok,
+      count: updatedCount,
+      skippedCount: skippedCount,
+      errors: errors,
+      message: (!ok && hardErrors.length > 0) ? hardErrors[0] : ''
+    };
+  } catch (err) {
+    return { success: false, count: 0, skippedCount: 0, errors: [err.message], message: 'Lỗi đánh dấu CX1: ' + err.message };
+  } finally {
+    if (hasLock) {
+      try { sLock.releaseLock(); } catch (e) {}
+    }
+  }
+}
+
 const LOAI_LABELS_26_ = {
   NHAP_SX: 'Nhập SX',
   NHAP_TRA: 'Nhập Trả',
@@ -245,6 +477,7 @@ function batchSubmitEntriesSidebar26(payloadList) {
 
     const outResults = [];
     const lsc5MarkTasks = [];
+    const cx1MarkTasks = [];
     const plsSyncTasks = [];
     const dirtyMonths = {};
 
@@ -283,23 +516,24 @@ function batchSubmitEntriesSidebar26(payloadList) {
 
         if (meta.loai.indexOf('XUAT_') === 0 && p.lsc5Mark && typeof p.lsc5Mark === 'object') {
           const m = p.lsc5Mark;
-          lsc5MarkTasks.push({
-            idx: i,
-            mark: {
-              type: m.type === 'BAG' ? 'BAG' : 'LOT',
-              source: 'LSC5',
-              msp: String(p.msp || m.msp || '').trim(),
-              row: Number(m.row || m.lotRow) || 0,
-              lotRow: Number(m.lotRow || m.row) || 0,
-              palletId: String(m.palletId || '').trim(),
-              bagRow: Number(m.bagRow) || 0,
-              bagCol: Number(m.bagCol) || 0,
-              bao: Number(m.bao || p.bao) || 0,
-              kg: Number(m.kg || p.kg) || 0,
-              ngayXuat: p.dateStr || '',
-              loaiText: meta.loaiLabel
-            }
-          });
+          const mSrcRaw = String(m.source || 'LSC5').toUpperCase();
+          const isCx1Mark = (mSrcRaw === 'CX1' || mSrcRaw === 'LSCX');
+          const markObj = {
+            type: m.type === 'BAG' ? 'BAG' : 'LOT',
+            source: isCx1Mark ? 'CX1' : 'LSC5',
+            msp: String(p.msp || m.msp || '').trim(),
+            row: Number(m.row || m.lotRow) || 0,
+            lotRow: Number(m.lotRow || m.row) || 0,
+            palletId: String(m.palletId || '').trim(),
+            bagRow: Number(m.bagRow) || 0,
+            bagCol: Number(m.bagCol) || 0,
+            bao: Number(m.bao || p.bao) || 0,
+            kg: Number(m.kg || p.kg) || 0,
+            ngayXuat: p.dateStr || '',
+            loaiText: meta.loaiLabel
+          };
+          if (isCx1Mark) cx1MarkTasks.push({ idx: i, mark: markObj });
+          else lsc5MarkTasks.push({ idx: i, mark: markObj });
         }
 
         if (meta.hasAllocs) {
@@ -345,6 +579,18 @@ function batchSubmitEntriesSidebar26(payloadList) {
     try { lock.releaseLock(); } catch (eRel) {}
     lockReleased = true;
 
+    if (cx1MarkTasks.length > 0) {
+      cx1MarkTasks.forEach(function (t) {
+        const mResX = danhDauXuatCX1Ext26_([t.mark], t.mark.ngayXuat, t.mark.loaiText);
+        const okX = !!(mResX && mResX.success !== false && (Number(mResX.count) || 0) > 0);
+        outResults[t.idx].markedSource = 'CX1';
+        outResults[t.idx].markOk = okX;
+        if (!okX) {
+          outResults[t.idx].markMessage = (mResX && (mResX.message || (mResX.errors && mResX.errors[0]))) || 'Không đánh dấu được trên CX1';
+        }
+      });
+    }
+
     if (plsSyncTasks.length > 0 && typeof plsSyncEntriesAfterSave_ === 'function') {
       try {
         const pRes = plsSyncEntriesAfterSave_(plsSyncTasks, false);
@@ -389,10 +635,12 @@ function layTonChuaXuatChoSidebar26() {
   const t0 = Date.now();
   try {
     const r5 = (typeof layTonChuaXuatLSC5 === 'function') ? layTonChuaXuatLSC5({}) : { success: true, itemsByMsp: {} };
+    const rX = layTonChuaXuatCX1Ext26_();
     return {
       success: true,
       lsc5: (r5 && r5.itemsByMsp) ? r5.itemsByMsp : {},
-      lscx: {},
+      lscx: (rX && rX.itemsByMsp) ? rX.itemsByMsp : {},
+      cx1Error: (rX && rX.error) ? rX.error : '',
       _perf: { serverMs: Date.now() - t0 }
     };
   } catch (err) {
@@ -404,23 +652,29 @@ function danhDauXuatNhanhSidebar26(payload) {
   const t0 = Date.now();
   try {
     const lsc5Marks = (payload && Array.isArray(payload.lsc5Marks)) ? payload.lsc5Marks : [];
+    const lscxMarks = (payload && Array.isArray(payload.lscxMarks)) ? payload.lscxMarks : [];
     const dateStr = (payload && payload.dateStr) || '';
     const loaiText = (payload && payload.loaiText) || 'Đã xuất';
 
-    if (lsc5Marks.length === 0) {
-      return { success: true, count: 0, skippedCount: 0, message: '', _perf: { serverMs: Date.now() - t0 } };
+    let r5 = { success: true, count: 0 };
+    let rX = { success: true, count: 0, skippedCount: 0, message: '' };
+
+    if (lsc5Marks.length > 0) {
+      r5 = (typeof danhDauXuatLSC5 === 'function')
+        ? danhDauXuatLSC5({ marks: lsc5Marks, dateStr: dateStr, loaiText: loaiText }, false)
+        : { success: false, message: 'Thiếu hàm danhDauXuatLSC5' };
+    }
+    if (lscxMarks.length > 0) {
+      rX = danhDauXuatCX1Ext26_(lscxMarks, dateStr, loaiText);
     }
 
-    const r5 = (typeof danhDauXuatLSC5 === 'function')
-      ? danhDauXuatLSC5({ marks: lsc5Marks, dateStr: dateStr, loaiText: loaiText }, false)
-      : { success: false, message: 'Thiếu hàm danhDauXuatLSC5' };
-
     const ok5 = !r5 || r5.success !== false;
+    const okX = !rX || rX.success !== false;
     return {
-      success: ok5,
-      count: Number(r5 && r5.count) || 0,
-      skippedCount: 0,
-      message: ok5 ? '' : ((r5 && r5.message) || 'Lỗi đánh dấu LSC5'),
+      success: ok5 && okX,
+      count: (Number(r5 && r5.count) || 0) + (Number(rX && rX.count) || 0),
+      skippedCount: Number(rX && rX.skippedCount) || 0,
+      message: !ok5 ? ((r5 && r5.message) || 'Lỗi đánh dấu LSC5') : (!okX ? ((rX && rX.message) || 'Lỗi đánh dấu CX1') : ''),
       _perf: { serverMs: Date.now() - t0 }
     };
   } catch (err) {

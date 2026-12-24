@@ -2910,7 +2910,8 @@ test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 m
   assert.ok(!sidebarSrc.includes('xoaGiaoDich'), 'sidebar.txt (2B) không được gọi xoaGiaoDich');
   assert.ok(!sidebarSrc.includes('dongBoNoteSheetThang'), 'sidebar.txt không được gọi dongBoNoteSheetThang');
   assert.ok(sidebarSrc.includes("return v === 'XUAT_SX' || v === 'NHAP_TRA';"), 'PlsEm (1A) phải kích hoạt cho XUAT_SX và NHAP_TRA');
-  assert.ok(sidebarSrc.includes('layTonChuaXuatChoSidebar26') && sidebarSrc.includes('danhDauXuatNhanhSidebar26'), 'sidebar.txt phải dùng LSC5 RPCs 2026');
+  assert.ok(sidebarSrc.includes('layTonChuaXuatChoSidebar26') && sidebarSrc.includes('danhDauXuatNhanhSidebar26'), 'sidebar.txt phải dùng LSC5/CX1 RPCs 2026');
+  assert.ok(sidebarSrc.includes("danhDauXuatNhanhSidebar26', { lsc5Marks, lscxMarks, dateStr, loaiText }"), 'sidebar.txt phải truyền cả lscxMarks khi xóa nhanh CX1');
   assert.ok(sidebarSrc.includes('orbFxCanvas') && sidebarSrc.includes('confirmModal'), 'sidebar.txt phải có Orb FX & ConfirmModal');
 
   // 2) Dựng mock Spreadsheet 2026 + external PHÁT LIỆU SX cho VM execution
@@ -3020,13 +3021,21 @@ test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 m
   const plsSheets = { 'PHÁT CHỈ DỆT 編網領線': plsTarget, 'LS': plsLs };
   const plsSS = { getSheetByName: n => plsSheets[n] || null, insertSheet: n => (plsSheets[n] = makeMockSheet(n, 50, 10)) };
 
+  // External CHỈ X1 (CX1) mock: dòng 5 còn 90(2), dòng 6 đã xuất, dòng 7 nguyên 120(3)
+  const shCX1Ext = makeMockSheet('CX1', 30, 10);
+  shCX1Ext._grid['4:2'] = 'MSP'; shCX1Ext._grid['4:3'] = 'QC'; shCX1Ext._grid['4:4'] = 'Bao'; shCX1Ext._grid['4:5'] = 'KG'; shCX1Ext._grid['4:6'] = 'Date';
+  shCX1Ext._grid['5:2'] = '1113000024'; shCX1Ext._grid['5:3'] = '021/78'; shCX1Ext._grid['5:4'] = 4; shCX1Ext._grid['5:5'] = 180; shCX1Ext._grid['5:6'] = '20/12/2026'; shCX1Ext._grid['5:7'] = 'CÒN'; shCX1Ext._grid['5:10'] = '90(2)';
+  shCX1Ext._grid['6:2'] = '1113000024'; shCX1Ext._grid['6:3'] = '021/78'; shCX1Ext._grid['6:4'] = 5; shCX1Ext._grid['6:5'] = 250; shCX1Ext._grid['6:6'] = '19/12/2026'; shCX1Ext._grid['6:7'] = 'ĐÃ XUẤT';
+  shCX1Ext._grid['7:2'] = '1113000024'; shCX1Ext._grid['7:3'] = '021/78'; shCX1Ext._grid['7:4'] = 3; shCX1Ext._grid['7:5'] = 120; shCX1Ext._grid['7:6'] = '22/12/2026';
+  const cx1SS = { getSheetByName: n => n === 'CX1' ? shCX1Ext : null };
+
   const cacheMap = new Map();
   const lockCalls = { docWait: 0, docRel: 0, scrTry: 0, scrRel: 0 };
   const sb = {
     Date, Math, Object, Array, String, Number, JSON, RegExp, Error, Set, Map, isNaN, isFinite, parseInt, parseFloat,
     SpreadsheetApp: {
       getActiveSpreadsheet: () => mainSS,
-      openById: () => plsSS,
+      openById: id => id === '1B8GJ5KRnEH4deU2gTkciKuSeT6wAdtVhSPjNR5_oEAg' ? cx1SS : plsSS,
       flush: () => {}
     },
     CacheService: {
@@ -3068,11 +3077,14 @@ test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 m
   const x5Item = initRes.mspList.find(i => i.vung === 'X5');
   assert.ok(x5Item && x5Item.tonX5.bao === 10 && x5Item.tonX5.kg === 500 && x5Item.tonX1.kg === 90 && x5Item.maErp === '51B3021Z032', 'Phải đọc đúng tồn X5/X1 và maErp');
 
-  // b) layTonChuaXuatChoSidebar26 đọc LSC5 và trả lscx rỗng
+  // b) layTonChuaXuatChoSidebar26 đọc LSC5 và đọc CX1 từ file ngoài (bỏ qua dòng ĐÃ XUẤT)
   const tonRes = sb.layTonChuaXuatChoSidebar26();
   assert.strictEqual(tonRes.success, true);
   assert.ok(tonRes.lsc5['1113000024'] && tonRes.lsc5['1113000024'].length === 1, 'Phải trả lô P1 từ LSC5');
-  assert.strictEqual(Object.keys(tonRes.lscx).length, 0, '2026 không có LSCX -> trả {}');
+  assert.ok(tonRes.lscx['1113000024'] && tonRes.lscx['1113000024'].length === 2, 'Phải trả 2 lô chưa xuất từ file CX1 ngoài (bỏ qua dòng ĐÃ XUẤT)');
+  assert.strictEqual(tonRes.lscx['1113000024'][0].row, 7, 'Lô mới nhất (22/12, dòng 7) phải đứng đầu');
+  assert.strictEqual(tonRes.lscx['1113000024'][1].kg, 90, 'Dòng CÒN phải đọc tồn từ cột J (90kg)');
+  assert.strictEqual(tonRes.lscx['1113000024'][1].bao, 2, 'Dòng CÒN phải đọc tồn bao từ cột J (2 bao)');
 
   // c) batchSubmitEntriesSidebar26: ghi XUAT_SX ngày 24 (col = 32 + 23*8 + 2 = 218), đánh dấu LSC5, ghi LS, sync PHÁT CHỈ DỆT với SB26_
   const subRes = sb.batchSubmitEntriesSidebar26([{
@@ -3113,9 +3125,37 @@ test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 m
   assert.strictEqual(shList._grid['2:3'], 7, 'Cột C (X5) phải tăng từ 5 -> 7');
   assert.strictEqual(shList._grid['2:4'], 4, 'Cột D (X1) phải tăng từ 1 -> 4');
 
-  // f) danhDauXuatNhanhSidebar26 chạy sạch không lỗi
-  const qRes = sb.danhDauXuatNhanhSidebar26({ lsc5Marks: [], dateStr: '2026-12-24', loaiText: 'Xuất SX' });
+  // f) batchSubmitEntriesSidebar26 xuất vùng X1 -> ghi dòng FOR 545 và đánh dấu ĐÃ XUẤT dòng 5 trên file CX1 ngoài
+  const subX1 = sb.batchSubmitEntriesSidebar26([{
+    dateStr: '2026-12-24',
+    loai: 'XUAT_SX',
+    msp: '1113000024',
+    qcFallback: '021/78',
+    vung: 'X1',
+    bao: '2',
+    kg: '90',
+    ghiChu: '',
+    lsc5Mark: { type: 'LOT', source: 'CX1', msp: '1113000024', row: 5, lotRow: 5, bao: 2, kg: 90 }
+  }]);
+  assert.strictEqual(subX1.success, true);
+  assert.strictEqual(sh12._grid['545:218'], 2, 'Xuất X1 phải ghi đúng dòng 545 (vùng FOR)');
+  assert.strictEqual(subX1.results[0].markedSource, 'CX1');
+  assert.strictEqual(subX1.results[0].markOk, true);
+  assert.strictEqual(shCX1Ext._grid['5:7'], 'ĐÃ XUẤT', 'Dòng 5 trên file CX1 ngoài phải được đánh dấu ĐÃ XUẤT');
+
+  // g) danhDauXuatNhanhSidebar26 hỗ trợ cả lscxMarks (CX1) & bỏ qua dòng đã xuất
+  const qRes = sb.danhDauXuatNhanhSidebar26({
+    lsc5Marks: [],
+    lscxMarks: [
+      { type: 'LOT', source: 'CX1', msp: '1113000024', row: 7, bao: 3, kg: 120 },
+      { type: 'LOT', source: 'CX1', msp: '1113000024', row: 6, bao: 5, kg: 250 }
+    ],
+    dateStr: '2026-12-24',
+    loaiText: 'Xuất SX'
+  });
   assert.strictEqual(qRes.success, true);
+  assert.strictEqual(qRes.count, 1, 'Chỉ đánh dấu dòng 7 chưa xuất, bỏ qua dòng 6 đã xuất');
+  assert.strictEqual(shCX1Ext._grid['7:7'], 'ĐÃ XUẤT');
 });
 
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
