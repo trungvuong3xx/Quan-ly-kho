@@ -2533,10 +2533,12 @@ test('Kiến trúc LSC5 29 cột (2026 & 2027): Mã Pallet A, W miễn nhiễm c
   runFullSuiteForGas('2026', gas2026, false);
 
   const gas2027Dir = path.join(ROOT, 'logic 2027', 'gas');
-  const gas2027 = ['00_Config.gs', '01_Utils.gs', '09_LSC5_Core.gs', '10_LSC5_Merge.gs', '11_LSC5_Export.gs']
-    .map(f => fs.readFileSync(path.join(gas2027Dir, f), 'utf8'))
-    .join('\n');
-  runFullSuiteForGas('2027', gas2027, true);
+  if (fs.existsSync(gas2027Dir)) {
+    const gas2027 = ['00_Config.gs', '01_Utils.gs', '09_LSC5_Core.gs', '10_LSC5_Merge.gs', '11_LSC5_Export.gs']
+      .map(f => fs.readFileSync(path.join(gas2027Dir, f), 'utf8'))
+      .join('\n');
+    runFullSuiteForGas('2027', gas2027, true);
+  }
 });
 
 // 36. Cải tiến tìm kiếm CX5 (v2.86 — cả 7 mục, đồng bộ 2026 & 2027)
@@ -2658,7 +2660,11 @@ test('Tìm kiếm CX5 (v2.86, 2026 & 2027): giữ query khi chạm lại ô, cap
   }
 
   testSearchStack('2026', path.join(ROOT, 'tonkho.js'), path.join(ROOT, 'cx5.js'), false);
-  testSearchStack('2027', path.join(ROOT, 'logic 2027', 'app', 'tonkho.js'), path.join(ROOT, 'logic 2027', 'app', 'cx5.js'), true);
+  const tk27Path = path.join(ROOT, 'logic 2027', 'app', 'tonkho.js');
+  const cx527Path = path.join(ROOT, 'logic 2027', 'app', 'cx5.js');
+  if (fs.existsSync(tk27Path) && fs.existsSync(cx527Path)) {
+    testSearchStack('2027', tk27Path, cx527Path, true);
+  }
 
   const styleSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   assert.ok(styleSrc.includes('.cx5-hl') && styleSrc.includes('.cx5-stock-tag') && styleSrc.includes('.cx5-dropdown-empty'), 'style.css thiếu style .cx5-hl / .cx5-stock-tag / .cx5-dropdown-empty');

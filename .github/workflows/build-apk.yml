@@ -26,6 +26,7 @@ on:
       - 'themes.css'
       - 'package.json'
       - 'build-web.js'
+      - 'scripts/test-core.js'
       - 'lib/**'
       - 'android/**'
       - '.github/workflows/build-apk.yml'
