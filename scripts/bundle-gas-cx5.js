@@ -10,6 +10,8 @@ const MODULE_ORDER = [
   '01_SheetThang_NhapXuat.js',
   '02_LSC5.js',
   '03_TraCuuTonKho.js',
+  '04_SidebarV2.js',
+  '05_PhatChiDetSync.js',
   '99_Legacy.js'
 ];
 
@@ -23,6 +25,9 @@ const EXPECTED_FUNCTIONS = [
   'formatNgayNganLSC5_', 'formatNgayDayDuLSC5_', 'isCellToMauXuatLSC5_',
   'docChiTietKhoiLSC5ChoXuat_', 'layTonChuaXuatLSC5', 'danhDauXuatLSC5NoLock_', 'danhDauXuatLSC5',
   'layDanhSachSanPhamTonKhoCX5', 'layTonKhoCX5',
+  'khoiTaoFormSidebar26', 'batchSubmitEntriesSidebar26', 'layTonChuaXuatChoSidebar26',
+  'danhDauXuatNhanhSidebar26', 'capNhatNhieuSoLanDungSidebar26', 'layLichSuSidebar26',
+  'layDanhSachDonEMChoSidebar', 'plsSyncEntriesAfterSave_', 'plsBuildEmNote_',
   'showEntryForm', 'kiemTraThangSheet', 'layLS_', 'ghiLichSu', 'layLichSu',
   'capNhatSoLanDung', 'incrementUsageCount_', 'layLSC5_', 'ghiLichSuC5', 'docThongTinLuotLSC5_'
 ];

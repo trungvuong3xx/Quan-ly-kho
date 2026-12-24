@@ -2893,5 +2893,230 @@ test('BTP Auto Tổng Hợp (Phương án A, v2.87): luuBTP tự tổng hợp, g
   assert.ok(String(thRows[0][9]).includes('chưa vá'), 'Lọc thủ công phải tôn trọng C4 = "chưa vá"');
 });
 
+// 38. Sidebar V2 Chỉ 2026 (1A + 2B, v2.88): giữ đủ 10 loại 2026, đồng bộ Phát Chỉ Dệt SB26_, LSC5 & không có xóa giao dịch
+test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 module appscritp_cx5.txt chạy chuẩn', () => {
+  const sidebarSrc = fs.readFileSync(path.join(ROOT, 'sidebar.txt'), 'utf8');
+  const gasBundleSrc = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
+
+  // 1) Kiểm tra cú pháp <script> & ràng buộc 1A + 2B trên sidebar.txt
+  const scMatch = sidebarSrc.match(/<script>([\s\S]*)<\/script>/);
+  assert.ok(scMatch, 'sidebar.txt thiếu thẻ <script>');
+  new vm.Script(scMatch[1], { filename: 'sidebar.txt' });
+
+  for (const loai of ['NHAP_SX', 'NHAP_TRA', 'NHAP_FOR', 'XUAT_SX', 'XUAT_TRA', 'XUAT_GIACONG', 'XUAT_VA', 'XUAT_BAN', 'XUAT_BT', 'XUAT_FOR']) {
+    assert.ok(sidebarSrc.includes('value="' + loai + '"'), 'sidebar.txt thiếu loại 2026: ' + loai);
+  }
+  assert.ok(!sidebarSrc.includes('XUAT_55'), 'sidebar.txt không được chứa XUAT_55 của 2027');
+  assert.ok(!sidebarSrc.includes('xoaGiaoDich'), 'sidebar.txt (2B) không được gọi xoaGiaoDich');
+  assert.ok(!sidebarSrc.includes('dongBoNoteSheetThang'), 'sidebar.txt không được gọi dongBoNoteSheetThang');
+  assert.ok(sidebarSrc.includes("return v === 'XUAT_SX' || v === 'NHAP_TRA';"), 'PlsEm (1A) phải kích hoạt cho XUAT_SX và NHAP_TRA');
+  assert.ok(sidebarSrc.includes('layTonChuaXuatChoSidebar26') && sidebarSrc.includes('danhDauXuatNhanhSidebar26'), 'sidebar.txt phải dùng LSC5 RPCs 2026');
+  assert.ok(sidebarSrc.includes('orbFxCanvas') && sidebarSrc.includes('confirmModal'), 'sidebar.txt phải có Orb FX & ConfirmModal');
+
+  // 2) Dựng mock Spreadsheet 2026 + external PHÁT LIỆU SX cho VM execution
+  function makeMockSheet(name, maxRows, maxCols) {
+    const grid = {};
+    const notes = {};
+    const key = (r, c) => r + ':' + c;
+    return {
+      _name: name,
+      _grid: grid,
+      _notes: notes,
+      getName: () => name,
+      getMaxRows: () => maxRows,
+      getMaxColumns: () => maxCols,
+      getLastRow: () => {
+        let m = 0;
+        for (const k of Object.keys(grid)) {
+          if (grid[k] !== '' && grid[k] !== null && grid[k] !== undefined) {
+            const r = parseInt(k.split(':')[0], 10);
+            if (r > m) m = r;
+          }
+        }
+        return m;
+      },
+      getLastColumn: () => {
+        let m = 0;
+        for (const k of Object.keys(grid)) {
+          if (grid[k] !== '' && grid[k] !== null && grid[k] !== undefined) {
+            const c = parseInt(k.split(':')[1], 10);
+            if (c > m) m = c;
+          }
+        }
+        return m;
+      },
+      insertColumnAfter: () => { maxCols++; },
+      insertRowsAfter: (_after, cnt) => { maxRows += (cnt || 1); },
+      hideColumns: () => {},
+      getRange: (r, c, nr, nc) => {
+        const rows = nr || 1;
+        const cols = nc || 1;
+        return {
+          getValue: () => grid[key(r, c)] !== undefined ? grid[key(r, c)] : '',
+          setValue: v => { grid[key(r, c)] = v; },
+          getValues: () => {
+            const out = [];
+            for (let i = 0; i < rows; i++) {
+              const row = [];
+              for (let j = 0; j < cols; j++) {
+                const v = grid[key(r + i, c + j)];
+                row.push(v !== undefined ? v : '');
+              }
+              out.push(row);
+            }
+            return out;
+          },
+          setValues: vals => {
+            for (let i = 0; i < vals.length; i++) {
+              for (let j = 0; j < vals[i].length; j++) {
+                grid[key(r + i, c + j)] = vals[i][j];
+              }
+            }
+          },
+          getBackgrounds: () => Array.from({ length: rows }, () => Array.from({ length: cols }, () => '#ffffff')),
+          setBackground: () => {},
+          setBackgrounds: () => {},
+          setNumberFormat: () => {},
+          setFontWeight: function () { return this; },
+          getNote: () => notes[key(r, c)] || '',
+          getNotes: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => notes[key(r + i, c + j)] || '')),
+          setNote: n => { notes[key(r, c)] = n; },
+          clearContent: () => {
+            for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) delete grid[key(r + i, c + j)];
+          }
+        };
+      }
+    };
+  }
+
+  const shList = makeMockSheet('LIST', 20, 4);
+  shList._grid['2:1'] = '021/78'; shList._grid['2:2'] = '1113000024'; shList._grid['2:3'] = 5; shList._grid['2:4'] = 1;
+
+  const sh12 = makeMockSheet('12', 680, 280);
+  // Dòng 6 vùng X5: D=Mã ERP, G=MSP, J=Tồn cuối Bao, K=Tồn cuối Kg
+  sh12._grid['6:4'] = '51B3021Z032'; sh12._grid['6:7'] = '1113000024'; sh12._grid['6:10'] = 10; sh12._grid['6:11'] = 500;
+  // Dòng 545 vùng FOR(X1) cùng MSP
+  sh12._grid['545:4'] = '51B3021Z032'; sh12._grid['545:7'] = '1113000024'; sh12._grid['545:10'] = 2; sh12._grid['545:11'] = 90;
+
+  const shLS = makeMockSheet('LS', 50, 7);
+  shLS._grid['1:1'] = 'LỊCH SỬ NHẬP XUẤT KHO';
+  shLS._grid['2:1'] = 'MSP';
+
+  const shLSC5 = makeMockSheet('LSC5', 20, 29);
+  shLSC5._grid['2:1'] = 'Mã Pallet'; shLSC5._grid['2:2'] = 'Ngày'; shLSC5._grid['2:3'] = 'MSP'; shLSC5._grid['2:4'] = 'QC';
+  shLSC5._grid['2:24'] = 'Trạng thái'; shLSC5._grid['2:25'] = 'Ngày xuất'; shLSC5._grid['2:26'] = 'Loại xuất';
+  shLSC5._grid['2:27'] = 'Bao lẻ xuất'; shLSC5._grid['2:28'] = 'Tồn còn lại'; shLSC5._grid['2:29'] = 'LotID';
+  shLSC5._grid['3:1'] = 'P1'; shLSC5._grid['3:2'] = new Date(2026, 11, 20); shLSC5._grid['3:3'] = '1113000024'; shLSC5._grid['3:4'] = '021/78';
+  shLSC5._grid['3:5'] = 50; shLSC5._grid['3:6'] = 50; shLSC5._grid['3:18'] = 100; shLSC5._grid['3:20'] = 2; shLSC5._grid['3:21'] = 100;
+
+  const mainSheets = { 'LIST': shList, '12': sh12, 'LS': shLS, 'LSC5': shLSC5 };
+  const mainSS = { getSheetByName: n => mainSheets[n] || null, insertSheet: n => (mainSheets[n] = makeMockSheet(n, 50, 29)) };
+
+  // External PHÁT LIỆU SX mock
+  const plsTarget = makeMockSheet('PHÁT CHỈ DỆT 編網領線', 30, 20);
+  plsTarget._grid['2:20'] = 'SyncID';
+  const plsLs = makeMockSheet('LS', 30, 6);
+  plsLs._grid['2:6'] = 'SyncID';
+  const plsSheets = { 'PHÁT CHỈ DỆT 編網領線': plsTarget, 'LS': plsLs };
+  const plsSS = { getSheetByName: n => plsSheets[n] || null, insertSheet: n => (plsSheets[n] = makeMockSheet(n, 50, 10)) };
+
+  const cacheMap = new Map();
+  const lockCalls = { docWait: 0, docRel: 0, scrTry: 0, scrRel: 0 };
+  const sb = {
+    Date, Math, Object, Array, String, Number, JSON, RegExp, Error, Set, Map, isNaN, isFinite, parseInt, parseFloat,
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => mainSS,
+      openById: () => plsSS,
+      flush: () => {}
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: k => cacheMap.get(k) || null,
+        put: (k, v) => cacheMap.set(k, v),
+        remove: k => cacheMap.delete(k),
+        getAll: ks => { const o = {}; ks.forEach(k => { if (cacheMap.has(k)) o[k] = cacheMap.get(k); }); return o; },
+        putAll: obj => { Object.keys(obj).forEach(k => cacheMap.set(k, obj[k])); },
+        removeAll: ks => { ks.forEach(k => cacheMap.delete(k)); }
+      })
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: () => null }),
+      getDocumentProperties: () => ({ getProperty: () => null, setProperty: () => {}, deleteProperty: () => {} })
+    },
+    LockService: {
+      getDocumentLock: () => ({
+        waitLock: () => { lockCalls.docWait++; },
+        tryLock: () => true,
+        releaseLock: () => { lockCalls.docRel++; }
+      }),
+      getScriptLock: () => ({
+        tryLock: () => { lockCalls.scrTry++; return true; },
+        releaseLock: () => { lockCalls.scrRel++; }
+      })
+    },
+    Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' },
+    Utilities: { formatDate: d => d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() },
+    ContentService: { MimeType: { JSON: 'application/json' }, createTextOutput: s => ({ setMimeType: () => s }) }
+  };
+
+  vm.runInNewContext(gasBundleSrc, sb);
+
+  // a) khoiTaoFormSidebar26 trả tồn X5/X1 & maErp từ cột D/G/J/K
+  const initRes = sb.khoiTaoFormSidebar26('2026-12-24', true);
+  assert.strictEqual(initRes.exists, true);
+  assert.strictEqual(initRes.mspList.length, 2, 'MSP có ở cả X5 và FOR phải trả 2 dòng');
+  const x5Item = initRes.mspList.find(i => i.vung === 'X5');
+  assert.ok(x5Item && x5Item.tonX5.bao === 10 && x5Item.tonX5.kg === 500 && x5Item.tonX1.kg === 90 && x5Item.maErp === '51B3021Z032', 'Phải đọc đúng tồn X5/X1 và maErp');
+
+  // b) layTonChuaXuatChoSidebar26 đọc LSC5 và trả lscx rỗng
+  const tonRes = sb.layTonChuaXuatChoSidebar26();
+  assert.strictEqual(tonRes.success, true);
+  assert.ok(tonRes.lsc5['1113000024'] && tonRes.lsc5['1113000024'].length === 1, 'Phải trả lô P1 từ LSC5');
+  assert.strictEqual(Object.keys(tonRes.lscx).length, 0, '2026 không có LSCX -> trả {}');
+
+  // c) batchSubmitEntriesSidebar26: ghi XUAT_SX ngày 24 (col = 32 + 23*8 + 2 = 218), đánh dấu LSC5, ghi LS, sync PHÁT CHỈ DỆT với SB26_
+  const subRes = sb.batchSubmitEntriesSidebar26([{
+    dateStr: '2026-12-24',
+    loai: 'XUAT_SX',
+    msp: '1113000024',
+    qcFallback: '021/78',
+    vung: 'X5',
+    bao: '2',
+    kg: '100',
+    ghiChu: 'EM260999 | Ca sáng',
+    ghiChuUser: 'Ca sáng',
+    plsAllocations: [{ don: 'EM260999', loaiChi: 'DET', kg: 100 }],
+    lsc5Mark: { type: 'LOT', source: 'LSC5', msp: '1113000024', row: 3, lotRow: 3, palletId: 'P1', bao: 2, kg: 100 }
+  }]);
+  assert.strictEqual(subRes.success, true);
+  const r0 = subRes.results[0];
+  assert.strictEqual(r0.success, true);
+  assert.ok(r0.entryId.startsWith('SB26_'), 'entryId phải có tiền tố SB26_ tránh trùng 2027');
+  assert.strictEqual(sh12._grid['6:218'], 2, 'Phải ghi đúng cột Bao ngày 24 (AF + 23*8 + 2 = 218)');
+  assert.strictEqual(sh12._grid['6:219'], 100, 'Phải ghi đúng cột Kg ngày 24 (219)');
+  assert.ok(sh12._notes['6:219'].includes('EM260999'), 'Note ô KG phải giữ ghi chú đơn EM');
+  assert.strictEqual(r0.markedSource, 'LSC5');
+  assert.strictEqual(r0.markOk, true);
+  assert.strictEqual(shLSC5._grid['3:24'], 'ĐÃ XUẤT', 'Lô P1 trên LSC5 phải được đánh dấu ĐÃ XUẤT');
+  assert.strictEqual(r0.plsSyncOk, true, 'Phải đồng bộ thành công sang PHÁT CHỈ DỆT');
+  assert.ok(String(plsTarget._grid['3:20']).startsWith('SB26_'), 'SyncID bên PHÁT CHỈ DỆT phải bắt đầu bằng SB26_');
+  assert.strictEqual(plsTarget._grid['3:14'], 100, 'Phải ghi 100kg vào cột N (Xuất Dệt)');
+
+  // d) layLichSuSidebar26 đọc đúng dòng vừa ghi trên sheet LS
+  const lsRes = sb.layLichSuSidebar26('2026-12-24');
+  assert.strictEqual(lsRes.length, 1);
+  assert.strictEqual(lsRes[0].loai, 'Xuất SX');
+  assert.strictEqual(lsRes[0].vung, 'X5');
+
+  // e) capNhatNhieuSoLanDungSidebar26 cộng dồn cột C (X5) & D (X1) trên LIST
+  sb.capNhatNhieuSoLanDungSidebar26({ '1113000024|X5': 2, '1113000024|X1': 3 });
+  assert.strictEqual(shList._grid['2:3'], 7, 'Cột C (X5) phải tăng từ 5 -> 7');
+  assert.strictEqual(shList._grid['2:4'], 4, 'Cột D (X1) phải tăng từ 1 -> 4');
+
+  // f) danhDauXuatNhanhSidebar26 chạy sạch không lỗi
+  const qRes = sb.danhDauXuatNhanhSidebar26({ lsc5Marks: [], dateStr: '2026-12-24', loaiText: 'Xuất SX' });
+  assert.strictEqual(qRes.success, true);
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

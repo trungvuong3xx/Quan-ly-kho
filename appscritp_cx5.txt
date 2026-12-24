@@ -2683,6 +2683,1173 @@ function layTonKhoCX5(payload) {
   }
 }
 
+const LOAI_LABELS_26_ = {
+  NHAP_SX: 'Nhập SX',
+  NHAP_TRA: 'Nhập Trả',
+  NHAP_FOR: 'Nhập FOR',
+  XUAT_SX: 'Xuất SX',
+  XUAT_TRA: 'Xuất Trả',
+  XUAT_GIACONG: 'Xuất Gia công',
+  XUAT_VA: 'Xuất Vá',
+  XUAT_BAN: 'Xuất Bán',
+  XUAT_BT: 'Xuất Bình Thuận',
+  XUAT_FOR: 'Xuất FOR'
+};
+
+function docThongTinSheetThangSidebar26_(sheet) {
+  const thuongSet = new Set();
+  const forSet = new Set();
+  const tonX5Map = {};
+  const tonX1Map = {};
+  const maErpMap = {};
+
+  if (!sheet) {
+    return { thuongSet: thuongSet, forSet: forSet, tonX5Map: tonX5Map, tonX1Map: tonX1Map, maErpMap: maErpMap };
+  }
+
+  const startRow = MONTH_SHEET_START_ROW;
+  const endRow = Math.min(MONTH_SHEET_END_ROW, sheet.getMaxRows());
+  const numRows = endRow - startRow + 1;
+  if (numRows <= 0) {
+    return { thuongSet: thuongSet, forSet: forSet, tonX5Map: tonX5Map, tonX1Map: tonX1Map, maErpMap: maErpMap };
+  }
+
+  // Đọc 1 lần dải D..K: [0]=D(Mã ERP), [3]=G(MSP), [6]=J(Tồn Cuối Bao), [7]=K(Tồn Cuối Kg)
+  const values = sheet.getRange(startRow, 4, numRows, 8).getValues();
+  for (let i = 0; i < values.length; i++) {
+    const r = values[i];
+    const msp = String(r[3] == null ? '' : r[3]).trim();
+    if (!msp) continue;
+    const rowNum = startRow + i;
+    const isFor = isRowInRanges_(rowNum, VUNG_FOR_RANGES);
+    const isThuong = !isFor && isRowInRanges_(rowNum, VUNG_THUONG_RANGES);
+    if (!isFor && !isThuong) continue;
+
+    const maErp = String(r[0] == null ? '' : r[0]).trim();
+    if (maErp && !maErpMap[msp]) maErpMap[msp] = maErp;
+
+    const bao = parseCellNumber_(r[6]);
+    const kg = parseCellNumber_(r[7]);
+
+    if (isFor) {
+      forSet.add(msp);
+      if (!tonX1Map[msp]) tonX1Map[msp] = { bao: 0, kg: 0 };
+      tonX1Map[msp].bao = Math.round((tonX1Map[msp].bao + bao) * 10) / 10;
+      tonX1Map[msp].kg = Math.round((tonX1Map[msp].kg + kg) * 10) / 10;
+    } else {
+      thuongSet.add(msp);
+      if (!tonX5Map[msp]) tonX5Map[msp] = { bao: 0, kg: 0 };
+      tonX5Map[msp].bao = Math.round((tonX5Map[msp].bao + bao) * 10) / 10;
+      tonX5Map[msp].kg = Math.round((tonX5Map[msp].kg + kg) * 10) / 10;
+    }
+  }
+
+  return { thuongSet: thuongSet, forSet: forSet, tonX5Map: tonX5Map, tonX1Map: tonX1Map, maErpMap: maErpMap };
+}
+
+function khoiTaoFormSidebar26(dateStr, forceRefresh) {
+  const t0 = Date.now();
+  try {
+    const date = parseLocalDateStr_(dateStr);
+    if (isNaN(date.getTime())) {
+      return { exists: false, sheetName: '', error: 'Ngày không hợp lệ', mspList: [] };
+    }
+
+    const sheetName = String(date.getMonth() + 1);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(sheetName);
+    const exists = !!sheet;
+    const cache = CacheService.getScriptCache();
+    const cacheKey = 'mspSidebar26_v1_' + sheetName;
+
+    if (forceRefresh) {
+      try {
+        cache.remove(cacheKey);
+        cache.remove('mspListFull_v2_' + sheetName);
+        cache.remove('vungSets_v2_' + sheetName);
+        cache.remove('tonKhoDanhSach_v1');
+      } catch (e) {}
+      if (typeof plsClearEmCache_ === 'function') plsClearEmCache_();
+    } else if (exists) {
+      try {
+        const cached = cache.get(cacheKey);
+        if (cached) {
+          const compact = JSON.parse(cached);
+          if (Array.isArray(compact)) {
+            const mspListFromCache = compact.map(function (c) {
+              return {
+                ten: c[0],
+                msp: c[1],
+                vung: c[2] === 1 ? 'X1' : 'X5',
+                count: c[3] || 0,
+                tonX5: { bao: c[4] || 0, kg: c[5] || 0 },
+                tonX1: { bao: c[6] || 0, kg: c[7] || 0 },
+                maErp: c[8] || ''
+              };
+            });
+            return { exists: true, sheetName: sheetName, mspList: mspListFromCache, cached: true, _perf: { serverMs: Date.now() - t0 } };
+          }
+        }
+      } catch (eC) {}
+    }
+
+    if (!exists) {
+      return { exists: false, sheetName: sheetName, mspList: [], _perf: { serverMs: Date.now() - t0 } };
+    }
+
+    const listSheet = ss.getSheetByName(CONFIG.LIST_SHEET_NAME);
+    if (!listSheet) {
+      return { exists: true, sheetName: sheetName, error: 'Không tìm thấy sheet "' + CONFIG.LIST_SHEET_NAME + '"', mspList: [] };
+    }
+
+    const lastRow = listSheet.getLastRow();
+    if (lastRow < CONFIG.LIST_START_ROW) {
+      return { exists: true, sheetName: sheetName, mspList: [], _perf: { serverMs: Date.now() - t0 } };
+    }
+
+    const listVals = listSheet.getRange(CONFIG.LIST_START_ROW, 1, lastRow - CONFIG.LIST_START_ROW + 1, 4).getValues();
+    const info = docThongTinSheetThangSidebar26_(sheet);
+
+    const mspList = [];
+    const compactRows = [];
+
+    for (let i = 0; i < listVals.length; i++) {
+      const r = listVals[i];
+      const ten = String(r[CONFIG.LIST_COL_TEN - 1] || '').trim();
+      const msp = String(r[CONFIG.LIST_COL_MSP - 1] || '').trim();
+      if (!ten || !msp) continue;
+
+      const countThuong = Number(r[CONFIG.LIST_COL_SOLAN_THUONG - 1]) || 0;
+      const countFor = Number(r[CONFIG.LIST_COL_SOLAN_FOR - 1]) || 0;
+      const coThuong = info.thuongSet.has(msp);
+      const coFor = info.forSet.has(msp);
+      const t5 = info.tonX5Map[msp] || { bao: 0, kg: 0 };
+      const t1 = info.tonX1Map[msp] || { bao: 0, kg: 0 };
+      const maErp = info.maErpMap[msp] || '';
+
+      const pushEntry = function (dispTen, vungLabel, cnt) {
+        mspList.push({
+          ten: dispTen,
+          msp: msp,
+          vung: vungLabel,
+          count: cnt,
+          tonX5: { bao: t5.bao, kg: t5.kg },
+          tonX1: { bao: t1.bao, kg: t1.kg },
+          maErp: maErp
+        });
+        compactRows.push([dispTen, msp, vungLabel === 'X1' ? 1 : 0, cnt, t5.bao, t5.kg, t1.bao, t1.kg, maErp]);
+      };
+
+      if (coThuong && coFor) {
+        pushEntry(ten, 'X5', countThuong);
+        pushEntry(ten + ' X1', 'X1', countFor);
+      } else if (coFor) {
+        pushEntry(ten, 'X1', countFor);
+      } else {
+        pushEntry(ten, 'X5', countThuong);
+      }
+    }
+
+    try {
+      const jsonStr = JSON.stringify(compactRows);
+      if (jsonStr.length < 95000) cache.put(cacheKey, jsonStr, 14400);
+    } catch (ePut) {}
+
+    return { exists: true, sheetName: sheetName, mspList: mspList, _perf: { serverMs: Date.now() - t0 } };
+  } catch (err) {
+    return { exists: false, sheetName: '', error: err.message, mspList: [] };
+  }
+}
+
+function batchSubmitEntriesSidebar26(payloadList) {
+  const t0 = Date.now();
+  if (!Array.isArray(payloadList) || payloadList.length === 0) {
+    return { success: false, message: 'Danh sách trống', results: [] };
+  }
+
+  const lock = LockService.getDocumentLock();
+  let lockReleased = false;
+  try {
+    lock.waitLock(15000);
+    const tLock = Date.now();
+
+    const batchItems = [];
+    const metaByIdx = [];
+    const entryIds = [];
+
+    for (let i = 0; i < payloadList.length; i++) {
+      const p = payloadList[i] || {};
+      const entryId = 'SB26_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6);
+      entryIds.push(entryId);
+
+      const loai = String(p.loai || 'NHAP_SX').trim();
+      const loaiLabel = LOAI_LABELS_26_[loai] || loai;
+      const vung26 = (p.vung === 'X1' || p.vung === 'FOR') ? 'FOR' : 'NORMAL';
+      const vungLabel = vung26 === 'FOR' ? 'X1' : 'X5';
+      const isPlsLoai = (loai === 'XUAT_SX' || loai === 'NHAP_TRA');
+      const hasAllocs = isPlsLoai && Array.isArray(p.plsAllocations) && p.plsAllocations.length > 0;
+
+      const ghiChuUser = p.ghiChuUser !== undefined ? String(p.ghiChuUser || '').trim() : String(p.ghiChu || '').trim();
+      let finalGhiChu = String(p.ghiChu || '').trim();
+      if (hasAllocs && typeof plsBuildEmNote_ === 'function' && p.ghiChuUser === undefined) {
+        finalGhiChu = plsBuildEmNote_(p.plsAllocations, ghiChuUser);
+      }
+
+      batchItems.push({
+        key: String(i),
+        dateStr: p.dateStr || '',
+        loai: loai,
+        vung: vung26,
+        msp: String(p.msp || '').trim(),
+        ten: String(p.qcFallback || p.ten || '').trim(),
+        bao: p.bao,
+        kg: p.kg,
+        ghiChu: finalGhiChu
+      });
+
+      metaByIdx.push({
+        entryId: entryId,
+        loai: loai,
+        loaiLabel: loaiLabel,
+        vung26: vung26,
+        vungLabel: vungLabel,
+        ghiChuUser: ghiChuUser,
+        hasAllocs: hasAllocs,
+        payload: p
+      });
+    }
+
+    const batchRes = batchSubmitEntryX5({ items: batchItems, dateStr: (payloadList[0] && payloadList[0].dateStr) || '' }, true);
+    const rawResults = (batchRes && Array.isArray(batchRes.results)) ? batchRes.results : [];
+    const byKey = {};
+    for (let j = 0; j < rawResults.length; j++) {
+      if (rawResults[j] && rawResults[j].key !== undefined) {
+        byKey[String(rawResults[j].key)] = rawResults[j];
+      }
+    }
+
+    const outResults = [];
+    const lsc5MarkTasks = [];
+    const plsSyncTasks = [];
+    const dirtyMonths = {};
+
+    for (let i = 0; i < payloadList.length; i++) {
+      const meta = metaByIdx[i];
+      const p = meta.payload;
+      const r = byKey[String(i)] || rawResults[i] || { success: false, message: 'Không có phản hồi ghi dữ liệu' };
+      const vungFinal = r.vung ? (r.vung === 'FOR' ? 'X1' : 'X5') : meta.vungLabel;
+
+      const outItem = {
+        success: !!r.success,
+        message: r.message || '',
+        entryId: meta.entryId,
+        vung: vungFinal,
+        loaiLabel: meta.loaiLabel,
+        qc: String(p.qcFallback || p.ten || '').trim()
+      };
+
+      if (outItem.success) {
+        const dObj = parseLocalDateStr_(p.dateStr);
+        if (!isNaN(dObj.getTime())) {
+          dirtyMonths[String(dObj.getMonth() + 1)] = true;
+        }
+
+        if (typeof ghiLichSu === 'function') {
+          ghiLichSu({
+            dateStr: p.dateStr || '',
+            loaiText: meta.loaiLabel,
+            ten: outItem.qc,
+            msp: String(p.msp || '').trim(),
+            bao: Number(p.bao) || 0,
+            kg: Number(p.kg) || 0,
+            vung: vungFinal === 'X1' ? 'FOR' : 'NORMAL'
+          });
+        }
+
+        if (meta.loai.indexOf('XUAT_') === 0 && p.lsc5Mark && typeof p.lsc5Mark === 'object') {
+          const m = p.lsc5Mark;
+          lsc5MarkTasks.push({
+            idx: i,
+            mark: {
+              type: m.type === 'BAG' ? 'BAG' : 'LOT',
+              source: 'LSC5',
+              msp: String(p.msp || m.msp || '').trim(),
+              row: Number(m.row || m.lotRow) || 0,
+              lotRow: Number(m.lotRow || m.row) || 0,
+              palletId: String(m.palletId || '').trim(),
+              bagRow: Number(m.bagRow) || 0,
+              bagCol: Number(m.bagCol) || 0,
+              bao: Number(m.bao || p.bao) || 0,
+              kg: Number(m.kg || p.kg) || 0,
+              ngayXuat: p.dateStr || '',
+              loaiText: meta.loaiLabel
+            }
+          });
+        }
+
+        if (meta.hasAllocs) {
+          plsSyncTasks.push({
+            resIdx: i,
+            entryId: meta.entryId,
+            dateStr: p.dateStr || '',
+            loai: meta.loai,
+            ghiChuUser: meta.ghiChuUser,
+            allocations: p.plsAllocations
+          });
+        }
+      }
+
+      outResults.push(outItem);
+    }
+
+    if (lsc5MarkTasks.length > 0 && typeof danhDauXuatLSC5NoLock_ === 'function') {
+      const mRes5 = danhDauXuatLSC5NoLock_({
+        marks: lsc5MarkTasks.map(function (t) { return t.mark; }),
+        dateStr: lsc5MarkTasks[0].mark.ngayXuat,
+        loaiText: lsc5MarkTasks[0].mark.loaiText
+      });
+      const ok5 = !!(mRes5 && mRes5.success !== false);
+      lsc5MarkTasks.forEach(function (t) {
+        outResults[t.idx].markedSource = 'LSC5';
+        outResults[t.idx].markOk = ok5;
+        if (!ok5) outResults[t.idx].markMessage = (mRes5 && mRes5.message) || 'Lỗi đánh dấu LSC5';
+      });
+    }
+
+    const monthKeys = Object.keys(dirtyMonths);
+    if (monthKeys.length > 0) {
+      try {
+        const c = CacheService.getScriptCache();
+        monthKeys.forEach(function (mk) {
+          c.remove('mspSidebar26_v1_' + mk);
+        });
+      } catch (eCache) {}
+    }
+
+    SpreadsheetApp.flush();
+    try { lock.releaseLock(); } catch (eRel) {}
+    lockReleased = true;
+
+    if (plsSyncTasks.length > 0 && typeof plsSyncEntriesAfterSave_ === 'function') {
+      try {
+        const pRes = plsSyncEntriesAfterSave_(plsSyncTasks, false);
+        const byId = (pRes && pRes.byEntryId) || {};
+        plsSyncTasks.forEach(function (t) {
+          const rItem = outResults[t.resIdx];
+          const itemRes = byId[t.entryId];
+          if (itemRes && itemRes.ok) {
+            rItem.plsSyncOk = true;
+            rItem.plsRows = itemRes.rows || [];
+          } else {
+            rItem.plsSyncOk = false;
+            rItem.plsSyncQueued = !!(itemRes ? itemRes.queued : (pRes && pRes.queued));
+            rItem.plsSyncMsg = (itemRes && itemRes.message) || (pRes && pRes.message) || 'Lỗi đồng bộ Phát Chỉ Dệt';
+          }
+        });
+      } catch (ePls) {
+        plsSyncTasks.forEach(function (t) {
+          outResults[t.resIdx].plsSyncOk = false;
+          outResults[t.resIdx].plsSyncQueued = false;
+          outResults[t.resIdx].plsSyncMsg = ePls.message;
+        });
+      }
+    }
+
+    const anyOk = outResults.some(function (r) { return r && r.success; });
+    return {
+      success: anyOk,
+      results: outResults,
+      _perf: { lockMs: tLock - t0, serverMs: Date.now() - t0 }
+    };
+  } catch (err) {
+    return { success: false, message: 'Lỗi ghi dữ liệu: ' + err.message, results: [] };
+  } finally {
+    if (!lockReleased) {
+      try { lock.releaseLock(); } catch (e) {}
+    }
+  }
+}
+
+function layTonChuaXuatChoSidebar26() {
+  const t0 = Date.now();
+  try {
+    const r5 = (typeof layTonChuaXuatLSC5 === 'function') ? layTonChuaXuatLSC5({}) : { success: true, itemsByMsp: {} };
+    return {
+      success: true,
+      lsc5: (r5 && r5.itemsByMsp) ? r5.itemsByMsp : {},
+      lscx: {},
+      _perf: { serverMs: Date.now() - t0 }
+    };
+  } catch (err) {
+    return { success: false, error: err.message, lsc5: {}, lscx: {} };
+  }
+}
+
+function danhDauXuatNhanhSidebar26(payload) {
+  const t0 = Date.now();
+  try {
+    const lsc5Marks = (payload && Array.isArray(payload.lsc5Marks)) ? payload.lsc5Marks : [];
+    const dateStr = (payload && payload.dateStr) || '';
+    const loaiText = (payload && payload.loaiText) || 'Đã xuất';
+
+    if (lsc5Marks.length === 0) {
+      return { success: true, count: 0, skippedCount: 0, message: '', _perf: { serverMs: Date.now() - t0 } };
+    }
+
+    const r5 = (typeof danhDauXuatLSC5 === 'function')
+      ? danhDauXuatLSC5({ marks: lsc5Marks, dateStr: dateStr, loaiText: loaiText }, false)
+      : { success: false, message: 'Thiếu hàm danhDauXuatLSC5' };
+
+    const ok5 = !r5 || r5.success !== false;
+    return {
+      success: ok5,
+      count: Number(r5 && r5.count) || 0,
+      skippedCount: 0,
+      message: ok5 ? '' : ((r5 && r5.message) || 'Lỗi đánh dấu LSC5'),
+      _perf: { serverMs: Date.now() - t0 }
+    };
+  } catch (err) {
+    return { success: false, message: 'Lỗi đánh dấu nhanh: ' + err.message };
+  }
+}
+
+function capNhatNhieuSoLanDungSidebar26(countMap) {
+  if (!countMap || typeof countMap !== 'object') return;
+  const keys = Object.keys(countMap);
+  if (!keys.length) return;
+
+  withDocLockCX5_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const listSheet = ss.getSheetByName(CONFIG.LIST_SHEET_NAME);
+    if (!listSheet) return;
+    const lastRow = listSheet.getLastRow();
+    if (lastRow < CONFIG.LIST_START_ROW) return;
+
+    const numRows = lastRow - CONFIG.LIST_START_ROW + 1;
+    const data = listSheet.getRange(CONFIG.LIST_START_ROW, CONFIG.LIST_COL_MSP, numRows, 3).getValues();
+    const rowIdxByMsp = {};
+    const countsCD = [];
+    for (let i = 0; i < data.length; i++) {
+      const m = String(data[i][0] || '').trim();
+      if (m && rowIdxByMsp[m] === undefined) rowIdxByMsp[m] = i;
+      countsCD.push([Number(data[i][1]) || 0, Number(data[i][2]) || 0]);
+    }
+
+    let changed = false;
+    for (let k = 0; k < keys.length; k++) {
+      const key = keys[k];
+      const inc = Number(countMap[key]) || 0;
+      if (inc <= 0) continue;
+      const parts = key.split('|');
+      const msp = String(parts[0] || '').trim();
+      const vung = String(parts[1] || 'X5').trim().toUpperCase();
+      const idx = rowIdxByMsp[msp];
+      if (idx === undefined) continue;
+      if (vung === 'X1' || vung === 'FOR') {
+        countsCD[idx][1] = (countsCD[idx][1] || 0) + inc;
+      } else {
+        countsCD[idx][0] = (countsCD[idx][0] || 0) + inc;
+      }
+      changed = true;
+    }
+
+    if (changed) {
+      listSheet.getRange(CONFIG.LIST_START_ROW, CONFIG.LIST_COL_SOLAN_THUONG, numRows, 2).setValues(countsCD);
+    }
+  }, false);
+}
+
+function layLichSuSidebar26(dateStr) {
+  return layLichSu(dateStr);
+}
+
+const PLS_SYNC_CFG = {
+  SPREADSHEET_ID: '1sxdc1tduMs2ATpl2Aoo6mAVE9yyE_Ngofmrl0-y5SUw',
+  TARGET_SHEET: 'PHÁT CHỈ DỆT 編網領線',
+  LSX_SHEET: 'LSX',
+  TC_SHEET: 'tieu chuan',
+  LS_SHEET: 'LS',
+  START_ROW: 3,
+  LSX_START_ROW: 5,
+  TC_START_ROW: 4,
+  COL_SYNC_ID: 20,
+  WASTE_FACTOR: 1.03,
+  OVER_LIMIT_KG: -1000,
+  CACHE_META_KEY: 'pls_em_meta_v1',
+  CACHE_CHUNK_PREFIX: 'pls_em_c_',
+  CACHE_TTL_SEC: 300,
+  CACHE_CHUNK_SIZE: 75000,
+  QUEUE_PROP_KEY: 'SYNC_PLS_QUEUE_V1'
+};
+
+function plsParseDateVN_(raw) {
+  if (raw instanceof Date) {
+    if (isNaN(raw.getTime())) return new Date(NaN);
+    return new Date(raw.getFullYear(), raw.getMonth(), raw.getDate());
+  }
+  const s = String(raw == null ? '' : raw).trim();
+  if (!s) return new Date(NaN);
+  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmy) {
+    return new Date(parseInt(dmy[3], 10), parseInt(dmy[2], 10) - 1, parseInt(dmy[1], 10));
+  }
+  const parsed = parseLocalDateStr_(s);
+  if (isNaN(parsed.getTime())) return new Date(NaN);
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+}
+
+function plsFormatYmd_(d) {
+  if (!(d instanceof Date) || isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+function plsNum_(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  if (v == null || v === '' || v === '-') return 0;
+  const s = String(v).replace(/,/g, '').trim();
+  const n = Number(s);
+  return isFinite(n) ? n : 0;
+}
+
+function plsRound1_(n) {
+  return Math.round((Number(n) || 0) * 10) / 10;
+}
+
+function plsRound2_(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+function plsCleanStr_(v) {
+  if (v == null) return '';
+  return String(v).replace(/\s+/g, ' ').trim();
+}
+
+function plsNormDon_(raw) {
+  const s = String(raw == null ? '' : raw).replace(/\s+/g, '').toUpperCase();
+  if (!s) return '';
+  return s.indexOf('EM') === 0 ? s : ('EM' + s);
+}
+
+function plsReadEmCache_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    const metaRaw = cache.get(PLS_SYNC_CFG.CACHE_META_KEY);
+    if (!metaRaw) return null;
+    const meta = JSON.parse(metaRaw);
+    if (!meta || !meta.count || meta.count < 1) return null;
+
+    const keys = [];
+    for (let i = 0; i < meta.count; i++) {
+      keys.push(PLS_SYNC_CFG.CACHE_CHUNK_PREFIX + i);
+    }
+    const parts = cache.getAll(keys);
+    let joined = '';
+    for (let i = 0; i < keys.length; i++) {
+      if (!parts[keys[i]]) return null;
+      joined += parts[keys[i]];
+    }
+    return JSON.parse(joined);
+  } catch (e) {
+    return null;
+  }
+}
+
+function plsWriteEmCache_(compactRows) {
+  try {
+    const json = JSON.stringify(compactRows || []);
+    const size = PLS_SYNC_CFG.CACHE_CHUNK_SIZE;
+    const count = Math.max(1, Math.ceil(json.length / size));
+    const payload = {};
+    for (let i = 0; i < count; i++) {
+      payload[PLS_SYNC_CFG.CACHE_CHUNK_PREFIX + i] = json.slice(i * size, (i + 1) * size);
+    }
+    payload[PLS_SYNC_CFG.CACHE_META_KEY] = JSON.stringify({ count: count, ts: Date.now() });
+    CacheService.getScriptCache().putAll(payload, PLS_SYNC_CFG.CACHE_TTL_SEC);
+  } catch (e) {}
+}
+
+function plsClearEmCache_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    const keys = [PLS_SYNC_CFG.CACHE_META_KEY];
+    for (let i = 0; i < 12; i++) keys.push(PLS_SYNC_CFG.CACHE_CHUNK_PREFIX + i);
+    cache.removeAll(keys);
+  } catch (e) {}
+}
+
+function layDanhSachDonEMChoSidebar(forceRefresh) {
+  const t0 = Date.now();
+  try {
+    if (!forceRefresh) {
+      const cached = plsReadEmCache_();
+      if (Array.isArray(cached)) {
+        return {
+          success: true,
+          targetSheet: PLS_SYNC_CFG.TARGET_SHEET,
+          overLimitKg: PLS_SYNC_CFG.OVER_LIMIT_KG,
+          items: cached,
+          cached: true,
+          _perf: { serverMs: Date.now() - t0 }
+        };
+      }
+    }
+
+    const plsSs = SpreadsheetApp.openById(PLS_SYNC_CFG.SPREADSHEET_ID);
+    const shTarget = plsSs.getSheetByName(PLS_SYNC_CFG.TARGET_SHEET);
+    const shLsx = plsSs.getSheetByName(PLS_SYNC_CFG.LSX_SHEET);
+    const shTc = plsSs.getSheetByName(PLS_SYNC_CFG.TC_SHEET);
+
+    if (!shTarget || !shLsx || !shTc) {
+      return {
+        success: false,
+        error: 'Thiếu sheet trên PHÁT LIỆU SX (' + PLS_SYNC_CFG.TARGET_SHEET + ' / LSX / tieu chuan)',
+        items: []
+      };
+    }
+
+    const tcMap = {};
+    const tcLastRow = shTc.getLastRow();
+    if (tcLastRow >= PLS_SYNC_CFG.TC_START_ROW) {
+      const tcVals = shTc.getRange(
+        PLS_SYNC_CFG.TC_START_ROW, 2,
+        tcLastRow - PLS_SYNC_CFG.TC_START_ROW + 1, 24
+      ).getValues();
+      for (let i = 0; i < tcVals.length; i++) {
+        const sp = String(tcVals[i][0] || '').trim();
+        if (!sp || tcMap[sp]) continue;
+        const pt = plsNum_(tcVals[i][18]);
+        const pb = plsNum_(tcVals[i][19]);
+        const xRaw = plsCleanStr_(tcVals[i][22]);
+        const yRaw = plsCleanStr_(tcVals[i][23]);
+        tcMap[sp] = {
+          pt: pt,
+          pb: pb,
+          maBien: (xRaw === '-' ? '' : xRaw),
+          qcBien: (yRaw === '-' ? '' : yRaw)
+        };
+      }
+    }
+
+    const issuedThan = {};
+    const issuedBien = {};
+    const lastTargetRowMap = {};
+    const tLastRow = shTarget.getLastRow();
+    if (tLastRow >= PLS_SYNC_CFG.START_ROW) {
+      const tVals = shTarget.getRange(
+        PLS_SYNC_CFG.START_ROW, 2,
+        tLastRow - PLS_SYNC_CFG.START_ROW + 1, 17
+      ).getValues();
+      for (let i = 0; i < tVals.length; i++) {
+        const em = plsNormDon_(tVals[i][0]);
+        if (!em) continue;
+        const nVal = plsNum_(tVals[i][12]);
+        const pVal = plsNum_(tVals[i][14]);
+        const qVal = plsNum_(tVals[i][15]);
+        const rVal = plsNum_(tVals[i][16]);
+        issuedThan[em] = (issuedThan[em] || 0) + (nVal - qVal);
+        issuedBien[em] = (issuedBien[em] || 0) + (pVal - rVal);
+        lastTargetRowMap[em] = PLS_SYNC_CFG.START_ROW + i;
+      }
+    }
+
+    const seenEm = {};
+    const compactRows = [];
+    const lsxLastRow = shLsx.getLastRow();
+    if (lsxLastRow >= PLS_SYNC_CFG.LSX_START_ROW) {
+      const lsxVals = shLsx.getRange(
+        PLS_SYNC_CFG.LSX_START_ROW, 1,
+        lsxLastRow - PLS_SYNC_CFG.LSX_START_ROW + 1, 30
+      ).getValues();
+
+      for (let i = 0; i < lsxVals.length; i++) {
+        const row = lsxVals[i];
+        const em = plsNormDon_(row[0]);
+        if (!em || seenEm[em]) continue;
+        seenEm[em] = true;
+
+        const sp = String(row[10] || '').trim();
+        const tam = plsNum_(row[17]);
+        const tlDh = plsNum_(row[19]);
+        const tcTp = plsNum_(row[21]);
+        const baseKg = tlDh > 0 ? tlDh : (tam * tcTp);
+        const lastTRow = lastTargetRowMap[em] || 0;
+        if (baseKg <= 0 && lastTRow === 0) continue;
+
+        const g = baseKg * PLS_SYNC_CFG.WASTE_FACTOR;
+        const tc = tcMap[sp];
+        let dmThan = g;
+        let dmBien = 0;
+        if (tc) {
+          if (tc.pt > 0) dmThan = g * tc.pt;
+          else if (tc.pb > 0) dmThan = 0;
+          if (tc.pb > 0) dmBien = g * tc.pb;
+        }
+
+        const conThan = plsRound1_(dmThan - (issuedThan[em] || 0));
+        const conBien = plsRound1_(dmBien - (issuedBien[em] || 0));
+        const erpChi = plsCleanStr_(row[28]);
+        let qcChi = plsCleanStr_(row[29]);
+        if (qcChi === '-') qcChi = '';
+        if (qcChi.length > 70) qcChi = qcChi.slice(0, 70);
+
+        compactRows.push([
+          em,
+          erpChi,
+          qcChi,
+          tc ? tc.maBien : '',
+          tc ? tc.qcBien : '',
+          plsRound1_(dmThan),
+          plsRound1_(dmBien),
+          conThan,
+          conBien,
+          lastTRow,
+          PLS_SYNC_CFG.LSX_START_ROW + i
+        ]);
+      }
+    }
+
+    plsWriteEmCache_(compactRows);
+    return {
+      success: true,
+      targetSheet: PLS_SYNC_CFG.TARGET_SHEET,
+      overLimitKg: PLS_SYNC_CFG.OVER_LIMIT_KG,
+      items: compactRows,
+      cached: false,
+      _perf: { serverMs: Date.now() - t0 }
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err.message,
+      items: [],
+      _perf: { serverMs: Date.now() - t0 }
+    };
+  }
+}
+
+function plsBuildEmNote_(allocations, userNote) {
+  const cleanUser = String(userNote || '').trim();
+  if (!Array.isArray(allocations) || allocations.length === 0) return cleanUser;
+  let tag = '';
+  if (allocations.length === 1) {
+    const a = allocations[0];
+    tag = plsNormDon_(a.don) + (a.loaiChi === 'BIEN' ? ' (Biên)' : '');
+  } else {
+    tag = allocations.map(function (a) {
+      return plsNormDon_(a.don) + (a.loaiChi === 'BIEN' ? '(B)' : '') + ':' + plsRound2_(a.kg);
+    }).join(' + ');
+  }
+  if (!tag) return cleanUser;
+  if (!cleanUser) return tag;
+  if (cleanUser.indexOf(tag) !== -1) return cleanUser;
+  return tag + ' | ' + cleanUser;
+}
+
+function plsReadQueue_() {
+  try {
+    const raw = PropertiesService.getDocumentProperties().getProperty(PLS_SYNC_CFG.QUEUE_PROP_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function plsWriteQueue_(queueArr) {
+  try {
+    const props = PropertiesService.getDocumentProperties();
+    if (!queueArr || queueArr.length === 0) {
+      props.deleteProperty(PLS_SYNC_CFG.QUEUE_PROP_KEY);
+    } else {
+      props.setProperty(PLS_SYNC_CFG.QUEUE_PROP_KEY, JSON.stringify(queueArr));
+    }
+  } catch (e) {}
+}
+
+function plsEnqueueFailedTasks_(tasks) {
+  if (!Array.isArray(tasks) || tasks.length === 0) return;
+  const q = plsReadQueue_();
+  const seen = {};
+  q.forEach(function (item) { if (item && item.entryId) seen[item.entryId] = true; });
+  tasks.forEach(function (t) {
+    if (t && t.entryId && !seen[t.entryId]) {
+      seen[t.entryId] = true;
+      q.push({
+        entryId: t.entryId,
+        dateStr: t.dateStr,
+        loai: t.loai,
+        ghiChuUser: t.ghiChuUser || '',
+        allocations: t.allocations || [],
+        queuedAt: new Date().toISOString()
+      });
+    }
+  });
+  plsWriteQueue_(q);
+}
+
+function plsRemoveFromQueueByEntryId_(entryId) {
+  if (!entryId) return;
+  const q = plsReadQueue_();
+  if (!q.length) return;
+  const next = q.filter(function (item) { return item && item.entryId !== entryId; });
+  if (next.length !== q.length) plsWriteQueue_(next);
+}
+
+function plsEnsureSyncIdCol_(targetSh) {
+  if (targetSh.getMaxColumns() < PLS_SYNC_CFG.COL_SYNC_ID) {
+    targetSh.insertColumnAfter(targetSh.getMaxColumns());
+  }
+  const h2 = String(targetSh.getRange(2, PLS_SYNC_CFG.COL_SYNC_ID).getValue() || '').trim();
+  if (h2 !== 'SyncID') {
+    targetSh.getRange(2, PLS_SYNC_CFG.COL_SYNC_ID).setValue('SyncID');
+  }
+  try { targetSh.hideColumns(PLS_SYNC_CFG.COL_SYNC_ID); } catch (e) {}
+}
+
+function plsFindNextRowTarget_(targetSh) {
+  const start = PLS_SYNC_CFG.START_ROW;
+  const maxRows = targetSh.getMaxRows();
+  if (maxRows < start) {
+    targetSh.insertRowsAfter(maxRows, start - maxRows + 50);
+    return start;
+  }
+  const colB = targetSh.getRange(start, 2, maxRows - start + 1, 1).getValues();
+  for (let i = colB.length - 1; i >= 0; i--) {
+    if (String(colB[i][0] || '').trim() !== '') return start + i + 1;
+  }
+  return start;
+}
+
+function plsEnsureLsSheet_(plsSs) {
+  let lsSh = plsSs.getSheetByName(PLS_SYNC_CFG.LS_SHEET);
+  if (!lsSh) {
+    lsSh = plsSs.insertSheet(PLS_SYNC_CFG.LS_SHEET);
+    lsSh.getRange(1, 1).setValue('LỊCH SỬ NHẬP PHÁT CHỈ');
+    lsSh.getRange(2, 1, 1, 6).setValues([['Đơn', 'Loại', 'KG', 'Ngày', 'Dòng', 'SyncID']]).setFontWeight('bold');
+  } else {
+    if (lsSh.getMaxColumns() < 6) lsSh.insertColumnAfter(lsSh.getMaxColumns());
+    const f2 = String(lsSh.getRange(2, 6).getValue() || '').trim();
+    if (!f2) lsSh.getRange(2, 6).setValue('SyncID');
+  }
+  return lsSh;
+}
+
+function plsSyncEntriesAfterSave_(syncTasks, fromRetryQueue) {
+  const resultMap = {};
+  if (!Array.isArray(syncTasks) || syncTasks.length === 0) {
+    return { ok: true, byEntryId: resultMap };
+  }
+
+  const sLock = LockService.getScriptLock();
+  let hasLock = false;
+  try {
+    hasLock = sLock.tryLock(10000);
+    const plsSs = SpreadsheetApp.openById(PLS_SYNC_CFG.SPREADSHEET_ID);
+    const targetSh = plsSs.getSheetByName(PLS_SYNC_CFG.TARGET_SHEET);
+    if (!targetSh) throw new Error('Không thấy sheet "' + PLS_SYNC_CFG.TARGET_SHEET + '"');
+
+    plsEnsureSyncIdCol_(targetSh);
+    const lsSh = plsEnsureLsSheet_(plsSs);
+
+    const existingSyncIds = {};
+    const tLastRow = Math.max(targetSh.getLastRow(), PLS_SYNC_CFG.START_ROW);
+    if (tLastRow >= PLS_SYNC_CFG.START_ROW) {
+      const idVals = targetSh.getRange(
+        PLS_SYNC_CFG.START_ROW, PLS_SYNC_CFG.COL_SYNC_ID,
+        tLastRow - PLS_SYNC_CFG.START_ROW + 1, 1
+      ).getValues();
+      for (let i = 0; i < idVals.length; i++) {
+        const sid = String(idVals[i][0] || '').trim();
+        if (sid) existingSyncIds[sid] = PLS_SYNC_CFG.START_ROW + i;
+      }
+    }
+
+    const rowsToWrite = [];
+    for (let tIdx = 0; tIdx < syncTasks.length; tIdx++) {
+      const t = syncTasks[tIdx];
+      if (!t || !t.entryId || !Array.isArray(t.allocations) || !t.allocations.length) continue;
+
+      const dateObj = plsParseDateVN_(t.dateStr);
+      const isTra = (t.loai === 'NHAP_TRA');
+      const ghiChuUser = String(t.ghiChuUser || '').trim();
+      resultMap[t.entryId] = { ok: true, rows: [], skippedDup: 0 };
+
+      for (let k = 0; k < t.allocations.length; k++) {
+        const alloc = t.allocations[k];
+        if (!alloc) continue;
+        const don = plsNormDon_(alloc.don);
+        const kg = plsRound2_(alloc.kg);
+        if (!don || don === 'EM' || kg <= 0) continue;
+
+        const isBien = (alloc.loaiChi === 'BIEN');
+        const syncId = t.entryId + '#' + (k + 1);
+        if (existingSyncIds[syncId]) {
+          resultMap[t.entryId].rows.push(existingSyncIds[syncId]);
+          resultMap[t.entryId].skippedDup++;
+          continue;
+        }
+
+        const lsLabel = isTra ? (isBien ? 'Chỉ Biên Trả' : 'Chỉ Dệt Trả') : (isBien ? 'Chỉ Biên' : 'Chỉ Dệt');
+        rowsToWrite.push({
+          entryId: t.entryId,
+          syncId: syncId,
+          dateObj: dateObj,
+          don: don,
+          xuatDet: (!isTra && !isBien) ? kg : '',
+          xuatBien: (!isTra && isBien) ? kg : '',
+          traDet: (isTra && !isBien) ? kg : '',
+          traBien: (isTra && isBien) ? kg : '',
+          ghiChuUser: ghiChuUser,
+          kg: kg,
+          lsLabel: lsLabel
+        });
+      }
+    }
+
+    if (rowsToWrite.length === 0) {
+      return { ok: true, byEntryId: resultMap, writtenCount: 0 };
+    }
+
+    const nextRow = plsFindNextRowTarget_(targetSh);
+    const maxRows = targetSh.getMaxRows();
+    if (nextRow + rowsToWrite.length + 10 > maxRows) {
+      targetSh.insertRowsAfter(maxRows, Math.max(200, rowsToWrite.length + 50));
+    }
+
+    const valsAB = rowsToWrite.map(function (r) { return [r.dateObj, r.don]; });
+    const valsN = rowsToWrite.map(function (r) { return [r.xuatDet]; });
+    const valsPT = rowsToWrite.map(function (r) { return [r.xuatBien, r.traDet, r.traBien, r.ghiChuUser, r.syncId]; });
+
+    targetSh.getRange(nextRow, 1, rowsToWrite.length, 2).setValues(valsAB);
+    targetSh.getRange(nextRow, 1, rowsToWrite.length, 1).setNumberFormat('dd/MM/yyyy');
+    targetSh.getRange(nextRow, 14, rowsToWrite.length, 1).setValues(valsN);
+    targetSh.getRange(nextRow, 16, rowsToWrite.length, 5).setValues(valsPT);
+
+    const existingLsSyncIds = {};
+    const lsLastRow = lsSh.getLastRow();
+    if (lsLastRow >= 3) {
+      const fVals = lsSh.getRange(3, 6, lsLastRow - 2, 1).getValues();
+      for (let i = 0; i < fVals.length; i++) {
+        const sid = String(fVals[i][0] || '').trim();
+        if (sid) existingLsSyncIds[sid] = true;
+      }
+    }
+
+    const lsRows = [];
+    rowsToWrite.forEach(function (r, idx) {
+      const targetRowNum = nextRow + idx;
+      if (resultMap[r.entryId]) resultMap[r.entryId].rows.push(targetRowNum);
+      if (!existingLsSyncIds[r.syncId]) {
+        lsRows.push([r.don, r.lsLabel, r.kg, r.dateObj, targetRowNum, r.syncId]);
+      }
+    });
+
+    if (lsRows.length > 0) {
+      const lsNextRow = Math.max(lsLastRow + 1, 3);
+      if (lsNextRow + lsRows.length + 10 > lsSh.getMaxRows()) {
+        lsSh.insertRowsAfter(lsSh.getMaxRows(), 200);
+      }
+      lsSh.getRange(lsNextRow, 1, lsRows.length, 6).setValues(lsRows);
+      lsSh.getRange(lsNextRow, 4, lsRows.length, 1).setNumberFormat('dd/MM/yyyy');
+    }
+
+    SpreadsheetApp.flush();
+    plsClearEmCache_();
+    return { ok: true, byEntryId: resultMap, writtenCount: rowsToWrite.length };
+  } catch (err) {
+    if (!fromRetryQueue) {
+      plsEnqueueFailedTasks_(syncTasks);
+    }
+    syncTasks.forEach(function (t) {
+      if (t && t.entryId) {
+        resultMap[t.entryId] = { ok: false, queued: !fromRetryQueue, message: err.message };
+      }
+    });
+    return { ok: false, queued: !fromRetryQueue, message: err.message, byEntryId: resultMap };
+  } finally {
+    if (hasLock) {
+      try { sLock.releaseLock(); } catch (e) {}
+    }
+  }
+}
+
+function plsThemMenu_() {
+  SpreadsheetApp.getUi()
+    .createMenu('🧵 Phát Chỉ Dệt')
+    .addItem('🔄 Đẩy bù hàng đợi sang PHÁT LIỆU SX', 'plsChayDayBuHangDoi')
+    .addItem('🔍 Đối soát ngày: CHỈ 2026 vs PHÁT CHỈ DỆT', 'plsDoiSoatNgay')
+    .addSeparator()
+    .addItem('♻️ Làm mới cache đơn EM', 'plsLamMoiCacheEM')
+    .addToUi();
+}
+
+function plsLamMoiCacheEM() {
+  const ui = SpreadsheetApp.getUi();
+  plsClearEmCache_();
+  const res = layDanhSachDonEMChoSidebar(true);
+  if (res && res.success) {
+    ui.alert(
+      '♻️ Làm mới cache đơn EM',
+      'Đã nạp thành công ' + (res.items ? res.items.length : 0) + ' đơn EM từ PHÁT LIỆU SX (' + res.targetSheet + ').',
+      ui.ButtonSet.OK
+    );
+  } else {
+    ui.alert(
+      '⚠ Lỗi làm mới cache đơn EM',
+      (res && res.error) ? res.error : 'Không rõ nguyên nhân',
+      ui.ButtonSet.OK
+    );
+  }
+}
+
+function plsChayDayBuHangDoi() {
+  const ui = SpreadsheetApp.getUi();
+  const queue = plsReadQueue_();
+  if (!queue.length) {
+    ui.alert(
+      '🔄 Đẩy bù hàng đợi',
+      'Hàng đợi đang trống. Tất cả giao dịch đã đồng bộ sang ' + PLS_SYNC_CFG.TARGET_SHEET + '.',
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
+  const res = plsSyncEntriesAfterSave_(queue, true);
+  if (res && res.ok) {
+    plsWriteQueue_([]);
+    ui.alert(
+      '✅ Đẩy bù thành công',
+      'Đã đẩy bù ' + queue.length + ' lượt (' + (res.writtenCount || 0) + ' dòng mới) sang "' + PLS_SYNC_CFG.TARGET_SHEET + '".',
+      ui.ButtonSet.OK
+    );
+  } else {
+    ui.alert(
+      '⚠ Đẩy bù thất bại',
+      'Không đẩy được ' + queue.length + ' lượt trong hàng đợi.\nLỗi: ' + ((res && res.message) || 'Không rõ'),
+      ui.ButtonSet.OK
+    );
+  }
+}
+
+function plsDoiSoatNgay() {
+  const ui = SpreadsheetApp.getUi();
+  const todayVN = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
+  const prompt = ui.prompt(
+    '🔍 Đối soát ngày: CHỈ 2026 vs PHÁT CHỈ DỆT',
+    'Nhập ngày cần đối soát (dd/MM/yyyy hoặc yyyy-MM-dd).\nĐể trống hoặc bấm OK để lấy hôm nay (' + todayVN + '):',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (prompt.getSelectedButton() !== ui.Button.OK) return;
+
+  const rawInput = String(prompt.getResponseText() || '').trim() || todayVN;
+  const targetDate = plsParseDateVN_(rawInput);
+  if (!targetDate || isNaN(targetDate.getTime())) {
+    ui.alert('⚠ Sai định dạng ngày', 'Không hiểu ngày "' + rawInput + '". Hãy nhập dạng dd/MM/yyyy hoặc yyyy-MM-dd.', ui.ButtonSet.OK);
+    return;
+  }
+
+  const targetYmd = plsFormatYmd_(targetDate);
+  const displayDate = Utilities.formatDate(targetDate, Session.getScriptTimeZone(), 'dd/MM/yyyy');
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const lsSh = ss.getSheetByName('LS');
+    let chiXuatKg = 0;
+    let chiXuatCount = 0;
+    let chiTraKg = 0;
+    let chiTraCount = 0;
+
+    if (lsSh && lsSh.getLastRow() >= 3) {
+      const vals = lsSh.getRange(3, 1, lsSh.getLastRow() - 2, 7).getValues();
+      for (let i = 0; i < vals.length; i++) {
+        const r = vals[i];
+        const d = plsParseDateVN_(r[5]);
+        if (!d || isNaN(d.getTime()) || plsFormatYmd_(d) !== targetYmd) continue;
+        const loai = String(r[2] || '').trim();
+        const kg = plsNum_(r[4]);
+        if (loai === 'Xuất SX') { chiXuatKg += kg; chiXuatCount++; }
+        else if (loai === 'Nhập Trả') { chiTraKg += kg; chiTraCount++; }
+      }
+    }
+
+    const plsSs = SpreadsheetApp.openById(PLS_SYNC_CFG.SPREADSHEET_ID);
+    const targetSh = plsSs.getSheetByName(PLS_SYNC_CFG.TARGET_SHEET);
+    if (!targetSh) throw new Error('Không tìm thấy sheet "' + PLS_SYNC_CFG.TARGET_SHEET + '"');
+
+    let plsXuatKg = 0;
+    let plsTraKg = 0;
+    let plsRowCount = 0;
+    let plsManualCount = 0;
+    const manualLines = [];
+
+    const tLastRow = targetSh.getLastRow();
+    const tCols = Math.min(20, targetSh.getMaxColumns());
+    if (tLastRow >= PLS_SYNC_CFG.START_ROW) {
+      const tVals = targetSh.getRange(
+        PLS_SYNC_CFG.START_ROW, 1,
+        tLastRow - PLS_SYNC_CFG.START_ROW + 1, tCols
+      ).getValues();
+      for (let i = 0; i < tVals.length; i++) {
+        const r = tVals[i];
+        const d = plsParseDateVN_(r[0]);
+        if (!d || isNaN(d.getTime()) || plsFormatYmd_(d) !== targetYmd) continue;
+        const em = plsNormDon_(r[1]);
+        const xKg = plsNum_(r[13]) + plsNum_(r[15]);
+        const tKg = plsNum_(r[16]) + plsNum_(r[17]);
+        if (!em && xKg === 0 && tKg === 0) continue;
+
+        plsRowCount++;
+        plsXuatKg += xKg;
+        plsTraKg += tKg;
+
+        const sid = tCols >= 20 ? String(r[19] || '').trim() : '';
+        if (!sid) {
+          plsManualCount++;
+          if (manualLines.length < 10) {
+            manualLines.push('  • Dòng ' + (PLS_SYNC_CFG.START_ROW + i) + ': ' + (em || '(trống EM)') + ' | Xuất ' + plsRound1_(xKg) + ' | Trả ' + plsRound1_(tKg));
+          }
+        }
+      }
+    }
+
+    const queue = plsReadQueue_();
+    const diffXuat = plsRound1_(chiXuatKg - plsXuatKg);
+    const diffTra = plsRound1_(chiTraKg - plsTraKg);
+
+    const lines = [
+      'Sheet đối chiếu: ' + PLS_SYNC_CFG.TARGET_SHEET,
+      '',
+      '📤 XUẤT DỆT (LS Xuất SX vs Cột N+P):',
+      '  • CHỈ 2026: ' + chiXuatCount + ' lượt = ' + plsRound1_(chiXuatKg) + ' kg',
+      '  • PHÁT CHỈ DỆT: ' + plsRound1_(plsXuatKg) + ' kg',
+      '  • Chênh lệch: ' + (diffXuat === 0 ? 'KHỚP 0 kg ✅' : (diffXuat + ' kg ⚠')),
+      '',
+      '📥 TRẢ DỆT (LS Nhập Trả vs Cột Q+R):',
+      '  • CHỈ 2026: ' + chiTraCount + ' lượt = ' + plsRound1_(chiTraKg) + ' kg',
+      '  • PHÁT CHỈ DỆT: ' + plsRound1_(plsTraKg) + ' kg',
+      '  • Chênh lệch: ' + (diffTra === 0 ? 'KHỚP 0 kg ✅' : (diffTra + ' kg ⚠')),
+      '',
+      '🧾 Tổng số dòng bên Phát Chỉ Dệt: ' + plsRowCount,
+      '  • Dòng nhập tay bên Phát Chỉ Dệt (chưa có SyncID): ' + plsManualCount
+    ];
+    manualLines.forEach(function (m) { lines.push(m); });
+    if (plsManualCount > manualLines.length) lines.push('    ... (+' + (plsManualCount - manualLines.length) + ' dòng nữa)');
+
+    if (queue.length > 0) {
+      lines.push('');
+      lines.push('⏳ Hàng đợi đẩy bù hiện có: ' + queue.length + ' lượt.');
+    }
+
+    ui.alert('🔍 Đối soát ' + displayDate, lines.join('\n'), ui.ButtonSet.OK);
+  } catch (err) {
+    ui.alert('⚠ Lỗi đối soát', err.message, ui.ButtonSet.OK);
+  }
+}
+
 // ============================================================================
 // MODULE 99: CÁC HÀM LEGACY / SIDEBAR CŨ (KHÔNG GỌI TỪ doPost CỦA PWA)
 // Giữ lại để tránh ảnh hưởng nếu kho còn thao tác trực tiếp trên Google Sheets

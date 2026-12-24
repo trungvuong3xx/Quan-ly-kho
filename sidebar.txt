@@ -13,15 +13,17 @@
     --text: #0f172a;
     --text-muted: #64748b;
     --text-muted-2: #475569;
-    --accent: #0f172a;
-    --accent-hover: #1e293b;
+    --accent: #0f3d3e;
+    --accent-hover: #1c5c5c;
     --accent-text: #ffffff;
     --focus-border: #0ea5e9;
     --focus-ring: rgba(14, 165, 233, 0.15);
     --ok-bg: #ecfdf5;
     --ok-text: #059669;
+    --ok-border: rgba(5, 150, 105, 0.28);
     --err-bg: #fef2f2;
     --err-text: #dc2626;
+    --err-border: rgba(220, 38, 38, 0.3);
     --warn-bg: #fffbeb;
     --warn-text: #d97706;
     --tag-x5-bg: #e0f2fe;
@@ -55,8 +57,10 @@
     --focus-ring: rgba(16, 185, 129, 0.22);
     --ok-bg: #064e3b;
     --ok-text: #34d399;
+    --ok-border: rgba(52, 211, 153, 0.35);
     --err-bg: #450a0a;
     --err-text: #f87171;
+    --err-border: rgba(248, 113, 113, 0.35);
     --warn-bg: #451a03;
     --warn-text: #fbbf24;
     --tag-x5-bg: #082f49;
@@ -73,562 +77,687 @@
   }
 
   * { box-sizing: border-box; }
-  html, body {
-    background-color: var(--bg);
-    min-height: 100%;
-    margin: 0;
-  }
+  html, body { background-color: var(--bg); min-height: 100%; margin: 0; }
   body {
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, sans-serif;
-    padding: 12px 14px 24px 14px;
+    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    padding: 12px 12px 24px 12px;
     min-height: 100vh;
-    font-size: 10.5pt;
+    font-size: 10pt;
     -webkit-tap-highlight-color: transparent;
     transition: background-color 0.25s ease, color 0.25s ease;
   }
 
-  /* Tùy chỉnh thanh cuộn đồng bộ theo theme, không bị vệt trắng */
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  ::-webkit-scrollbar-track {
-    background: var(--bg);
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--border-strong);
-    border-radius: 999px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--text-muted);
-  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
 
-  .header-wrap {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin: 0 0 14px 0;
+  .ico {
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0; vertical-align: middle; line-height: 0;
   }
-  .header-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
+  .ico svg { display: block; }
+  .icon-btn.spinning svg { animation: spin 0.7s linear infinite; }
+
+  .header-wrap { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px 0; }
+  .header-left { display: flex; align-items: center; gap: 7px; }
   .header-icon {
-    font-size: 13pt;
+    color: var(--accent); display: inline-flex; align-items: center; justify-content: center;
   }
-  .header-left h3 {
-    font-size: 13pt;
-    font-weight: 700;
-    color: var(--text);
-    margin: 0;
-    letter-spacing: 0.2px;
+  .header-left h3 { font-size: 12pt; font-weight: 700; color: var(--text); margin: 0; }
+  .header-actions { display: flex; align-items: center; gap: 5px; }
+  .icon-btn {
+    background: var(--surface-muted); border: 1px solid var(--border); color: var(--text-muted-2);
+    width: 30px; height: 30px; border-radius: var(--radius); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: all 0.2s ease; box-shadow: var(--card-shadow); padding: 0;
   }
-  .theme-toggle-btn {
-    background: var(--surface-muted);
-    border: 1px solid var(--border);
-    color: var(--text);
-    width: 34px;
-    height: 34px;
-    border-radius: var(--radius);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 13pt;
-    transition: all 0.2s ease;
-    box-shadow: var(--card-shadow);
-  }
-  .theme-toggle-btn:hover {
-    background: var(--border);
-    transform: scale(1.08);
-  }
+  .icon-btn:hover { background: var(--border); color: var(--text); border-color: var(--border-strong); }
+  .icon-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
   label {
-    display: block;
-    font-size: 8.5pt;
-    font-weight: 700;
-    color: var(--text-muted);
-    margin: 10px 0 4px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    display: block; font-size: 8pt; font-weight: 700; color: var(--text-muted);
+    margin: 9px 0 3px; text-transform: uppercase; letter-spacing: 0.5px;
   }
   input, select {
-    width: 100%;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text);
-    padding: 8px 12px;
-    border-radius: var(--radius);
-    font-size: 10.5pt;
-    outline: none;
-    transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
-    min-height: 38px;
+    width: 100%; background: var(--surface); border: 1px solid var(--border); color: var(--text);
+    padding: 7px 10px; border-radius: var(--radius); font-size: 10pt; outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s; min-height: 36px;
   }
-  input:focus, select:focus {
-    border-color: var(--focus-border);
-    box-shadow: 0 0 0 3px var(--focus-ring);
-  }
+  input:focus, select:focus { border-color: var(--focus-border); box-shadow: 0 0 0 3px var(--focus-ring); }
   select {
-    appearance: none;
-    -webkit-appearance: none;
-    -moz-appearance: none;
+    appearance: none; -webkit-appearance: none;
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%2364748b' viewBox='0 0 16 16'><path d='M7.247 11.14 2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z'/></svg>");
-    background-repeat: no-repeat;
-    background-position: calc(100% - 12px) center;
-    padding-right: 32px;
+    background-repeat: no-repeat; background-position: calc(100% - 10px) center; padding-right: 28px;
   }
   body.dark select {
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%2394a3b8' viewBox='0 0 16 16'><path d='M7.247 11.14 2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z'/></svg>");
   }
-  input[readonly] {
-    color: var(--text-muted-2);
-    font-weight: 700;
-    background: var(--surface-muted);
-    border-color: var(--border);
-  }
-  body.dark input[readonly] {
-    color: #38bdf8;
-    background: var(--surface-muted);
-  }
-  input[readonly]:focus { box-shadow: none; }
+  input[readonly] { color: var(--text-muted-2); font-weight: 700; background: var(--surface-muted); }
+  body.dark input[readonly] { color: #38bdf8; }
   input:disabled { opacity: 0.6; cursor: not-allowed; }
+  input.warn-over { border-color: var(--err-text); box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2); }
 
-  .row2 { display: flex; gap: 10px; }
+  .input-clear-wrap { position: relative; }
+  .input-clear-wrap input { padding-right: 30px; }
+  .btn-clear-input {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    background: transparent; border: none; color: var(--text-muted); cursor: pointer;
+    font-size: 10pt; width: 22px; height: 22px; border-radius: 50%;
+    display: none; align-items: center; justify-content: center;
+  }
+  .btn-clear-input.show { display: inline-flex; }
+  .btn-clear-input:hover { background: var(--surface-muted); color: var(--text); }
+
+  .row2 { display: flex; gap: 8px; }
   .row2 > div { flex: 1; }
 
   .btn-primary {
-    width: 100%;
-    margin-top: 16px;
-    background: var(--accent);
-    color: var(--accent-text);
-    border: none;
-    padding: 11px;
-    border-radius: var(--radius);
-    font-size: 11pt;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    min-height: 42px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    box-shadow: var(--card-shadow);
+    width: 100%; margin-top: 9px; background: var(--accent); color: var(--accent-text);
+    border: none; padding: 6px 14px; border-radius: var(--radius); font-size: 9.5pt; font-weight: 700;
+    cursor: pointer; transition: all 0.2s ease; min-height: 33px;
+    display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: var(--card-shadow);
   }
-  .btn-primary:hover {
-    background: var(--accent-hover);
-    transform: translateY(-1px);
-  }
-  body.dark .btn-primary {
-    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
-  }
-  body.dark .btn-primary:hover {
-    box-shadow: 0 6px 18px rgba(16, 185, 129, 0.5);
-  }
-  .btn-primary:disabled { background: var(--border-strong); cursor: not-allowed; transform: none; box-shadow: none; }
+  .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+  .btn-primary:disabled { background: var(--border-strong); cursor: not-allowed; transform: none; }
 
   .btn-secondary {
-    width: 100%;
-    margin-top: 8px;
-    background: var(--surface);
-    color: var(--text-muted-2);
-    border: 1px solid var(--border);
-    padding: 8px;
-    border-radius: var(--radius);
-    font-size: 9.5pt;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.2s, border-color 0.2s, color 0.2s;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    box-shadow: var(--card-shadow);
+    width: 100%; margin-top: 7px; background: var(--surface); color: var(--text-muted-2);
+    border: 1px solid var(--border); padding: 7px; border-radius: var(--radius);
+    font-size: 9pt; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: var(--card-shadow);
   }
-  .btn-secondary:hover {
-    background: var(--surface-muted);
-    border-color: var(--border-strong);
-    color: var(--text);
-  }
+  .btn-secondary:hover { background: var(--surface-muted); border-color: var(--border-strong); color: var(--text); }
   .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
-  .btn-secondary .spin-icon { display: inline-block; }
-  .btn-secondary.loading .spin-icon { animation: spin 0.6s linear infinite; }
 
   .badge-pending {
-    background: rgba(255,255,255,0.25);
-    color: inherit;
-    font-size: 8.5pt;
-    font-weight: 700;
-    padding: 1px 7px;
-    border-radius: 999px;
+    background: rgba(255,255,255,0.25); color: inherit; font-size: 8.5pt;
+    font-weight: 700; padding: 1px 7px; border-radius: 999px;
   }
-  body.dark .badge-pending {
-    background: rgba(0,0,0,0.3);
-    color: #022c22;
-  }
+  body.dark .badge-pending { background: rgba(0,0,0,0.3); color: #022c22; }
 
   .spinner {
-    width: 14px;
-    height: 14px;
-    border: 2px solid var(--border-strong);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    display: inline-block;
-    animation: spin 0.6s linear infinite;
-    flex-shrink: 0;
+    width: 14px; height: 14px; border: 2px solid var(--border-strong);
+    border-top-color: var(--accent); border-radius: 50%; display: inline-block;
+    animation: spin 0.6s linear infinite; flex-shrink: 0;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
   .ten-wrap { position: relative; }
-  .ten-loading-icon {
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    margin-top: -7px;
-    display: none;
-  }
+  .ten-loading-icon { position: absolute; right: 10px; top: 50%; margin-top: -7px; display: none; }
   .ten-loading-icon.show { display: block; }
-
   .ten-dropdown {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-top: none;
-    border-radius: 0 0 var(--radius) var(--radius);
-    max-height: 220px;
-    overflow-y: auto;
-    z-index: 50;
-    display: none;
-    box-shadow: var(--dropdown-shadow);
+    position: absolute; top: 100%; left: 0; right: 0; background: var(--surface);
+    border: 1px solid var(--border); border-top: none; border-radius: 0 0 var(--radius) var(--radius);
+    max-height: 240px; overflow-y: auto; z-index: 50; display: none; box-shadow: var(--dropdown-shadow);
   }
   .ten-dropdown.open { display: block; }
   .ten-dropdown-item {
-    padding: 9px 12px;
-    font-size: 10pt;
-    cursor: pointer;
-    color: var(--text);
-    border-bottom: 1px solid var(--surface-muted);
-    transition: background 0.15s ease, color 0.15s ease;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 9px; font-size: 9.2pt; cursor: pointer; color: var(--text);
+    border-bottom: 1px solid var(--surface-muted); transition: background 0.1s ease, color 0.1s ease;
   }
-  .ten-dropdown-item:last-child { border-bottom: none; }
-  .ten-dropdown-item:hover, .ten-dropdown-item.active {
-    background: var(--surface-muted);
-    color: var(--text);
-    font-weight: 600;
+  .ten-dropdown-item:hover { background: #e0f2fe; color: #0c4a6e; }
+  .ten-dropdown-item.active, .ten-dropdown-item.active:hover {
+    background: #0284c7; color: #ffffff;
+    box-shadow: inset 4px 0 0 #075985;
   }
-  body.dark .ten-dropdown-item:hover, body.dark .ten-dropdown-item.active {
-    color: #38bdf8;
+  body.dark .ten-dropdown-item:hover { background: #1e293b; color: #e2e8f0; }
+  body.dark .ten-dropdown-item.active, body.dark .ten-dropdown-item.active:hover {
+    background: #059669; color: #ffffff;
+    box-shadow: inset 4px 0 0 #6ee7b7;
   }
+  .dd-left { flex: 1; min-width: 0; }
+  .dd-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ten-dropdown-item.active .dd-name { font-weight: 700; }
+  .dd-sub {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+    margin-top: 3px; line-height: 1.25;
+  }
+  .dd-stock {
+    font-size: 8.3pt; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.1px; white-space: nowrap;
+  }
+  .dd-stock.pos {
+    background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-border);
+  }
+  .dd-stock.zero {
+    background: var(--surface-muted); color: var(--text-muted-2); border: 1px solid var(--border);
+  }
+  .dd-stock.neg {
+    background: var(--err-bg); color: var(--err-text); border: 1px solid var(--err-border);
+  }
+  .ten-dropdown-item.active .dd-stock {
+    background: rgba(255, 255, 255, 0.22); color: #ffffff; border-color: rgba(255, 255, 255, 0.45);
+  }
+  .badge-vung {
+    flex-shrink: 0; font-size: 7.5pt; font-weight: 800; padding: 2px 6px;
+    border-radius: 4px; letter-spacing: 0.3px;
+  }
+  .badge-vung.x5 { background: var(--tag-x5-bg); color: var(--tag-x5-text); border: 1px solid var(--tag-x5-border); }
+  .badge-vung.x1 { background: var(--tag-x1-bg); color: var(--tag-x1-text); border: 1px solid var(--tag-x1-border); }
+  .ten-dropdown-item.active .badge-vung { background: rgba(255,255,255,0.22); color: #ffffff; border-color: rgba(255,255,255,0.5); }
 
+  .info-badges { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
   .vung-indicator {
-    margin-top: 6px;
-    font-size: 8.5pt;
-    font-weight: 700;
-    display: none;
-    padding: 5px 10px;
-    border-radius: var(--radius-sm);
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
+    font-size: 8pt; font-weight: 700; display: none; padding: 4px 9px;
+    border-radius: var(--radius-sm); letter-spacing: 0.3px; text-transform: uppercase;
   }
-  .vung-indicator.thuong {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: var(--tag-x5-bg);
-    color: var(--tag-x5-text);
+  .vung-indicator.x5 {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--tag-x5-bg); color: var(--tag-x5-text); border: 1px solid var(--tag-x5-border);
+  }
+  .vung-indicator.x1 {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--tag-x1-bg); color: var(--tag-x1-text); border: 1px solid var(--tag-x1-border);
+  }
+  .stock-box {
+    display: none; font-size: 8.5pt; padding: 6px 9px; border-radius: var(--radius-sm);
+    background: var(--surface-muted); border: 1px solid var(--border); color: var(--text-muted-2);
+    line-height: 1.45;
+  }
+  .stock-box.show { display: block; }
+  .stock-box b { color: var(--text); }
+  .stock-box .low { color: var(--err-text); font-weight: 700; }
+
+  .kg-field-wrap { position: relative; }
+  .kg-dropdown {
+    position: absolute; top: calc(100% + 3px); left: 0; right: 0; z-index: 60;
+    background: var(--surface); border: 1px solid var(--focus-border);
+    border-radius: var(--radius); box-shadow: var(--dropdown-shadow);
+    display: none; overflow: hidden;
+  }
+  .kg-dropdown.open { display: block; }
+  .kg-dropdown-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 5px 8px; background: var(--surface-muted);
+    border-bottom: 1px solid var(--border);
+    font-size: 8pt; font-weight: 700; color: var(--text-muted-2);
+  }
+  .kg-clear-all-btn {
+    background: rgba(220, 38, 38, 0.12); color: var(--err-text);
+    border: 1px solid rgba(220, 38, 38, 0.35); border-radius: 4px;
+    padding: 2px 6px; font-size: 7.5pt; font-weight: 700; cursor: pointer;
+  }
+  .kg-clear-all-btn:hover { background: rgba(220, 38, 38, 0.24); }
+  .kg-dropdown-list { max-height: 195px; overflow-y: auto; }
+  .kg-dropdown-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 6px 8px; border-bottom: 1px solid var(--surface-muted);
+    cursor: pointer; font-size: 9pt; transition: background 0.12s;
+  }
+  .kg-dropdown-item:last-child { border-bottom: none; }
+  .kg-dropdown-item:hover { background: #e0f2fe; }
+  .kg-dropdown-item.active, .kg-dropdown-item.active:hover {
+    background: #bae6fd; box-shadow: inset 4px 0 0 #0284c7;
+  }
+  .kg-dropdown-item.selected { background: #bbf7d0; box-shadow: inset 4px 0 0 #059669; }
+  .kg-cand-text {
+    flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700; color: var(--text); display: flex; align-items: center;
+    flex-wrap: wrap; gap: 4px; line-height: 1.3;
+  }
+  .kg-dropdown-item.active .kg-cand-text { color: #0c4a6e; }
+  body.dark .kg-dropdown-item:hover { background: #1e293b; }
+  body.dark .kg-dropdown-item.active, body.dark .kg-dropdown-item.active:hover {
+    background: #134e4a; box-shadow: inset 4px 0 0 #34d399;
+  }
+  body.dark .kg-dropdown-item.selected { background: #065f46; box-shadow: inset 4px 0 0 #34d399; }
+  body.dark .kg-dropdown-item.active .kg-cand-text { color: #ffffff; }
+  .kg-tag-bag { font-family: inherit; font-size: 7.5pt; font-weight: 700; color: var(--warn-text); }
+  .kg-tag-lscx {
+    font-family: inherit; font-size: 7.5pt; font-weight: 700; padding: 1px 5px;
+    border-radius: 4px; background: var(--tag-x5-bg); color: var(--tag-x5-text);
     border: 1px solid var(--tag-x5-border);
   }
-  .vung-indicator.for {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: var(--tag-x1-bg);
-    color: var(--tag-x1-text);
-    border: 1px solid var(--tag-x1-border);
-    box-shadow: 0 0 10px rgba(245, 158, 11, 0.25);
+  .kg-del-btn {
+    background: rgba(220, 38, 38, 0.12); color: var(--err-text); border: none;
+    border-radius: 5px; width: 24px; height: 24px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 8.5pt; cursor: pointer;
   }
+  .kg-del-btn:hover { background: rgba(220, 38, 38, 0.28); }
+  .mark-chip {
+    display: none; margin-top: 6px; padding: 5px 8px; border-radius: var(--radius-sm);
+    font-size: 8pt; font-weight: 600; line-height: 1.35;
+  }
+  .mark-chip.matched {
+    display: block; background: var(--ok-bg); color: var(--ok-text);
+    border: 1px solid var(--accent);
+  }
+  .mark-chip.manual {
+    display: block; background: var(--surface-muted); color: var(--text-muted);
+    border: 1px dashed var(--border-strong);
+  }
+  .hist-tag {
+    display: inline-block; font-size: 7pt; font-weight: 700; padding: 0 4px;
+    border-radius: 3px; margin-left: 3px; vertical-align: middle;
+  }
+  .hist-tag.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .hist-tag.warn { background: var(--warn-bg); color: var(--warn-text); }
+  .hist-tag.lscx { background: var(--tag-x5-bg); color: var(--tag-x5-text); }
+
+  .pls-box {
+    margin-top: 9px; padding: 8px; border-radius: var(--radius);
+    background: var(--surface-muted); border: 1px solid var(--border);
+  }
+  .pls-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; margin-bottom: 6px;
+  }
+  .pls-title-wrap { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; }
+  .pls-title {
+    font-size: 8pt; font-weight: 700; color: var(--text);
+    text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .pls-status {
+    font-size: 7pt; color: var(--text-muted); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .pls-actions { display: flex; gap: 4px; flex-shrink: 0; }
+  .pls-mini-btn {
+    background: var(--surface); border: 1px solid var(--border); color: var(--text-muted-2);
+    border-radius: 5px; padding: 3px 6px; font-size: 7.5pt; font-weight: 700;
+    cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px;
+  }
+  .pls-mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .pls-mini-btn.suggest {
+    background: var(--warn-bg); border-color: var(--warn-text); color: var(--warn-text);
+    box-shadow: 0 0 0 1px var(--warn-text);
+  }
+  .pls-rows { display: flex; flex-direction: column; gap: 5px; }
+  .pls-row {
+    position: relative; display: flex; align-items: center; gap: 4px;
+  }
+  .pls-em-input {
+    flex: 1.4; min-width: 82px; padding: 4px 7px; font-size: 8.5pt;
+    min-height: 30px; border-radius: var(--radius-sm); text-transform: uppercase;
+  }
+  .pls-em-input::placeholder { text-transform: none; }
+  .pls-type-btn {
+    flex-shrink: 0; height: 30px; padding: 0 7px; font-size: 7.5pt; font-weight: 700;
+    border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap;
+    background: var(--surface); border: 1px solid var(--border); color: var(--text-muted-2);
+    transition: all 0.15s ease;
+  }
+  .pls-type-btn:hover { border-color: var(--accent); color: var(--text); }
+  .pls-type-btn.is-bien {
+    background: var(--warn-bg); border-color: var(--warn-text); color: var(--warn-text);
+  }
+  .pls-kg-input {
+    width: 62px; flex-shrink: 0; padding: 4px 5px; font-size: 8.5pt;
+    min-height: 30px; border-radius: var(--radius-sm); text-align: right;
+  }
+  .pls-row-del {
+    width: 22px; height: 28px; flex-shrink: 0; background: transparent;
+    border: 1px solid var(--border); border-radius: 5px; color: var(--err-text);
+    font-size: 8.5pt; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .pls-row-del:hover { background: var(--err-bg); border-color: var(--err-text); }
+  .pls-em-dd {
+    position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 65;
+    background: var(--surface); border: 1px solid var(--focus-border);
+    border-radius: var(--radius-sm); box-shadow: var(--dropdown-shadow);
+    max-height: 185px; overflow-y: auto; display: none;
+  }
+  .pls-em-dd.open { display: block; }
+  .pls-em-opt {
+    padding: 6px 8px; font-size: 8.5pt; cursor: pointer;
+    border-bottom: 1px solid var(--surface-muted);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .pls-em-opt:last-child { border-bottom: none; }
+  .pls-em-opt:hover, .pls-em-opt.active { background: #e0f2fe; color: #0c4a6e; }
+  body.dark .pls-em-opt:hover, body.dark .pls-em-opt.active { background: #134e4a; color: #ffffff; }
+  .pls-em-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
+  .pls-rem-pos { color: var(--ok-text); font-weight: 700; }
+  .pls-rem-warn { color: var(--warn-text); font-weight: 700; }
+  .pls-rem-over { color: var(--err-text); font-weight: 700; }
+  .pls-em-foot {
+    padding: 5px 8px; font-size: 7.5pt; font-weight: 700; text-align: center;
+    background: var(--surface-muted); color: var(--accent); cursor: pointer;
+    border-top: 1px solid var(--border);
+  }
+  .pls-em-foot:hover { text-decoration: underline; }
+  .pls-sum-bar {
+    display: none; margin-top: 5px; font-size: 8pt; font-weight: 600;
+    color: var(--text-muted-2); text-align: right;
+  }
+  .pls-sum-bar.show { display: block; }
+  .pls-sum-bar.mismatch { color: var(--err-text); }
+  .pls-warn-box {
+    display: none; margin-top: 4px; padding: 5px 7px; border-radius: var(--radius-sm);
+    font-size: 7.5pt; font-weight: 600; line-height: 1.4;
+  }
+  .pls-warn-box .warn-line { display: flex; align-items: center; gap: 4px; }
+  .pls-warn-box.warn { display: block; background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-text); }
+  .pls-warn-box.over { display: block; background: var(--err-bg); color: var(--err-text); border: 1px solid var(--err-text); }
 
   .session-summary {
-    margin-top: 14px;
-    padding: 10px 12px;
-    background: var(--surface-muted);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    font-size: 9.5pt;
-    color: var(--text-muted-2);
-    text-align: center;
-    box-shadow: var(--card-shadow);
+    margin-top: 10px; padding: 7px 10px; background: var(--surface-muted);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    font-size: 8.5pt; color: var(--text-muted-2); text-align: center;
   }
   .session-summary span { font-weight: 700; color: var(--text); }
   body.dark .session-summary span { color: #34d399; }
 
-  .history-box {
-    margin-top: 18px;
-    border-top: 1px dashed var(--border);
-    padding-top: 12px;
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 1200;
+    background: rgba(15, 23, 42, 0.52); backdrop-filter: blur(2px);
+    display: none; align-items: center; justify-content: center; padding: 14px;
   }
-  .history-title {
-    font-size: 8.5pt;
-    font-weight: 700;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    margin-bottom: 8px;
-    letter-spacing: 0.5px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    width: 100%; max-width: 270px; background: var(--surface);
+    border: 1px solid var(--border-strong); border-radius: 10px;
+    padding: 13px; box-shadow: var(--dropdown-shadow);
   }
-  .history-scroll {
-    max-height: 220px;
-    overflow-y: auto;
-    border-radius: var(--radius);
-    border: 1px solid var(--border);
+  .modal-title {
+    font-size: 9.5pt; font-weight: 700; color: var(--text);
+    display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
   }
-  .history-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  .modal-title.danger { color: var(--err-text); }
+  .modal-title.warn { color: var(--warn-text); }
+  .modal-msg {
+    font-size: 8.5pt; color: var(--text-muted-2); line-height: 1.45;
+    white-space: pre-line; margin-bottom: 12px;
+  }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 6px; }
+  .modal-btn {
+    border-radius: var(--radius-sm); padding: 6px 12px; font-size: 8.5pt; font-weight: 700;
+    cursor: pointer; border: 1px solid var(--border); background: var(--surface-muted); color: var(--text-muted-2);
+  }
+  .modal-btn:hover { background: var(--border); color: var(--text); }
+  .modal-btn.danger { background: var(--err-text); border-color: var(--err-text); color: #ffffff; }
+  .modal-btn.danger:hover { opacity: 0.9; }
+  .modal-btn.warn { background: var(--warn-text); border-color: var(--warn-text); color: #111827; }
+  .modal-btn.warn:hover { opacity: 0.9; }
+
+  .history-box { margin-top: 14px; border-top: 1px dashed var(--border); padding-top: 10px; }
+  .history-title { font-size: 8pt; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; }
+  .history-scroll { max-height: 245px; overflow-y: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+  .history-table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
   .history-table th {
-    position: sticky;
-    top: 0;
-    background: var(--table-header-bg);
-    color: var(--text-muted-2);
-    text-align: left;
-    padding: 7px 8px;
-    font-weight: 700;
-    border-bottom: 1px solid var(--border);
-    border-right: 1px solid var(--border);
+    position: sticky; top: 0; background: var(--table-header-bg); color: var(--text-muted-2);
+    text-align: left; padding: 6px 5px; font-weight: 700; border-bottom: 1px solid var(--border);
   }
-  .history-table th:last-child { border-right: none; }
   .history-table td {
-    padding: 8px 8px;
-    border-bottom: 1px solid var(--border);
-    border-right: 1px solid var(--border);
-    color: var(--table-text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    padding: 6px 5px; border-bottom: 1px solid var(--border); color: var(--table-text);
+    vertical-align: middle;
   }
-  .history-table td:last-child { border-right: none; }
-  .history-table tr:last-child td { border-bottom: none; }
+  .cell-meta { font-size: 7.5pt; color: var(--text-muted); display: block; }
+  .cell-qc { max-width: 112px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; font-weight: 600; }
   .history-table tr:nth-child(even) { background: var(--table-row-even); }
   .history-table tr.row-err td { background: var(--err-bg); color: var(--err-text); }
   .history-table tr.row-pending td { color: var(--text-muted); font-style: italic; }
-  .history-table tr.row-slow td { background: var(--warn-bg); color: var(--warn-text); font-weight: 600; }
+  .history-table tr.row-deleted td { opacity: 0.45; text-decoration: line-through; }
 
-  .lsdl-header {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 14px;
+  .btn-act {
+    background: transparent; border: 1px solid var(--border); border-radius: 4px;
+    width: 22px; height: 22px; padding: 0; cursor: pointer; font-size: 9pt; font-weight: 700;
+    line-height: 1; display: inline-flex; align-items: center; justify-content: center;
   }
+  .btn-del { color: var(--err-text); }
+  .btn-del:hover { background: var(--err-bg); border-color: var(--err-text); }
+  .btn-retry { color: var(--warn-text); }
+  .btn-retry:hover { background: var(--warn-bg); border-color: var(--warn-text); }
+  .btn-act:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .lsdl-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
   .lsdl-back {
-    background: var(--surface-muted);
-    border: 1px solid var(--border);
-    color: var(--text);
-    font-size: 12pt;
-    font-weight: 700;
-    padding: 6px 12px;
-    border-radius: var(--radius);
-    cursor: pointer;
-    line-height: 1;
-    transition: all 0.2s ease;
+    background: var(--surface-muted); border: 1px solid var(--border); color: var(--text);
+    width: 30px; height: 30px; padding: 0; border-radius: var(--radius); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
   }
-  .lsdl-back:hover { background: var(--border); }
-  .lsdl-title {
-    font-size: 12pt;
-    font-weight: 700;
-    color: var(--text);
-  }
-  .lsdl-search-row {
-    display: flex;
-    gap: 8px;
-  }
+  .lsdl-title { font-size: 11.5pt; font-weight: 700; }
+  .lsdl-search-row { display: flex; gap: 8px; }
   .lsdl-search-row input[type="date"] { flex: 1; }
   .lsdl-search-btn {
-    background: var(--accent);
-    color: var(--accent-text);
-    border: none;
-    padding: 0 14px;
-    border-radius: var(--radius);
-    cursor: pointer;
-    font-size: 11pt;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s ease;
+    background: var(--accent); color: var(--accent-text); border: none; width: 38px;
+    border-radius: var(--radius); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
   }
-  .lsdl-search-btn:hover { background: var(--accent-hover); }
-  .lsdl-search-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
   #toastContainer {
-    position: fixed;
-    top: 14px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: calc(100% - 28px);
-    max-width: 420px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    z-index: 999;
-    pointer-events: none;
+    position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+    width: calc(100% - 24px); max-width: 400px; display: flex; flex-direction: column;
+    gap: 6px; z-index: 999; pointer-events: none;
   }
   .toast {
-    pointer-events: auto;
-    padding: 10px 14px;
-    border-radius: var(--radius);
-    font-size: 9.5pt;
-    font-weight: 600;
-    box-shadow: var(--dropdown-shadow);
-    opacity: 0;
-    transform: translateY(-8px);
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    pointer-events: auto; padding: 9px 12px; border-radius: var(--radius);
+    font-size: 9pt; font-weight: 600; box-shadow: var(--dropdown-shadow);
+    opacity: 0; transform: translateY(-8px); transition: opacity 0.2s, transform 0.2s;
   }
   .toast.show { opacity: 1; transform: translateY(0); }
   .toast-ok { background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-text); }
   .toast-err { background: var(--err-bg); color: var(--err-text); border: 1px solid var(--err-text); }
+  .toast-warn { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-text); }
 
-  @media (max-width: 360px) {
-    body { padding: 10px; font-size: 10pt; }
-    .row2 { gap: 6px; }
+  #orbFxCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 90;
   }
+  @keyframes orbTitleFlow {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+  }
+  body.orb-fx-on .header-left h3 {
+    background: linear-gradient(95deg, #059669, #0284c7, #7c3aed, #059669);
+    background-size: 220% auto;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: orbTitleFlow 3.6s linear infinite;
+  }
+  html.dark body.orb-fx-on .header-left h3,
+  body.dark.orb-fx-on .header-left h3 {
+    background-image: linear-gradient(95deg, #34d399, #38bdf8, #c084fc, #ffffff, #34d399);
+    filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.3));
+  }
+  #btnOrbFx.fx-active {
+    color: #0ea5e9;
+    border-color: rgba(14, 165, 233, 0.45);
+  }
+  html.dark #btnOrbFx.fx-active,
+  body.dark #btnOrbFx.fx-active {
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.5);
+  }
+
 </style>
 </head>
 <body>
+<canvas id="orbFxCanvas"></canvas>
 
 <div id="toastContainer"></div>
 
+<div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <div id="confirmTitle" class="modal-title"></div>
+    <div id="confirmMsg" class="modal-msg"></div>
+    <div class="modal-actions">
+      <button type="button" id="confirmCancelBtn" class="modal-btn">Hủy</button>
+      <button type="button" id="confirmOkBtn" class="modal-btn danger">Xác nhận</button>
+    </div>
+  </div>
+</div>
+
 <div class="header-wrap">
   <div class="header-left">
-    <span class="header-icon">📦</span>
+    <span class="header-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+    </span>
     <h3>Nhập / Xuất Kho</h3>
     <span id="titleSpinner" class="spinner" style="display:none"></span>
   </div>
-  <button id="themeToggleBtn" type="button" class="theme-toggle-btn" title="Chuyển chế độ Sáng / Tối">
-    <span id="themeIcon">☀️</span>
-  </button>
+  <div class="header-actions">
+    <button type="button" class="icon-btn" id="btnOrbFx" title="Bật / tắt hiệu ứng viền" tabindex="-1"><span id="orbFxIco" class="ico"></span></button>
+    <button id="btnLamMoi" type="button" class="icon-btn" title="Làm mới danh sách &amp; tồn kho" tabindex="-1">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+    </button>
+    <button id="themeToggleBtn" type="button" class="icon-btn" title="Chuyển chế độ Sáng / Tối" tabindex="-1">
+      <span id="themeIcon" class="ico"></span>
+    </button>
+  </div>
 </div>
 
 <div id="mainView">
-<div id="formContainer">
-  <label>Ngày</label>
-  <input type="date" id="ngay">
+  <div id="formContainer">
+    <label>Ngày</label>
+    <input type="date" id="ngay">
 
-  <label>Loại</label>
-  <select id="loai">
-    <optgroup label="Nhập">
-      <option value="NHAP_SX">Nhập SX</option>
-      <option value="NHAP_TRA">Nhập Trả</option>
-      <option value="NHAP_FOR">Nhập FOR</option>
-    </optgroup>
-    <optgroup label="Xuất">
-      <option value="XUAT_SX">Xuất SX</option>
-      <option value="XUAT_TRA">Xuất Trả</option>
-      <option value="XUAT_GIACONG">Xuất Gia công</option>
-      <option value="XUAT_VA">Xuất Vá</option>
-      <option value="XUAT_BAN">Xuất Bán</option>
-    </optgroup>
-    <optgroup label="Khác">
-      <option value="XUAT_BT">Xuất Bình Thuận</option>
-      <option value="XUAT_FOR">Xuất FOR</option>
-    </optgroup>
-  </select>
+    <label>Loại</label>
+    <select id="loai">
+      <optgroup label="Nhập">
+        <option value="NHAP_SX">Nhập SX</option>
+        <option value="NHAP_TRA">Nhập Trả</option>
+        <option value="NHAP_FOR">Nhập FOR</option>
+      </optgroup>
+      <optgroup label="Xuất">
+        <option value="XUAT_SX">Xuất SX</option>
+        <option value="XUAT_TRA">Xuất Trả</option>
+        <option value="XUAT_GIACONG">Xuất Gia công</option>
+        <option value="XUAT_VA">Xuất Vá</option>
+        <option value="XUAT_BAN">Xuất Bán</option>
+      </optgroup>
+      <optgroup label="Khác">
+        <option value="XUAT_BT">Xuất Bình Thuận</option>
+        <option value="XUAT_FOR">Xuất FOR</option>
+      </optgroup>
+    </select>
 
-  <label>Ghi chú</label>
-  <input type="text" id="ghiChu" autocomplete="off">
-
-  <label>Quy Cách</label>
-  <div class="ten-wrap">
-    <input type="text" id="ten" placeholder="Đang tải danh sách..." autocomplete="off" disabled>
-    <span id="tenLoadingIcon" class="ten-loading-icon spinner"></span>
-    <div id="tenDropdown" class="ten-dropdown"></div>
-  </div>
-
-  <label>MSP</label>
-  <input type="text" id="msp" readonly tabindex="-1">
-  <div id="vungIndicator" class="vung-indicator"></div>
-
-  <div class="row2">
-    <div>
-      <label>Bao</label>
-      <input type="number" id="bao" min="0" inputmode="decimal">
+    <label>Ghi chú</label>
+    <div class="input-clear-wrap">
+      <input type="text" id="ghiChu" autocomplete="off">
+      <button type="button" id="btnClearGhiChu" class="btn-clear-input" title="Xóa ghi chú" tabindex="-1">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
-    <div>
-      <label>Kg</label>
-      <input type="number" id="kg" min="0" inputmode="decimal">
+
+    <label>Quy Cách</label>
+    <div class="ten-wrap">
+      <input type="text" id="ten" autocomplete="off" disabled>
+      <span id="tenLoadingIcon" class="ten-loading-icon spinner"></span>
+      <div id="tenDropdown" class="ten-dropdown"></div>
+    </div>
+
+    <input type="hidden" id="msp">
+
+    <div class="info-badges">
+      <div id="vungIndicator" class="vung-indicator"></div>
+      <div id="stockBox" class="stock-box"></div>
+    </div>
+
+    <div id="kgFieldWrap" class="kg-field-wrap">
+      <div class="row2">
+        <div>
+          <label>Bao</label>
+          <input type="number" id="bao" min="0" step="any" inputmode="decimal">
+        </div>
+        <div>
+          <label>Kg</label>
+          <input type="number" id="kg" min="0" step="any" inputmode="decimal" autocomplete="off">
+        </div>
+      </div>
+      <div id="kgDropdown" class="kg-dropdown"></div>
+    </div>
+    <div id="kgMarkChip" class="mark-chip"></div>
+
+    <div id="plsBox" class="pls-box" style="display:none;">
+      <div class="pls-head">
+        <div class="pls-title-wrap">
+          <span class="pls-title">
+            <span class="ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg></span>
+            LSX
+          </span>
+          <span id="plsStatusTag" class="pls-status"></span>
+        </div>
+        <div class="pls-actions">
+          <button type="button" id="btnPlsAutoSplit" class="pls-mini-btn" title="Tự phân bổ Kg theo số còn lại của LSX" tabindex="-1">
+            <span class="ico"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg></span>
+            Tự chia
+          </button>
+          <button type="button" id="btnPlsAddRow" class="pls-mini-btn" title="Thêm dòng chia sang LSX khác" tabindex="-1">
+            <span class="ico"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>
+            Chia
+          </button>
+        </div>
+      </div>
+      <div id="plsRows" class="pls-rows"></div>
+      <div id="plsSumBar" class="pls-sum-bar"></div>
+      <div id="plsWarnBox" class="pls-warn-box"></div>
+    </div>
+
+    <button id="btnGhi" class="btn-primary" type="button">
+      <span id="btnGhiLabel">OK</span>
+      <span id="btnGhiBadge" class="badge-pending" style="display:none">0</span>
+    </button>
+  </div>
+
+  <div class="session-summary">
+    Tổng phiên: <span id="statCount">0</span> lượt · <span id="statBao">0</span> bao · <span id="statKg">0</span> kg
+  </div>
+
+  <div class="history-box">
+    <div class="history-title">Lịch sử phiên hiện tại</div>
+    <div class="history-scroll">
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th>Loại / Ngày</th>
+            <th>QC</th>
+            <th>Bao</th>
+            <th>KG</th>
+            <th style="width:28px;text-align:center;"></th>
+          </tr>
+        </thead>
+        <tbody id="historyBody">
+          <tr>
+            <td colspan="5" style="text-align:center;color:var(--text-muted);font-style:italic;">Chưa có lượt nhập nào</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 
-  <button id="btnGhi" class="btn-primary" type="button">
-    <span id="btnGhiLabel">OK</span>
-    <span id="btnGhiBadge" class="badge-pending" style="display:none">0</span>
+  <button id="btnMoLichSuDaLuu" class="btn-secondary" type="button" style="margin-top: 9px;">
+    <span class="ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+    Lịch sử đã lưu (Sheet LS)
   </button>
-
-  <button id="btnLamMoi" class="btn-secondary" type="button">
-    <span id="btnLamMoiIcon">↻</span> Làm mới danh sách
-  </button>
-</div>
-
-<div class="session-summary" id="sessionSummary">
-  Tổng: <span id="statCount">0</span> lượt · <span id="statBao">0</span> bao · <span id="statKg">0</span> kg
-</div>
-
-<div class="history-box">
-  <div class="history-title">Lịch sử</div>
-  <div class="history-scroll">
-    <table class="history-table">
-      <thead>
-        <tr>
-          <th style="width: 15%">Ngày</th>
-          <th style="width: 20%">Loại</th>
-          <th style="width: 35%">QC</th>
-          <th style="width: 15%">Bao</th>
-          <th style="width: 15%">KG</th>
-        </tr>
-      </thead>
-      <tbody id="historyBody">
-        <tr>
-          <td colspan="5" style="text-align: center; color: #94a3b8; font-style: italic;">Chưa có lượt nhập nào</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<button id="btnMoLichSuDaLuu" class="btn-secondary" type="button" style="margin-top: 10px;">
-  🕘 Lịch sử đã lưu
-</button>
 </div>
 
 <div id="pageLichSuDaLuu" style="display:none;">
   <div class="lsdl-header">
-    <button id="btnQuayLai" type="button" class="lsdl-back">←</button>
+    <button id="btnQuayLai" type="button" class="lsdl-back" title="Quay lại">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    </button>
     <span class="lsdl-title">Lịch sử đã lưu</span>
   </div>
 
   <label>Chọn ngày</label>
   <div class="lsdl-search-row">
     <input type="date" id="lsdlNgay">
-    <button id="btnTimLichSu" type="button" class="lsdl-search-btn" title="Tìm">🔍</button>
+    <button id="btnTimLichSu" type="button" class="lsdl-search-btn" title="Tìm">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </button>
   </div>
 
-  <div class="history-scroll" style="margin-top: 12px;">
+  <div class="history-scroll" style="margin-top: 10px; max-height: 460px;">
     <table class="history-table">
       <thead>
         <tr>
-          <th style="width: 20%">Ngày</th>
-          <th style="width: 20%">Loại</th>
-          <th style="width: 40%">QC</th>
-          <th style="width: 10%">Bao</th>
-          <th style="width: 10%">KG</th>
+          <th>Loại / Vùng</th>
+          <th>QC</th>
+          <th>Bao</th>
+          <th>KG</th>
         </tr>
       </thead>
       <tbody id="lsdlBody">
         <tr>
-          <td colspan="5" style="text-align: center; color: var(--text-muted); font-style: italic;">Chọn ngày và bấm tìm</td>
+          <td colspan="4" style="text-align:center;color:var(--text-muted);font-style:italic;">Chọn ngày và bấm tìm</td>
         </tr>
       </tbody>
     </table>
@@ -639,6 +768,9 @@
 (function () {
   'use strict';
 
+  const NHAP_TYPES = new Set(['NHAP_SX', 'NHAP_TRA', 'NHAP_FOR']);
+  const FIXED_VUNG = { NHAP_SX: 'X5', NHAP_FOR: 'X1' };
+
   const Api = {
     call(fnName, ...args) {
       return new Promise((resolve, reject) => {
@@ -648,201 +780,1581 @@
           [fnName](...args);
       });
     },
-
     fireAndForget(fnName, ...args) {
       google.script.run
-        .withFailureHandler(err => console.warn('[fireAndForget] ' + fnName + ' lỗi:', err))
+        .withFailureHandler(err => console.warn('[fireAndForget] ' + fnName + ':', err))
         [fnName](...args);
     }
   };
 
   const Utils = {
     boDau(str) {
-      return str.normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/đ/g, 'd')
-        .replace(/Đ/g, 'D');
+      return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
     },
     todayStr() {
       const d = new Date();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return d.getFullYear() + '-' + m + '-' + day;
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     },
     shortDate(dateStr) {
-      const p = dateStr.split('-');
+      const p = String(dateStr || '').split('-');
       return p.length === 3 ? p[2] + '/' + p[1] : dateStr;
     },
-
+    monthKey(dateStr) {
+      const p = String(dateStr || '').split('-');
+      return p.length === 3 ? String(parseInt(p[1], 10)) : '';
+    },
     toX10(n) { return Math.round((parseFloat(n) || 0) * 10); },
     formatX10(x10) { return (x10 / 10).toString(); },
     escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, c => ({
+      return String(str || '').replace(/[&<>"']/g, c => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
       }[c]));
+    }
+  };
+
+  const Icons = {
+    paths: {
+      package: '<path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
+      arrowUpRight: '<line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/>',
+      arrowDownLeft: '<line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/>',
+      barChart: '<line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/>',
+      check: '<polyline points="20 6 9 17 4 12"/>',
+      x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+      alertTriangle: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+      octagonAlert: '<polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+      clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+      rotateCw: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+      moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+      trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>'
+    },
+    svg(name, size = 13, stroke = 2) {
+      const inner = this.paths[name] || '';
+      return '<span class="ico"><svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + stroke + '" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg></span>';
+    }
+  };
+
+  const ConfirmModal = {
+    resolver: null,
+    openTs: 0,
+    init() {
+      Dom.confirmCancelBtn.addEventListener('click', () => this.close(false));
+      Dom.confirmOkBtn.addEventListener('click', () => this.close(true));
+      Dom.confirmModal.addEventListener('click', e => {
+        if (e.target === Dom.confirmModal) this.close(false);
+      });
+    },
+    open(opts) {
+      if (this.resolver) this.close(false);
+      const o = opts || {};
+      const variant = o.variant === 'warn' ? 'warn' : 'danger';
+      const iconName = variant === 'warn' ? 'alertTriangle' : 'trash';
+      Dom.confirmTitle.className = 'modal-title ' + variant;
+      Dom.confirmTitle.innerHTML = Icons.svg(iconName, 15, 2) + ' ' + Utils.escapeHtml(o.title || 'Xác nhận');
+      Dom.confirmMsg.textContent = o.message || '';
+      Dom.confirmOkBtn.className = 'modal-btn ' + variant;
+      Dom.confirmOkBtn.textContent = o.confirmText || 'Đồng ý';
+      Dom.confirmCancelBtn.textContent = o.cancelText || 'Hủy';
+      State.confirmOpen = true;
+      this.openTs = Date.now();
+      Dom.confirmModal.classList.add('open');
+      setTimeout(() => { try { Dom.confirmOkBtn.focus(); } catch (e) {} }, 20);
+      return new Promise(resolve => { this.resolver = resolve; });
+    },
+    close(result) {
+      Dom.confirmModal.classList.remove('open');
+      State.confirmOpen = false;
+      const r = this.resolver;
+      this.resolver = null;
+      if (r) r(!!result);
     }
   };
 
   const Toast = {
     el: null,
     init() { this.el = document.getElementById('toastContainer'); },
-    show(type, message, duration = 4000) {
+    show(type, message, duration = 3500) {
       const item = document.createElement('div');
       item.className = 'toast toast-' + type;
       item.textContent = message;
       this.el.appendChild(item);
       requestAnimationFrame(() => item.classList.add('show'));
-      setTimeout(() => {
-        item.classList.remove('show');
-        setTimeout(() => item.remove(), 220);
-      }, duration);
+      setTimeout(() => { item.classList.remove('show'); setTimeout(() => item.remove(), 220); }, duration);
     },
     ok(msg) { this.show('ok', msg); },
+    warn(msg) { this.show('warn', msg, 4000); },
     err(msg) { this.show('err', msg, 5000); }
   };
 
   const State = {
     mspData: [],
+    monthCache: {},
     filteredList: [],
     activeIndex: -1,
-    selectedVung: 'NORMAL',
+    selectedItem: null,
+    selectedVung: 'X5',
     historyList: [],
     historySeq: 0,
+    lsdlList: [],
     sessionStats: { count: 0, baoX10: 0, kgX10: 0 },
-    pendingCount: 0
+    pendingCount: 0,
+    tonLSC5: {},
+    tonLSCX: {},
+    tonLastFetchTs: 0,
+    loadingTon: false,
+    kgCandidates: [],
+    kgActiveIndex: -1,
+    kgDropdownOpen: false,
+    selectedCand: null,
+    plsEmList: [],
+    plsEmMap: {},
+    plsLastFetchTs: 0,
+    plsLoading: false,
+    plsError: '',
+    plsRows: [{ don: '', loaiChi: 'DET', kg: '', manualKg: false, showAll: false }],
+    plsActiveDd: { ridx: -1, idx: -1, cands: [] },
+    confirmOpen: false
   };
 
   const Dom = {};
   function cacheDom() {
     [
-      'ngay', 'loai', 'ghiChu', 'ten', 'tenDropdown', 'tenLoadingIcon', 'msp', 'vungIndicator',
-      'bao', 'kg', 'btnGhi', 'btnGhiLabel', 'btnGhiBadge', 'btnLamMoi', 'titleSpinner',
-      'statCount', 'statBao', 'statKg', 'historyBody',
-      'mainView', 'pageLichSuDaLuu', 'btnMoLichSuDaLuu', 'btnQuayLai', 'lsdlNgay', 'btnTimLichSu', 'lsdlBody',
-      'themeToggleBtn', 'themeIcon'
+      'ngay', 'loai', 'ghiChu', 'btnClearGhiChu', 'ten', 'tenDropdown', 'tenLoadingIcon', 'msp',
+      'vungIndicator', 'stockBox', 'kgFieldWrap', 'kgDropdown', 'kgMarkChip', 'bao', 'kg',
+      'plsBox', 'plsStatusTag', 'plsRows', 'plsSumBar', 'plsWarnBox', 'btnPlsAddRow', 'btnPlsAutoSplit',
+      'btnGhi', 'btnGhiLabel', 'btnGhiBadge',
+      'btnLamMoi', 'titleSpinner', 'statCount', 'statBao', 'statKg', 'historyBody',
+      'mainView', 'pageLichSuDaLuu', 'btnMoLichSuDaLuu', 'btnQuayLai',
+      'lsdlNgay', 'btnTimLichSu', 'lsdlBody', 'themeToggleBtn', 'themeIcon',
+      'confirmModal', 'confirmTitle', 'confirmMsg', 'confirmCancelBtn', 'confirmOkBtn'
     ].forEach(id => { Dom[id] = document.getElementById(id); });
   }
 
-  const Dropdown = {
-    isLoaiXuat() { return Dom.loai.value.indexOf('XUAT_') === 0; },
+  function isLoaiXuat() { return !NHAP_TYPES.has(Dom.loai.value); }
+  function effectiveVungFor(itemVung) { return FIXED_VUNG[Dom.loai.value] || (itemVung === 'X1' ? 'X1' : 'X5'); }
 
+  function updateClearGhiChuBtn() {
+    Dom.btnClearGhiChu.classList.toggle('show', Dom.ghiChu.value.length > 0);
+  }
+
+  function checkOverStockWarning() {
+    if (!State.selectedItem || !isLoaiXuat()) {
+      Dom.kg.classList.remove('warn-over');
+      return;
+    }
+    const kgVal = Number(Dom.kg.value) || 0;
+    const stock = State.selectedVung === 'X1' ? State.selectedItem.tonX1 : State.selectedItem.tonX5;
+    Dom.kg.classList.toggle('warn-over', kgVal > 0 && stock && kgVal > stock.kg);
+  }
+
+  const Dropdown = {
     filter(query) {
       const q = Utils.boDau(query.trim()).toUpperCase();
       if (!q) return [];
-
-      const matched = State.mspData.filter(item => (item._cleanTen || Utils.boDau(item.ten || '').toUpperCase()).includes(q));
-
-      let result;
-      if (!this.isLoaiXuat()) {
-        const normalMspSet = new Set(matched.filter(i => i.vung === 'NORMAL').map(i => i.msp));
-        result = matched.filter(item => item.vung !== 'FOR' || !normalMspSet.has(item.msp));
-      } else {
-        result = matched;
+      const matched = State.mspData.filter(item => item._cleanTen.includes(q));
+      const loaiVal = Dom.loai.value;
+      let result = matched;
+      if (loaiVal === 'NHAP_SX') {
+        result = matched.filter(item => item.vung === 'X5');
+      } else if (loaiVal === 'NHAP_FOR') {
+        result = matched.filter(item => item.vung === 'X1');
       }
-
-      result = result.slice().sort((a, b) => (b.count || 0) - (a.count || 0));
-      return result.slice(0, 50);
+      return result.slice().sort((a, b) => (b.count || 0) - (a.count || 0)).slice(0, 50);
     },
-
+    cleanDisplayTen(item) {
+      if (!item) return '';
+      const t = String(item.ten || '').trim();
+      return item.vung === 'X1' ? t.replace(/\s+X1$/i, '').trim() : t;
+    },
     render() {
       const el = Dom.tenDropdown;
-      if (State.filteredList.length === 0) {
-        this.close();
-        return;
-      }
-      el.innerHTML = State.filteredList.map((item, idx) =>
-        '<div class="ten-dropdown-item' + (idx === State.activeIndex ? ' active' : '') + '" data-idx="' + idx + '">' +
-        Utils.escapeHtml(item.ten) + '</div>'
-      ).join('');
+      if (!State.filteredList.length) { this.close(); return; }
+      el.innerHTML = State.filteredList.map((item, idx) => {
+        const v = effectiveVungFor(item.vung);
+        const vCls = v === 'X1' ? 'x1' : 'x5';
+        const stockObj = (v === 'X1' ? item.tonX1 : item.tonX5) || { bao: 0, kg: 0 };
+        const kg = Number(stockObj.kg) || 0;
+        const bao = Number(stockObj.bao) || 0;
+        const stockCls = kg > 0 ? 'pos' : (kg < 0 ? 'neg' : 'zero');
+        const stockText = kg.toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' (' + bao + 'b)';
+        const dispName = this.cleanDisplayTen(item);
+        return '<div class="ten-dropdown-item' + (idx === State.activeIndex ? ' active' : '') + '" data-idx="' + idx + '">' +
+          '<div class="dd-left">' +
+            '<div class="dd-name">' + Utils.escapeHtml(dispName) + '</div>' +
+            '<div class="dd-sub">' +
+              '<span class="dd-stock ' + stockCls + '">Tồn: ' + Utils.escapeHtml(stockText) + '</span>' +
+            '</div>' +
+          '</div>' +
+          '<span class="badge-vung ' + vCls + '">' + Utils.escapeHtml(v) + '</span>' +
+        '</div>';
+      }).join('');
       el.classList.add('open');
     },
-
     close() {
-      if (State.filteredList.length === 0 && !Dom.tenDropdown.classList.contains('open')) return;
-      State.filteredList = [];
-      State.activeIndex = -1;
-      Dom.tenDropdown.classList.remove('open');
-      Dom.tenDropdown.innerHTML = '';
+      State.filteredList = []; State.activeIndex = -1;
+      Dom.tenDropdown.classList.remove('open'); Dom.tenDropdown.innerHTML = '';
     },
-
     select(item) {
-      Dom.ten.value = item.ten;
-      Dom.msp.value = item.msp;
-      State.selectedVung = item.vung || 'NORMAL';
-      this.updateVungIndicator();
+      Dom.ten.value = this.cleanDisplayTen(item); Dom.msp.value = item.msp;
+      State.selectedItem = item;
+      State.selectedVung = effectiveVungFor(item.vung);
+      State.selectedCand = null;
+      KgSugg.flushQuickMarks();
+      this.updateIndicators();
+      PlsEm.onContextChange();
       this.close();
-      Dom.bao.focus();
-      Dom.bao.select();
+      if (isLoaiXuat()) {
+        Dom.kg.focus();
+        if (!State.kgDropdownOpen) KgSugg.openOnFocus();
+      } else {
+        KgSugg.close(true);
+        KgSugg.updateMarkChip();
+        Dom.bao.focus(); Dom.bao.select();
+      }
     },
-
-    updateVungIndicator() {
-      const el = Dom.vungIndicator;
-      if (!this.isLoaiXuat()) {
-        el.className = 'vung-indicator';
-        el.textContent = '';
+    updateIndicators() {
+      const vEl = Dom.vungIndicator, sEl = Dom.stockBox;
+      if (!State.selectedItem) {
+        vEl.className = 'vung-indicator'; vEl.textContent = '';
+        sEl.className = 'stock-box'; sEl.innerHTML = '';
+        Dom.kg.classList.remove('warn-over');
         return;
       }
-      if (State.selectedVung === 'FOR') {
-        el.className = 'vung-indicator for';
-        el.innerHTML = '📦 VÙNG XUẤT: CHỈ X1 ';
-      } else {
-        el.className = 'vung-indicator thuong';
-        el.innerHTML = '📦 VÙNG XUẤT: CHỈ X5 ';
-      }
-    },
+      const v = effectiveVungFor(State.selectedItem.vung);
+      State.selectedVung = v;
+      vEl.className = 'vung-indicator ' + (v === 'X1' ? 'x1' : 'x5');
+      vEl.innerHTML = Icons.svg(isLoaiXuat() ? 'arrowUpRight' : 'arrowDownLeft', 12, 2.2) + ' ' + (isLoaiXuat() ? 'XUẤT' : 'NHẬP') + ': ' + v;
 
-    scrollActiveIntoView() {
-      const active = Dom.tenDropdown.querySelector('.ten-dropdown-item.active');
-      if (active) active.scrollIntoView({ block: 'nearest' });
+      const tx5 = State.selectedItem.tonX5 || { bao: 0, kg: 0 };
+      const tx1 = State.selectedItem.tonX1 || { bao: 0, kg: 0 };
+      const x5Cls = (v === 'X5' && isLoaiXuat() && tx5.kg <= 0) ? ' class="low"' : '';
+      const x1Cls = (v === 'X1' && isLoaiXuat() && tx1.kg <= 0) ? ' class="low"' : '';
+      const fmtStock = t => (Number(t.kg) || 0).toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' (' + t.bao + 'b)';
+      sEl.className = 'stock-box show';
+      sEl.innerHTML =
+        '<span style="display:inline-flex;align-items:center;gap:4px;">' + Icons.svg('barChart', 13, 2) +
+        '<b>X5</b>: <span' + x5Cls + '>' + fmtStock(tx5) + '</span> · ' +
+        '<b>X1</b>: <span' + x1Cls + '>' + fmtStock(tx1) + '</span></span>';
+      checkOverStockWarning();
     },
-
     setActiveIndex(newIndex) {
       const items = Dom.tenDropdown.children;
-      if (State.activeIndex >= 0 && items[State.activeIndex]) {
-        items[State.activeIndex].classList.remove('active');
-      }
+      if (State.activeIndex >= 0 && items[State.activeIndex]) items[State.activeIndex].classList.remove('active');
       State.activeIndex = newIndex;
       if (State.activeIndex >= 0 && items[State.activeIndex]) {
         items[State.activeIndex].classList.add('active');
-        this.scrollActiveIntoView();
+        items[State.activeIndex].scrollIntoView({ block: 'nearest' });
       }
     },
-
     onInput() {
-      Dom.msp.value = '';
+      Dom.msp.value = ''; State.selectedItem = null; State.selectedCand = null;
+      KgSugg.close(true); KgSugg.updateMarkChip();
+      this.updateIndicators();
+      PlsEm.onContextChange();
       State.filteredList = this.filter(Dom.ten.value);
-      State.activeIndex = -1;
-      this.render();
+      State.activeIndex = -1; this.render();
     },
-
     onKeydown(e) {
       const list = State.filteredList;
-      if (e.key === 'ArrowDown') {
-        if (!list.length) return;
-        e.preventDefault();
-        this.setActiveIndex(Math.min(State.activeIndex + 1, list.length - 1));
-      } else if (e.key === 'ArrowUp') {
-        if (!list.length) return;
-        e.preventDefault();
-        this.setActiveIndex(Math.max(State.activeIndex - 1, 0));
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        if (list.length) this.select(list[State.activeIndex >= 0 ? State.activeIndex : 0]);
-        else Toast.err('Làm gì có QC này???');
-      } else if (e.key === 'Tab' && !e.shiftKey) {
-        if (list.length) {
-          e.preventDefault();
-          this.select(list[State.activeIndex >= 0 ? State.activeIndex : 0]);
+      if (e.key === 'ArrowDown') { if (!list.length) return; e.preventDefault(); this.setActiveIndex(Math.min(State.activeIndex + 1, list.length - 1)); }
+      else if (e.key === 'ArrowUp') { if (!list.length) return; e.preventDefault(); this.setActiveIndex(Math.max(State.activeIndex - 1, 0)); }
+      else if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
+        if (list.length) { e.preventDefault(); this.select(list[State.activeIndex >= 0 ? State.activeIndex : 0]); }
+        else if (e.key === 'Enter') { e.preventDefault(); Toast.err('Không tìm thấy QC này'); }
+      } else if (e.key === 'Escape' && list.length) { e.stopPropagation(); this.close(); }
+    }
+  };
+
+  function capNhatTonLocal(msp, vung, isXuat, baoDelta, kgDelta) {
+    const sign = isXuat ? -1 : 1;
+    State.mspData.forEach(item => {
+      if (item.msp !== msp) return;
+      const target = vung === 'X1' ? item.tonX1 : item.tonX5;
+      if (target) {
+        target.bao = Math.round((target.bao + sign * (Number(baoDelta) || 0)) * 10) / 10;
+        target.kg = Math.round((target.kg + sign * (Number(kgDelta) || 0)) * 10) / 10;
+      }
+    });
+  }
+
+  const KgSugg = {
+    quickBuf: { lsc5: [], lscx: [], dateStr: '', loaiText: '' },
+    quickTimer: null,
+    quickFlushing: false,
+    suppressNextFocusOpen: false,
+
+    isLscxSource(src) {
+      const s = String(src || '').toUpperCase();
+      return s === 'LSCX' || s === 'CX1';
+    },
+
+    isVungX1(v) {
+      const s = String(v || '').trim().toUpperCase();
+      return s === 'X1' || s === 'FOR';
+    },
+
+    parseNgayNum(dStr) {
+      const s = String(dStr == null ? '' : dStr).trim();
+      if (!s) return 0;
+      let p = s.split('-');
+      if (p.length === 3) {
+        if (p[0].length === 4) return parseInt(p[0] + p[1].padStart(2, '0') + p[2].padStart(2, '0'), 10) || 0;
+        return parseInt(p[2] + p[1].padStart(2, '0') + p[0].padStart(2, '0'), 10) || 0;
+      }
+      p = s.split('/');
+      if (p.length === 3) {
+        if (p[0].length === 4) return parseInt(p[0] + p[1].padStart(2, '0') + p[2].padStart(2, '0'), 10) || 0;
+        return parseInt(p[2] + p[1].padStart(2, '0') + p[0].padStart(2, '0'), 10) || 0;
+      }
+      return 0;
+    },
+
+    loadTon(forceRefresh) {
+      const now = Date.now();
+      if (!forceRefresh && State.tonLastFetchTs > 0 && (now - State.tonLastFetchTs) < 120000) return Promise.resolve();
+      if (State.loadingTon && !forceRefresh) return Promise.resolve();
+      State.loadingTon = true;
+      if (State.kgDropdownOpen) this.render();
+
+      return Api.call('layTonChuaXuatChoSidebar26')
+        .then(res => {
+          if (res && res.success !== false) {
+            State.tonLSC5 = res.lsc5 || {};
+            State.tonLSCX = res.lscx || {};
+            State.tonLastFetchTs = Date.now();
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          State.loadingTon = false;
+          if (isLoaiXuat() && State.selectedItem) {
+            if (State.kgDropdownOpen || document.activeElement === Dom.kg) {
+              this.refresh(true);
+            } else {
+              this.updateMarkChip();
+            }
+          }
+        });
+    },
+
+    getCandidates(msp, ten, vung, queryStr) {
+      const mspClean = String(msp || '').trim();
+      const tenClean = String(ten || '').trim();
+      if (!mspClean && !tenClean) return [];
+      const isX1 = this.isVungX1(vung);
+      const q = String(queryStr || '').trim().toLowerCase();
+
+      const keysToRead = [];
+      if (mspClean) keysToRead.push(mspClean);
+      if (tenClean && tenClean !== mspClean) keysToRead.push(tenClean);
+
+      const usedLotRowsLSC5 = new Set();
+      const usedLotRowsLSCX = new Set();
+      const usedBagKeysLSC5 = new Set();
+      State.historyList.forEach(h => {
+        if (h.status !== 'pending' || !h.payload || !h.payload.lsc5Mark) return;
+        const m = h.payload.lsc5Mark;
+        if (this.isLscxSource(m.source)) {
+          if (m.type === 'LOT' && m.row) usedLotRowsLSCX.add(Number(m.row));
         } else {
-          e.preventDefault();
-          Toast.err('Làm gì có QC này???');
+          if (m.type === 'LOT' && m.row) usedLotRowsLSC5.add(Number(m.row));
+          if (m.type === 'BAG' && m.bagRow && m.bagCol) {
+            usedBagKeysLSC5.add(Number(m.bagRow) + '_' + Number(m.bagCol));
+          }
         }
-      } else if (e.key === 'Escape') {
-        if (list.length) {
-          e.stopPropagation(); 
-          this.close();
+      });
+
+      const lotCandidates = [];
+      const bagCandidates = [];
+
+      if (!isX1) {
+        const seenLsc5Rows = new Set();
+        const rawLsc5 = [];
+        keysToRead.forEach(k => {
+          const arr = State.tonLSC5[k];
+          if (!Array.isArray(arr)) return;
+          arr.forEach(lot => {
+            if (!lot) return;
+            const rNum = Number(lot.row);
+            if (rNum > 0) {
+              if (seenLsc5Rows.has(rNum)) return;
+              seenLsc5Rows.add(rNum);
+            }
+            rawLsc5.push({ lot: lot, cacheKey: k });
+          });
+        });
+
+        for (let i = 0; i < rawLsc5.length; i++) {
+          const entry = rawLsc5[i];
+          const lot = entry.lot;
+          const cacheKey = entry.cacheKey || mspClean || tenClean;
+          const lotRow = Number(lot.row);
+          if (usedLotRowsLSC5.has(lotRow)) continue;
+
+          const bags = Array.isArray(lot.bags) ? lot.bags : [];
+          const availBags = bags.filter(b => !usedBagKeysLSC5.has(Number(b.row) + '_' + Number(b.col)));
+
+          let effBao = Number(lot.bao) || 0;
+          let effKg = Number(lot.kg) || 0;
+          if (bags.length > 0) {
+            if (availBags.length === 0) continue;
+            if (availBags.length < bags.length) {
+              effBao = availBags.length;
+              effKg = Math.round(availBags.reduce((s, b) => s + (Number(b.kg) || 0), 0) * 100) / 100;
+            }
+          }
+          if (effBao <= 0 || effKg <= 0) continue;
+
+          const ngayNgan = lot.ngayNgan || '';
+          const ngayNum = this.parseNgayNum(lot.ngay);
+          const lotLabel = effKg + '(' + effBao + ')' + (ngayNgan ? ' ' + ngayNgan : '');
+
+          if (!q || String(effKg).includes(q) || lotLabel.toLowerCase().includes(q)) {
+            lotCandidates.push({
+              key: 'LSC5_L_' + lotRow,
+              kind: 'LOT', source: 'LSC5', loaiNhap: 'Nhập SX', vung: 'X5',
+              row: lotRow, lotRow: lotRow, palletId: lot.palletId || '',
+              msp: mspClean || cacheKey, cacheKey: cacheKey,
+              bao: effBao, kg: effKg, ngayNum: ngayNum, ngayNgan: ngayNgan, label: lotLabel
+            });
+          }
+
+          if (q && availBags.length > 0) {
+            availBags.forEach(b => {
+              const bKg = Number(b.kg) || 0;
+              const bNgay = b.ngayNgan || ngayNgan;
+              const bLabel = bKg + '(1)' + (bNgay ? ' ' + bNgay : '');
+              if (effBao === 1 && Math.abs(effKg - bKg) < 0.01) return;
+              if (String(bKg).includes(q) || bLabel.toLowerCase().includes(q)) {
+                bagCandidates.push({
+                  key: 'LSC5_B_' + Number(b.row) + '_' + Number(b.col),
+                  kind: 'BAG', source: 'LSC5', loaiNhap: 'Nhập SX', vung: 'X5',
+                  row: lotRow, lotRow: lotRow, palletId: lot.palletId || '', bagRow: Number(b.row), bagCol: Number(b.col),
+                  msp: mspClean || cacheKey, cacheKey: cacheKey,
+                  bao: 1, kg: bKg, ngayNum: ngayNum, ngayNgan: bNgay, label: bLabel
+                });
+              }
+            });
+          }
         }
       }
+
+      const seenLscxRows = new Set();
+      const rawLscx = [];
+      keysToRead.forEach(k => {
+        const arr = State.tonLSCX[k];
+        if (!Array.isArray(arr)) return;
+        arr.forEach(lot => {
+          if (!lot) return;
+          const lotVungIsX1 = this.isVungX1(lot.vung || 'X1');
+          if (isX1 !== lotVungIsX1) return;
+          const rNum = Number(lot.row);
+          if (rNum > 0) {
+            if (seenLscxRows.has(rNum)) return;
+            seenLscxRows.add(rNum);
+          }
+          rawLscx.push({ lot: lot, cacheKey: k, isX1: lotVungIsX1 });
+        });
+      });
+
+      for (let i = 0; i < rawLscx.length; i++) {
+        const entry = rawLscx[i];
+        const lot = entry.lot;
+        const cacheKey = entry.cacheKey || mspClean || tenClean;
+        const lotRow = Number(lot.row);
+        if (usedLotRowsLSCX.has(lotRow)) continue;
+
+        const effBao = Number(lot.bao) || 0;
+        const effKg = Number(lot.kg) || 0;
+        if (effBao <= 0 || effKg <= 0) continue;
+
+        const ngayNgan = lot.ngayNgan || '';
+        const ngayNum = this.parseNgayNum(lot.ngay);
+        const loaiNhap = String(lot.loaiNhap || (entry.isX1 ? 'Nhập X1' : 'Nhập Trả Dệt')).trim();
+        const lotLabel = effKg + '(' + effBao + ')' + (ngayNgan ? ' ' + ngayNgan : '');
+
+        if (!q || String(effKg).includes(q) || lotLabel.toLowerCase().includes(q) || loaiNhap.toLowerCase().includes(q)) {
+          lotCandidates.push({
+            key: 'LSCX_L_' + lotRow,
+            kind: 'LOT', source: 'LSCX', loaiNhap: loaiNhap, vung: entry.isX1 ? 'X1' : 'X5',
+            row: lotRow, lotRow: lotRow,
+            msp: mspClean || cacheKey, cacheKey: cacheKey,
+            bao: effBao, kg: effKg, ngayNum: ngayNum, ngayNgan: ngayNgan, label: lotLabel
+          });
+        }
+      }
+
+      lotCandidates.sort((a, b) => {
+        if (b.ngayNum !== a.ngayNum) return b.ngayNum - a.ngayNum;
+        return (Number(b.row) || 0) - (Number(a.row) || 0);
+      });
+      bagCandidates.sort((a, b) => {
+        if ((Number(b.bagRow) || 0) !== (Number(a.bagRow) || 0)) return (Number(b.bagRow) || 0) - (Number(a.bagRow) || 0);
+        return (Number(b.bagCol) || 0) - (Number(a.bagCol) || 0);
+      });
+
+      return lotCandidates.concat(bagCandidates);
+    },
+
+    openOnFocus() {
+      if (this.suppressNextFocusOpen) {
+        this.suppressNextFocusOpen = false;
+        return;
+      }
+      if (!isLoaiXuat() || !State.selectedItem) {
+        this.close(true);
+        this.updateMarkChip();
+        return;
+      }
+      const expired = State.tonLastFetchTs === 0 || (Date.now() - State.tonLastFetchTs) >= 120000;
+      if (expired && !State.loadingTon) this.loadTon(false);
+      this.refresh(true);
+    },
+
+    refresh(openDropdown) {
+      if (!isLoaiXuat() || !State.selectedItem) {
+        this.close(true);
+        this.updateMarkChip();
+        return;
+      }
+      const msp = Dom.msp.value.trim();
+      const ten = Dom.ten.value.trim();
+      const rawQ = Dom.kg.value.trim();
+      const q = (State.selectedCand && String(State.selectedCand.kg) === rawQ) ? '' : rawQ;
+      State.kgCandidates = this.getCandidates(msp, ten, State.selectedVung, q);
+      State.kgActiveIndex = -1;
+      if (openDropdown) this.render();
+      this.updateMarkChip();
+    },
+
+    render() {
+      const el = Dom.kgDropdown;
+      if (!isLoaiXuat() || !State.selectedItem) { this.close(true); return; }
+
+      if (State.loadingTon && State.kgCandidates.length === 0) {
+        el.innerHTML = '<div class="kg-dropdown-head"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="spinner"></span> Đang tải tồn LSC5...</span></div>';
+        el.classList.add('open');
+        State.kgDropdownOpen = true;
+        return;
+      }
+      if (State.kgCandidates.length === 0) {
+        el.classList.remove('open');
+        el.innerHTML = '';
+        State.kgDropdownOpen = false;
+        return;
+      }
+
+      const cnt = State.kgCandidates.length;
+      const headHtml =
+        '<div class="kg-dropdown-head">' +
+          '<span>Tồn chưa xuất (' + cnt + ')</span>' +
+          (cnt >= 2 ? '<button type="button" class="kg-clear-all-btn" title="Đánh dấu đã xuất toàn bộ danh sách đang hiển thị">Xóa hết (' + cnt + ')</button>' : '') +
+        '</div>';
+
+      const listHtml = '<div class="kg-dropdown-list">' + State.kgCandidates.map((cand, idx) => {
+        const isAct = idx === State.kgActiveIndex;
+        const isSel = State.selectedCand && State.selectedCand.key === cand.key;
+        const tagBag = cand.kind === 'BAG' ? '<span class="kg-tag-bag">(bao lẻ)</span>' : '';
+        const tagSrc = this.isLscxSource(cand.source)
+          ? '<span class="kg-tag-lscx">' + Utils.escapeHtml(cand.loaiNhap || 'LSCX') + '</span>'
+          : '';
+        return '<div class="kg-dropdown-item' + (isAct ? ' active' : '') + (isSel ? ' selected' : '') + '" data-kidx="' + idx + '">' +
+          '<span class="kg-cand-text">' + Utils.escapeHtml(cand.label) + tagBag + tagSrc + '</span>' +
+          '<button type="button" class="kg-del-btn" data-kdel="' + idx + '" title="Đánh dấu đã xuất ngay (không ghi XUẤT)">' + Icons.svg('x', 12, 2.4) + '</button>' +
+        '</div>';
+      }).join('') + '</div>';
+
+      el.innerHTML = headHtml + listHtml;
+      el.classList.add('open');
+      State.kgDropdownOpen = true;
+    },
+
+    setActiveIndex(newIndex) {
+      const items = Dom.kgDropdown.querySelectorAll('.kg-dropdown-item');
+      if (State.kgActiveIndex >= 0 && items[State.kgActiveIndex]) items[State.kgActiveIndex].classList.remove('active');
+      State.kgActiveIndex = newIndex;
+      if (State.kgActiveIndex >= 0 && items[State.kgActiveIndex]) {
+        items[State.kgActiveIndex].classList.add('active');
+        items[State.kgActiveIndex].scrollIntoView({ block: 'nearest' });
+      }
+    },
+
+    select(cand) {
+      if (!cand) return;
+      State.selectedCand = cand;
+      Dom.bao.value = String(cand.bao || 1);
+      Dom.kg.value = String(cand.kg);
+      checkOverStockWarning();
+      PlsEm.syncSingleRowKg();
+      this.close(false);
+      this.updateMarkChip();
+      if (PlsEm.isSupportedLoai()) {
+        PlsEm.focusFirstEm(true);
+      } else {
+        this.suppressNextFocusOpen = true;
+        Dom.kg.focus();
+        setTimeout(() => { this.suppressNextFocusOpen = false; }, 50);
+      }
+    },
+
+    close(skipFlush) {
+      State.kgDropdownOpen = false;
+      State.kgActiveIndex = -1;
+      Dom.kgDropdown.classList.remove('open');
+      Dom.kgDropdown.innerHTML = '';
+      if (!skipFlush) this.flushQuickMarks();
+    },
+
+    isSelectedCandMatched() {
+      const c = State.selectedCand;
+      if (!c || !isLoaiXuat() || !State.selectedItem) return false;
+      const bVal = Number(Dom.bao.value) || 0;
+      const kVal = Number(Dom.kg.value) || 0;
+      return Math.abs(Number(c.kg) - kVal) < 0.05 && Number(c.bao) === bVal;
+    },
+
+    updateMarkChip() {
+      const el = Dom.kgMarkChip;
+      if (!el) return;
+      if (!isLoaiXuat() || !State.selectedItem) {
+        el.className = 'mark-chip';
+        el.innerHTML = '';
+        return;
+      }
+      if (this.isSelectedCandMatched()) {
+        const c = State.selectedCand;
+        el.className = 'mark-chip matched';
+        el.innerHTML = '<span style="display:inline-flex;align-items:center;gap:4px;">' + Icons.svg('check', 12, 2.4) + ' <b>' + Utils.escapeHtml(c.source) + '</b>: ' + Utils.escapeHtml(c.label) + '</span>';
+      } else {
+        const availCount = this.getCandidates(Dom.msp.value.trim(), Dom.ten.value.trim(), State.selectedVung, '').length;
+        const hintAvail = availCount > 0 ? ' · <b>' + availCount + '</b> lô (↓)' : '';
+        el.className = 'mark-chip manual';
+        el.innerHTML = 'Gõ tay (không đánh dấu)' + hintAvail;
+      }
+    },
+
+    buildMarkForSubmit(msp, vung, baoNum, kgNum) {
+      if (!isLoaiXuat() || !State.selectedCand) return null;
+      const c = State.selectedCand;
+      const isX1 = this.isVungX1(vung);
+      const candSource = this.isLscxSource(c.source) ? 'LSCX' : 'LSC5';
+      if (isX1) {
+        if (candSource !== 'LSCX' || !this.isVungX1(c.vung || 'X1')) return null;
+      } else {
+        if (candSource === 'LSCX' && this.isVungX1(c.vung || 'X1')) return null;
+      }
+      const tenClean = Dom.ten.value.trim();
+      const mspMatch = (c.msp && c.msp === msp) || (tenClean && (c.cacheKey === tenClean || c.msp === tenClean));
+      if (!mspMatch) return null;
+
+      if (Math.abs(Number(c.kg) - kgNum) < 0.05 && Number(c.bao) === baoNum) {
+        return c.kind === 'BAG'
+          ? { type: 'BAG', source: candSource, msp: msp, row: c.lotRow, lotRow: c.lotRow, palletId: c.palletId || '', bagRow: c.bagRow, bagCol: c.bagCol, bao: 1, kg: c.kg, label: c.label }
+          : { type: 'LOT', source: candSource, msp: msp, row: c.row, lotRow: c.row, palletId: c.palletId || '', bao: c.bao, kg: c.kg, label: c.label };
+      }
+      return null;
+    },
+
+    removeLocalCand(cand) {
+      if (!cand) return;
+      const keys = [];
+      if (cand.cacheKey) keys.push(cand.cacheKey);
+      if (cand.msp && cand.msp !== cand.cacheKey) keys.push(cand.msp);
+      if (!keys.length) return;
+      if (this.isLscxSource(cand.source)) {
+        keys.forEach(k => {
+          const list = State.tonLSCX[k];
+          if (!Array.isArray(list)) return;
+          State.tonLSCX[k] = list.filter(it => Number(it.row) !== Number(cand.row));
+        });
+      } else {
+        keys.forEach(k => {
+          const list = State.tonLSC5[k];
+          if (!Array.isArray(list)) return;
+          if (cand.kind === 'BAG' || cand.type === 'BAG') {
+            list.forEach(lot => {
+              if (Number(lot.row) === Number(cand.lotRow || cand.row) && Array.isArray(lot.bags)) {
+                lot.bags = lot.bags.filter(b => !(Number(b.row) === Number(cand.bagRow) && Number(b.col) === Number(cand.bagCol)));
+                lot.bao = lot.bags.length;
+                lot.kg = Math.round(lot.bags.reduce((s, b) => s + (Number(b.kg) || 0), 0) * 100) / 100;
+              }
+            });
+            State.tonLSC5[k] = list.filter(lot => (Number(lot.bao) || 0) > 0 && (Number(lot.kg) || 0) > 0);
+          } else {
+            State.tonLSC5[k] = list.filter(lot => Number(lot.row) !== Number(cand.row));
+          }
+        });
+      }
+    },
+
+    addLocalLscxLot(lot) {
+      if (!lot || !lot.msp || !lot.row) return;
+      const k = String(lot.msp).trim();
+      if (!Array.isArray(State.tonLSCX[k])) State.tonLSCX[k] = [];
+      if (State.tonLSCX[k].some(it => Number(it.row) === Number(lot.row))) return;
+      State.tonLSCX[k].unshift(lot);
+    },
+
+    toMarkItem(cand) {
+      return cand.kind === 'BAG'
+        ? { type: 'BAG', source: cand.source, msp: cand.msp || '', row: cand.lotRow, lotRow: cand.lotRow, palletId: cand.palletId || '', bagRow: cand.bagRow, bagCol: cand.bagCol, bao: 1, kg: cand.kg, label: cand.label }
+        : { type: 'LOT', source: cand.source, msp: cand.msp || '', row: cand.row, lotRow: cand.row, palletId: cand.palletId || '', bao: cand.bao, kg: cand.kg, label: cand.label };
+    },
+
+    queueQuickMark(candList, flushNow) {
+      const arr = Array.isArray(candList) ? candList : [];
+      if (!arr.length) return;
+      this.quickBuf.dateStr = Dom.ngay.value || Utils.todayStr();
+      this.quickBuf.loaiText = Dom.loai.options[Dom.loai.selectedIndex] ? Dom.loai.options[Dom.loai.selectedIndex].text : 'Đã xuất';
+
+      arr.forEach(cand => {
+        if (!cand) return;
+        const markItem = this.toMarkItem(cand);
+        this.removeLocalCand(cand);
+        if (State.selectedCand && State.selectedCand.key === cand.key) State.selectedCand = null;
+        if (this.isLscxSource(cand.source)) this.quickBuf.lscx.push(markItem);
+        else this.quickBuf.lsc5.push(markItem);
+      });
+
+      this.refresh(true);
+
+      if (this.quickTimer) { clearTimeout(this.quickTimer); this.quickTimer = null; }
+      if (flushNow) {
+        this.flushQuickMarks();
+      } else {
+        this.quickTimer = setTimeout(() => {
+          this.quickTimer = null;
+          this.flushQuickMarks();
+        }, 650);
+      }
+    },
+
+    flushQuickMarks() {
+      if (this.quickTimer) { clearTimeout(this.quickTimer); this.quickTimer = null; }
+      if (this.quickFlushing) return;
+      if (this.quickBuf.lsc5.length === 0 && this.quickBuf.lscx.length === 0) return;
+
+      this.quickFlushing = true;
+      const lsc5Marks = this.quickBuf.lsc5.splice(0);
+      const lscxMarks = this.quickBuf.lscx.splice(0);
+      const dateStr = this.quickBuf.dateStr || Dom.ngay.value || Utils.todayStr();
+      const loaiText = this.quickBuf.loaiText || 'Đã xuất';
+      const totalCount = lsc5Marks.length + lscxMarks.length;
+      const singleLabel = totalCount === 1 ? ((lsc5Marks[0] || lscxMarks[0]).label || '') : '';
+
+      Api.call('danhDauXuatNhanhSidebar26', { lsc5Marks, dateStr, loaiText })
+        .then(res => {
+          if (res && res.success !== false) {
+            Toast.ok(totalCount === 1 ? ('Đã xóa tồn: ' + singleLabel) : ('Đã xóa ' + totalCount + ' mục tồn trên Sheet'));
+          } else {
+            Toast.err((res && res.message) || 'Lỗi xóa nhanh tồn');
+            this.loadTon(true);
+          }
+        })
+        .catch(err => {
+          Toast.err('Lỗi xóa nhanh tồn: ' + err.message);
+          this.loadTon(true);
+        })
+        .finally(() => {
+          this.quickFlushing = false;
+          if (this.quickBuf.lsc5.length > 0 || this.quickBuf.lscx.length > 0) this.flushQuickMarks();
+        });
+    },
+
+    async clearAllVisible() {
+      const ds = State.kgCandidates.slice();
+      if (!ds.length) return;
+      const ten = Dom.ten.value.trim();
+      const ok = await ConfirmModal.open({
+        title: 'Đánh dấu đã xuất',
+        message: 'Đánh dấu ĐÃ XUẤT toàn bộ ' + ds.length + ' mục tồn đang hiển thị' + (ten ? (' của ' + ten) : '') + '?',
+        confirmText: 'Đồng ý',
+        variant: 'warn'
+      });
+      if (!ok) return;
+      this.queueQuickMark(ds, true);
+    },
+
+    onKgInput() {
+      const q = Dom.kg.value.trim();
+      if (State.selectedCand && String(State.selectedCand.kg) !== q) {
+        State.selectedCand = null;
+      }
+      checkOverStockWarning();
+      PlsEm.syncSingleRowKg();
+      if (isLoaiXuat() && State.selectedItem) {
+        this.refresh(true);
+      }
+    },
+
+    onBaoInput() {
+      if (State.selectedCand && Number(Dom.bao.value) !== Number(State.selectedCand.bao)) {
+        State.selectedCand = null;
+      }
+      this.updateMarkChip();
+    },
+
+    onKgKeydown(e) {
+      if (!isLoaiXuat() || !State.selectedItem) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (PlsEm.isSupportedLoai() && State.selectedItem && (Number(Dom.kg.value) || 0) > 0 && !PlsEm.hasAnyDon()) {
+            PlsEm.focusFirstEm(true);
+          } else {
+            FormModule.ghi();
+          }
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!State.kgDropdownOpen) {
+          this.refresh(true);
+          if (State.kgCandidates.length) this.setActiveIndex(0);
+          return;
+        }
+        if (!State.kgCandidates.length) return;
+        this.setActiveIndex(Math.min(State.kgActiveIndex + 1, State.kgCandidates.length - 1));
+      } else if (e.key === 'ArrowUp') {
+        if (!State.kgDropdownOpen || !State.kgCandidates.length) return;
+        e.preventDefault();
+        this.setActiveIndex(Math.max(State.kgActiveIndex - 1, 0));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (State.kgDropdownOpen && State.kgActiveIndex >= 0 && State.kgCandidates[State.kgActiveIndex]) {
+          this.select(State.kgCandidates[State.kgActiveIndex]);
+        } else {
+          this.close(false);
+          if (PlsEm.isSupportedLoai() && (Number(Dom.kg.value) || 0) > 0 && !PlsEm.hasAnyDon()) {
+            PlsEm.focusFirstEm(true);
+          } else {
+            FormModule.ghi();
+          }
+        }
+      } else if (e.key === 'Escape' && State.kgDropdownOpen) {
+        e.stopPropagation();
+        this.close(false);
+      }
+    }
+  };
+
+  const PlsEm = {
+    isSupportedLoai() {
+      const v = Dom.loai ? Dom.loai.value : '';
+      return v === 'XUAT_SX' || v === 'NHAP_TRA';
+    },
+
+    isTraLoai() {
+      return !!(Dom.loai && Dom.loai.value === 'NHAP_TRA');
+    },
+
+    normDon(raw) {
+      const s = String(raw == null ? '' : raw).replace(/\s+/g, '').toUpperCase();
+      if (!s) return '';
+      return s.indexOf('EM') === 0 ? s : ('EM' + s);
+    },
+
+    round1(n) { return Math.round((Number(n) || 0) * 10) / 10; },
+    round2(n) { return Math.round((Number(n) || 0) * 100) / 100; },
+
+    fmtRem(n) {
+      return this.round1(n).toLocaleString('en-US', { maximumFractionDigits: 1 });
+    },
+
+    tokenizeCodes(raw) {
+      return String(raw || '').toUpperCase().split(/[\s,;|\/()\[\]\r\n]+/).filter(Boolean);
+    },
+
+    load(forceRefresh) {
+      const now = Date.now();
+      if (!forceRefresh && State.plsLastFetchTs > 0 && (now - State.plsLastFetchTs) < 240000) {
+        return Promise.resolve();
+      }
+      if (State.plsLoading && !forceRefresh) return Promise.resolve();
+      State.plsLoading = true;
+      State.plsError = '';
+      this.updateStatusTag();
+
+      return Api.call('layDanhSachDonEMChoSidebar', !!forceRefresh)
+        .then(res => {
+          if (res && res.success && Array.isArray(res.items)) {
+            const list = [];
+            const map = {};
+            for (let i = 0; i < res.items.length; i++) {
+              const c = res.items[i];
+              if (!Array.isArray(c) || !c[0]) continue;
+              const obj = {
+                em: String(c[0]).trim(),
+                erpChi: String(c[1] || '').trim(),
+                tokens: this.tokenizeCodes(c[1]),
+                qcChi: String(c[2] || '').trim(),
+                maBien: String(c[3] || '').trim().toUpperCase(),
+                qcBien: String(c[4] || '').trim(),
+                dmThan: Number(c[5]) || 0,
+                dmBien: Number(c[6]) || 0,
+                conThan: Number(c[7]) || 0,
+                conBien: Number(c[8]) || 0,
+                lastTRow: Number(c[9]) || 0,
+                lsxRow: Number(c[10]) || 0
+              };
+              list.push(obj);
+              map[obj.em] = obj;
+            }
+            State.plsEmList = list;
+            State.plsEmMap = map;
+            State.plsLastFetchTs = Date.now();
+            State.plsError = '';
+          } else {
+            State.plsError = (res && res.error) ? res.error : 'Không tải được EM';
+          }
+        })
+        .catch(err => {
+          State.plsError = err.message || 'Lỗi tải EM';
+        })
+        .finally(() => {
+          State.plsLoading = false;
+          this.updateStatusTag();
+          this.updateSummaryAndWarnings();
+          if (State.plsActiveDd.ridx >= 0) {
+            this.renderDropdown(State.plsActiveDd.ridx);
+          }
+        });
+    },
+
+    matchesSelectedItem(emObj, loaiChi) {
+      if (!State.selectedItem) return true;
+      const maErp = String(State.selectedItem.maErp || '').trim().toUpperCase();
+      const msp = String(State.selectedItem.msp || '').trim().toUpperCase();
+      if (loaiChi === 'BIEN') {
+        if (msp && emObj.maBien === msp) return true;
+        if (maErp && (emObj.maBien === maErp || emObj.tokens.indexOf(maErp) !== -1)) return true;
+        return !maErp && !msp && emObj.dmBien > 0;
+      }
+      if (maErp && emObj.tokens.indexOf(maErp) !== -1) return true;
+      if (msp && emObj.tokens.indexOf(msp) !== -1) return true;
+      return !maErp && !msp;
+    },
+
+    getSuggestions(query, loaiChi, showAll) {
+      if (!State.plsEmList.length) return { cands: [], fallback: false };
+      const q = String(query || '').replace(/\s+/g, '').toUpperCase();
+      const qNoEm = q.indexOf('EM') === 0 ? q.slice(2) : q;
+      const isBien = (loaiChi === 'BIEN');
+
+      let pool = [];
+      let usedFallback = false;
+
+      if (q || showAll) {
+        pool = State.plsEmList.filter(e => {
+          if (!q) return !isBien || e.dmBien > 0 || e.conBien !== 0 || this.matchesSelectedItem(e, 'BIEN');
+          return e.em.indexOf(q) !== -1 || (qNoEm && e.em.indexOf(qNoEm) !== -1);
+        });
+      } else {
+        pool = State.plsEmList.filter(e => this.matchesSelectedItem(e, loaiChi));
+        if (pool.length === 0) {
+          usedFallback = true;
+          pool = State.plsEmList.filter(e => e.lastTRow > 0 || (isBien ? e.conBien > 0 : e.conThan > 0));
+          if (pool.length === 0) pool = State.plsEmList.slice();
+        }
+      }
+
+      const ranked = pool.map(e => {
+        const rem = isBien ? e.conBien : e.conThan;
+        let tier = 3;
+        if (rem > 0 && e.lastTRow > 0) tier = 0;
+        else if (rem > 0) tier = 1;
+        else if (rem >= -1000) tier = 2;
+        return { obj: e, rem: rem, tier: tier };
+      });
+
+      ranked.sort((a, b) => {
+        if (a.tier !== b.tier) return a.tier - b.tier;
+        if (a.tier === 0 && a.obj.lastTRow !== b.obj.lastTRow) return b.obj.lastTRow - a.obj.lastTRow;
+        if (b.obj.em !== a.obj.em) return b.obj.em.localeCompare(a.obj.em);
+        return b.obj.lsxRow - a.obj.lsxRow;
+      });
+
+      return {
+        cands: ranked.slice(0, 60),
+        fallback: usedFallback,
+        totalMatch: pool.length
+      };
+    },
+
+    updateStatusTag() {
+      const el = Dom.plsStatusTag;
+      if (!el) return;
+      if (State.plsLoading) {
+        el.textContent = 'Đang tải...';
+        return;
+      }
+      if (State.plsError) {
+        el.textContent = 'Lỗi LSX';
+        el.title = State.plsError;
+        return;
+      }
+      el.title = '';
+      if (State.selectedItem && State.plsEmList.length) {
+        const matched = State.plsEmList.filter(e => this.matchesSelectedItem(e, 'DET')).length;
+        el.textContent = matched > 0 ? ('(' + matched + ')') : '(tất cả)';
+      } else {
+        el.textContent = '';
+      }
+    },
+
+    hasAnyDon() {
+      return (State.plsRows || []).some(r => this.normDon(r.don) !== '');
+    },
+
+    focusFirstEm(openDd) {
+      if (!this.isSupportedLoai() || !Dom.plsBox) return;
+      if (!Dom.plsRows.children.length) this.renderRows();
+      const inp = Dom.plsRows.querySelector('.pls-em-input[data-ridx="0"]');
+      if (!inp) return;
+      if (openDd) {
+        this.renderDropdown(0);
+      }
+      inp.focus();
+      try { Dom.plsBox.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    },
+
+    onContextChange() {
+      if (!Dom.plsBox) return;
+      const show = this.isSupportedLoai();
+      Dom.plsBox.style.display = show ? 'block' : 'none';
+      if (!show) {
+        this.closeDropdown();
+        return;
+      }
+      if (State.plsLastFetchTs === 0 && !State.plsLoading) {
+        this.load(false);
+      }
+      this.updateStatusTag();
+      if (!Dom.plsRows.children.length) {
+        this.renderRows();
+      }
+      this.syncSingleRowKg();
+      this.updateSummaryAndWarnings();
+    },
+
+    resetRows() {
+      State.plsRows = [{ don: '', loaiChi: 'DET', kg: '', manualKg: false, showAll: false }];
+      State.plsActiveDd = { ridx: -1, idx: -1, cands: [] };
+      if (Dom.plsBox) this.renderRows();
+      this.updateSummaryAndWarnings();
+    },
+
+    renderRows() {
+      if (!Dom.plsRows) return;
+      const isSingle = State.plsRows.length <= 1;
+      const xSvg = Icons.svg('x', 12, 2.2);
+      Dom.plsRows.innerHTML = State.plsRows.map((r, idx) => {
+        const isBien = r.loaiChi === 'BIEN';
+        return '<div class="pls-row" data-ridx="' + idx + '">' +
+          '<input type="text" class="pls-em-input" data-ridx="' + idx + '" value="' + Utils.escapeHtml(r.don) + '" autocomplete="off">' +
+          '<input type="number" class="pls-kg-input" data-ridx="' + idx + '" min="0" step="any" inputmode="decimal" value="' + Utils.escapeHtml(r.kg) + '"' + (isSingle ? ' style="display:none;"' : '') + '>' +
+          '<button type="button" class="pls-type-btn' + (isBien ? ' is-bien' : '') + '" data-ridx="' + idx + '" tabindex="-1" title="Bấm để đổi Chỉ Thân / Chỉ Biên">' + (isBien ? 'Biên' : 'Thân') + '</button>' +
+          '<button type="button" class="pls-row-del" data-ridx="' + idx + '" tabindex="-1" title="Xóa dòng LSX">' + xSvg + '</button>' +
+          '<div class="pls-em-dd" id="plsDd_' + idx + '"></div>' +
+        '</div>';
+      }).join('');
+      this.updateSummaryAndWarnings();
+    },
+
+    syncSingleRowKg() {
+      if (!this.isSupportedLoai() || State.plsRows.length !== 1) return;
+      const r0 = State.plsRows[0];
+      if (!r0.manualKg) {
+        r0.kg = Dom.kg.value;
+        const inp = Dom.plsRows.querySelector('.pls-kg-input[data-ridx="0"]');
+        if (inp && document.activeElement !== inp) inp.value = r0.kg;
+      }
+      this.updateSummaryAndWarnings();
+    },
+
+    addRow() {
+      if (!this.isSupportedLoai()) return;
+      const mainKg = Number(Dom.kg.value) || 0;
+      const usedKg = State.plsRows.reduce((s, r) => s + (Number(r.kg) || 0), 0);
+      const remKg = mainKg > usedKg ? this.round1(mainKg - usedKg) : '';
+      const defType = (State.plsRows[0] && State.plsRows[0].loaiChi) || 'DET';
+      State.plsRows.push({
+        don: '',
+        loaiChi: defType,
+        kg: remKg ? String(remKg) : '',
+        manualKg: false,
+        showAll: false
+      });
+      this.renderRows();
+      const newInp = Dom.plsRows.querySelector('.pls-em-input[data-ridx="' + (State.plsRows.length - 1) + '"]');
+      if (newInp) newInp.focus();
+    },
+
+    removeRow(ridx) {
+      this.closeDropdown();
+      if (State.plsRows.length <= 1) {
+        State.plsRows = [{ don: '', loaiChi: 'DET', kg: Dom.kg.value || '', manualKg: false, showAll: false }];
+      } else {
+        State.plsRows.splice(ridx, 1);
+      }
+      this.renderRows();
+    },
+
+    autoSplit() {
+      if (!this.isSupportedLoai()) return;
+      const mainKg = Number(Dom.kg.value) || 0;
+      if (mainKg <= 0) {
+        Toast.warn('Nhập số Kg tổng trước khi Tự chia');
+        Dom.kg.focus();
+        return;
+      }
+      if (!State.plsEmList.length) {
+        Toast.warn(State.plsLoading ? 'Đang tải danh sách LSX...' : 'Chưa có danh sách LSX để tự chia');
+        return;
+      }
+
+      const loaiChi = (State.plsRows[0] && State.plsRows[0].loaiChi) || 'DET';
+      const sug = this.getSuggestions('', loaiChi, false);
+      const pool = sug.cands;
+      if (!pool.length) {
+        Toast.warn('Không tìm thấy LSX phù hợp');
+        return;
+      }
+
+      let left = mainKg;
+      const out = [];
+      const posCands = pool.filter(c => c.rem > 0);
+      for (let i = 0; i < posCands.length && left > 0.01; i++) {
+        const take = this.round2(Math.min(left, posCands[i].rem));
+        if (take > 0) {
+          out.push({
+            don: posCands[i].obj.em,
+            loaiChi: loaiChi,
+            kg: String(take),
+            manualKg: true,
+            showAll: false
+          });
+          left = this.round2(left - take);
+        }
+      }
+
+      if (left > 0.01) {
+        if (out.length > 0) {
+          const curKg = Number(out[0].kg) || 0;
+          out[0].kg = String(this.round2(curKg + left));
+        } else {
+          const best = pool.find(c => (c.rem - left) >= -1000) || pool[0];
+          out.push({
+            don: best.obj.em,
+            loaiChi: loaiChi,
+            kg: String(this.round2(left)),
+            manualKg: true,
+            showAll: false
+          });
+        }
+      }
+
+      State.plsRows = out;
+      this.closeDropdown();
+      this.renderRows();
+    },
+
+    renderDropdown(ridx) {
+      const dd = document.getElementById('plsDd_' + ridx);
+      const row = State.plsRows[ridx];
+      if (!dd || !row) return;
+
+      const inpEl = Dom.plsRows.querySelector('.pls-em-input[data-ridx="' + ridx + '"]');
+      const query = inpEl ? inpEl.value : row.don;
+      const hasQuery = String(query || '').trim().length > 0;
+      const res = this.getSuggestions(query, row.loaiChi, row.showAll);
+      const autoIdx = (hasQuery && res.cands.length > 0) ? 0 : -1;
+      State.plsActiveDd = { ridx: ridx, idx: autoIdx, cands: res.cands };
+
+      if (State.plsLoading && !res.cands.length) {
+        dd.innerHTML = '<div class="pls-em-opt"><span style="color:var(--text-muted)">Đang tải danh sách LSX...</span></div>';
+        dd.classList.add('open');
+        return;
+      }
+      if (!res.cands.length) {
+        const footBtn = !row.showAll ? '<div class="pls-em-foot" data-ridx="' + ridx + '">Hiện tất cả LSX</div>' : '';
+        dd.innerHTML = '<div class="pls-em-opt"><span style="color:var(--text-muted)">Không thấy LSX khớp (vẫn gõ tay được)</span></div>' + footBtn;
+        dd.classList.add('open');
+        return;
+      }
+
+      const itemsHtml = res.cands.map((c, i) => {
+        const cls = c.rem > 0 ? 'pls-rem-pos' : (c.rem >= -1000 ? 'pls-rem-warn' : 'pls-rem-over');
+        const dm = row.loaiChi === 'BIEN' ? c.obj.dmBien : c.obj.dmThan;
+        const tip = 'Định mức: ' + this.fmtRem(dm) + ' kg' + (c.obj.qcChi ? (' | ' + c.obj.qcChi) : '');
+        return '<div class="pls-em-opt' + (i === autoIdx ? ' active' : '') + '" data-ridx="' + ridx + '" data-cidx="' + i + '" title="' + Utils.escapeHtml(tip) + '">' +
+          '<span class="pls-em-text">' + Utils.escapeHtml(c.obj.em) + ' còn <span class="' + cls + '">' + this.fmtRem(c.rem) + '</span></span>' +
+        '</div>';
+      }).join('');
+
+      const footHtml = (!row.showAll && State.selectedItem)
+        ? '<div class="pls-em-foot" data-ridx="' + ridx + '">Hiện tất cả LSX (' + State.plsEmList.length + ')</div>'
+        : '';
+
+      dd.innerHTML = itemsHtml + footHtml;
+      dd.classList.add('open');
+      try { if (Dom.plsBox) Dom.plsBox.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    },
+
+    closeDropdown() {
+      const ddEls = Dom.plsRows ? Dom.plsRows.querySelectorAll('.pls-em-dd.open') : [];
+      ddEls.forEach(d => { d.classList.remove('open'); d.innerHTML = ''; });
+      State.plsActiveDd = { ridx: -1, idx: -1, cands: [] };
+    },
+
+    setDdActive(ridx, newIdx) {
+      const dd = document.getElementById('plsDd_' + ridx);
+      if (!dd) return;
+      const opts = dd.querySelectorAll('.pls-em-opt[data-cidx]');
+      if (State.plsActiveDd.idx >= 0 && opts[State.plsActiveDd.idx]) opts[State.plsActiveDd.idx].classList.remove('active');
+      State.plsActiveDd.idx = newIdx;
+      if (newIdx >= 0 && opts[newIdx]) {
+        opts[newIdx].classList.add('active');
+        opts[newIdx].scrollIntoView({ block: 'nearest' });
+      }
+    },
+
+    selectCand(ridx, cidx) {
+      const cand = State.plsActiveDd.cands[cidx];
+      const row = State.plsRows[ridx];
+      if (!cand || !row) return;
+      row.don = cand.obj.em;
+      const emInp = Dom.plsRows.querySelector('.pls-em-input[data-ridx="' + ridx + '"]');
+      if (emInp) emInp.value = row.don;
+      if (State.plsRows.length === 1 && !row.manualKg && Dom.kg.value) {
+        row.kg = Dom.kg.value;
+        const kgInp = Dom.plsRows.querySelector('.pls-kg-input[data-ridx="' + ridx + '"]');
+        if (kgInp) kgInp.value = row.kg;
+      }
+      this.closeDropdown();
+      this.updateSummaryAndWarnings();
+      if (State.plsRows.length >= 2 && !(Number(row.kg) > 0)) {
+        const kgInp = Dom.plsRows.querySelector('.pls-kg-input[data-ridx="' + ridx + '"]');
+        if (kgInp) { kgInp.focus(); kgInp.select(); return; }
+      }
+      if (emInp) emInp.focus();
+    },
+
+    updateSummaryAndWarnings() {
+      if (!Dom.plsSumBar || !Dom.plsWarnBox) return;
+      if (!this.isSupportedLoai()) {
+        Dom.plsSumBar.className = 'pls-sum-bar';
+        Dom.plsWarnBox.className = 'pls-warn-box';
+        if (Dom.btnPlsAutoSplit) Dom.btnPlsAutoSplit.classList.remove('suggest');
+        return;
+      }
+
+      const mainKg = Number(Dom.kg.value) || 0;
+      const isTra = this.isTraLoai();
+      const isMulti = State.plsRows.length >= 2;
+      const activeRows = State.plsRows.filter(r => this.normDon(r.don) !== '' || (Number(r.kg) || 0) > 0);
+      const hasAnyDon = activeRows.some(r => this.normDon(r.don) !== '');
+
+      let shouldSuggestSplit = false;
+      if (!isTra && mainKg > 0 && State.plsEmList.length) {
+        if (!hasAnyDon) {
+          const defType = (State.plsRows[0] && State.plsRows[0].loaiChi) || 'DET';
+          const sug = this.getSuggestions('', defType, false);
+          if (sug.cands.length > 0 && sug.cands[0].rem > 0 && sug.cands[0].rem < mainKg) {
+            shouldSuggestSplit = true;
+          }
+        }
+      }
+
+      if (!hasAnyDon) {
+        Dom.plsSumBar.className = 'pls-sum-bar';
+        Dom.plsSumBar.textContent = '';
+        Dom.plsWarnBox.className = 'pls-warn-box';
+        Dom.plsWarnBox.innerHTML = '';
+        if (Dom.btnPlsAutoSplit) Dom.btnPlsAutoSplit.classList.toggle('suggest', shouldSuggestSplit);
+        return;
+      }
+
+      let sumKg = 0;
+      const byKey = {};
+      activeRows.forEach(r => {
+        const don = this.normDon(r.don);
+        const kg = Number(r.kg) || 0;
+        sumKg += kg;
+        if (don) {
+          const k = don + '|' + (r.loaiChi === 'BIEN' ? 'BIEN' : 'DET');
+          if (!byKey[k]) byKey[k] = { don: don, loaiChi: r.loaiChi, kg: 0 };
+          byKey[k].kg += kg;
+        }
+      });
+
+      if (isMulti) {
+        sumKg = this.round2(sumKg);
+        const mismatch = mainKg > 0 && Math.abs(sumKg - mainKg) > 0.05;
+        Dom.plsSumBar.className = 'pls-sum-bar show' + (mismatch ? ' mismatch' : '');
+        Dom.plsSumBar.innerHTML = 'Tổng chia LSX: ' + sumKg + ' / ' + mainKg + ' kg ' + (mismatch ? '(chưa khớp)' : Icons.svg('check', 12, 2.5));
+      } else {
+        Dom.plsSumBar.className = 'pls-sum-bar';
+        Dom.plsSumBar.textContent = '';
+      }
+
+      const warnItems = [];
+      let hasOver = false;
+      Object.keys(byKey).forEach(k => {
+        const g = byKey[k];
+        const emObj = State.plsEmMap[g.don];
+        if (!emObj) return;
+        const baseRem = (g.loaiChi === 'BIEN') ? emObj.conBien : emObj.conThan;
+        if (!isTra && mainKg > 0 && baseRem < g.kg) shouldSuggestSplit = true;
+        const afterRem = this.round1(isTra ? (baseRem + g.kg) : (baseRem - g.kg));
+        const bienTag = g.loaiChi === 'BIEN' ? ' (Biên)' : '';
+        if (!isTra && afterRem < -1000) {
+          hasOver = true;
+          const overKg = this.round1(Math.abs(afterRem) - 1000);
+          warnItems.push({ ico: 'octagonAlert', text: g.don + bienTag + ' vượt ' + this.fmtRem(overKg) + 'kg' });
+        } else if (!isTra && afterRem < 0) {
+          warnItems.push({ ico: 'alertTriangle', text: g.don + bienTag + ' phát ' + this.fmtRem(afterRem) + 'kg' });
+        }
+      });
+
+      if (Dom.btnPlsAutoSplit) Dom.btnPlsAutoSplit.classList.toggle('suggest', shouldSuggestSplit);
+
+      if (warnItems.length) {
+        Dom.plsWarnBox.className = 'pls-warn-box ' + (hasOver ? 'over' : 'warn');
+        Dom.plsWarnBox.innerHTML = warnItems.map(w =>
+          '<div class="warn-line">' + Icons.svg(w.ico, 13, 2) + '<span>' + Utils.escapeHtml(w.text) + '</span></div>'
+        ).join('');
+      } else {
+        Dom.plsWarnBox.className = 'pls-warn-box';
+        Dom.plsWarnBox.innerHTML = '';
+      }
+    },
+
+    buildNote(allocations, userNote) {
+      const cleanUser = String(userNote || '').trim();
+      if (!Array.isArray(allocations) || !allocations.length) return cleanUser;
+      let tag = '';
+      if (allocations.length === 1) {
+        const a = allocations[0];
+        tag = this.normDon(a.don) + (a.loaiChi === 'BIEN' ? ' (Biên)' : '');
+      } else {
+        tag = allocations.map(a =>
+          this.normDon(a.don) + (a.loaiChi === 'BIEN' ? '(B)' : '') + ':' + this.round2(a.kg)
+        ).join(' + ');
+      }
+      if (!cleanUser) return tag;
+      return cleanUser.indexOf(tag) !== -1 ? cleanUser : (tag + ' | ' + cleanUser);
+    },
+
+    async collectForSubmit(mainKg) {
+      if (!this.isSupportedLoai()) return { ok: true, allocations: [] };
+      const rows = State.plsRows || [];
+      const hasAny = rows.some(r => this.normDon(r.don) !== '' || (Number(r.kg) || 0) > 0);
+      if (!hasAny) return { ok: true, allocations: [] };
+
+      const mergedMap = {};
+      const ordered = [];
+      let sumKg = 0;
+
+      for (let i = 0; i < rows.length; i++) {
+        const don = this.normDon(rows[i].don);
+        let rowKg = Number(rows[i].kg) || 0;
+        if (!don && rowKg <= 0) continue;
+        if (!don) {
+          Toast.err('Dòng chia LSX #' + (i + 1) + ' chưa chọn mã LSX');
+          return { ok: false };
+        }
+        if (don === 'EM') {
+          Toast.err('Mã LSX #' + (i + 1) + ' không hợp lệ');
+          return { ok: false };
+        }
+        if (rows.length === 1 && rowKg <= 0 && !rows[i].manualKg && mainKg > 0) {
+          rowKg = mainKg;
+        }
+        if (rowKg <= 0) {
+          Toast.err('Chưa nhập số Kg cho LSX ' + don);
+          return { ok: false };
+        }
+        const loaiChi = rows[i].loaiChi === 'BIEN' ? 'BIEN' : 'DET';
+        const kgR = this.round2(rowKg);
+        sumKg += kgR;
+        const mKey = don + '|' + loaiChi;
+        if (mergedMap[mKey]) {
+          mergedMap[mKey].kg = this.round2(mergedMap[mKey].kg + kgR);
+        } else {
+          const item = { don: don, loaiChi: loaiChi, kg: kgR };
+          mergedMap[mKey] = item;
+          ordered.push(item);
+        }
+      }
+
+      if (!ordered.length) return { ok: true, allocations: [] };
+
+      if (Math.abs(sumKg - mainKg) > 0.05) {
+        Toast.err('Tổng Kg chia LSX (' + this.round2(sumKg) + ') phải bằng Kg nhập/xuất (' + mainKg + ')');
+        return { ok: false };
+      }
+
+      if (!this.isTraLoai()) {
+        const overMsgs = [];
+        ordered.forEach(a => {
+          const emObj = State.plsEmMap[a.don];
+          if (!emObj) return;
+          const baseRem = (a.loaiChi === 'BIEN') ? emObj.conBien : emObj.conThan;
+          const after = this.round1(baseRem - a.kg);
+          if (after < -1000) {
+            const overKg = this.round1(Math.abs(after) - 1000);
+            overMsgs.push(a.don + (a.loaiChi === 'BIEN' ? ' (Biên)' : '') + ' vượt ' + this.fmtRem(overKg) + 'kg');
+          }
+        });
+        if (overMsgs.length) {
+          const confirmed = await ConfirmModal.open({
+            title: 'Vượt giới hạn 1,000kg',
+            message: overMsgs.join('\n') + '\n\nVẫn tiếp tục ghi?',
+            confirmText: 'Vẫn ghi',
+            variant: 'warn'
+          });
+          if (!confirmed) return { ok: false };
+        }
+      }
+
+      return { ok: true, allocations: ordered };
+    },
+
+    applyLocalDelta(allocations, isTra) {
+      if (!Array.isArray(allocations)) return;
+      const sign = isTra ? 1 : -1;
+      allocations.forEach(a => {
+        const emObj = State.plsEmMap[a.don];
+        if (!emObj) return;
+        if (a.loaiChi === 'BIEN') emObj.conBien = this.round1(emObj.conBien + sign * a.kg);
+        else emObj.conThan = this.round1(emObj.conThan + sign * a.kg);
+        emObj.lastTRow = emObj.lastTRow || 1;
+      });
+    },
+
+    handleRowsInput(e) {
+      const target = e.target;
+      const ridx = parseInt(target.getAttribute('data-ridx'), 10);
+      if (isNaN(ridx) || !State.plsRows[ridx]) return;
+      if (target.classList.contains('pls-em-input')) {
+        State.plsRows[ridx].don = target.value;
+        this.renderDropdown(ridx);
+        this.updateSummaryAndWarnings();
+      } else if (target.classList.contains('pls-kg-input')) {
+        State.plsRows[ridx].kg = target.value;
+        State.plsRows[ridx].manualKg = true;
+        this.updateSummaryAndWarnings();
+      }
+    },
+
+    handleRowsChange(e) {
+      const target = e.target;
+      const ridx = parseInt(target.getAttribute('data-ridx'), 10);
+      if (isNaN(ridx) || !State.plsRows[ridx]) return;
+      if (target.classList.contains('pls-em-input')) {
+        const norm = this.normDon(target.value);
+        if (norm !== target.value && norm !== 'EM') {
+          target.value = norm;
+          State.plsRows[ridx].don = norm;
+        }
+        this.updateSummaryAndWarnings();
+      }
+    },
+
+    handleRowsFocusIn(e) {
+      const target = e.target;
+      if (!target.classList.contains('pls-em-input')) return;
+      const ridx = parseInt(target.getAttribute('data-ridx'), 10);
+      if (isNaN(ridx)) return;
+      if (State.plsActiveDd.ridx >= 0 && State.plsActiveDd.ridx !== ridx) {
+        this.closeDropdown();
+      }
+      this.renderDropdown(ridx);
+    },
+
+    handleRowsKeydown(e) {
+      const target = e.target;
+      if (target.classList.contains('pls-kg-input')) {
+        if (['-', '+', 'e', 'E'].includes(e.key)) { e.preventDefault(); return; }
+        if (e.key === 'Enter') { e.preventDefault(); FormModule.ghi(); }
+        return;
+      }
+      if (!target.classList.contains('pls-em-input')) return;
+      const ridx = parseInt(target.getAttribute('data-ridx'), 10);
+      if (isNaN(ridx)) return;
+      const ddOpen = State.plsActiveDd.ridx === ridx && !!document.querySelector('#plsDd_' + ridx + '.open');
+      const len = ddOpen ? State.plsActiveDd.cands.length : 0;
+
+      if (e.key === 'Tab') {
+        this.closeDropdown();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!ddOpen) {
+          this.renderDropdown(ridx);
+          if (State.plsActiveDd.cands.length) this.setDdActive(ridx, 0);
+          return;
+        }
+        if (!len) return;
+        this.setDdActive(ridx, Math.min(State.plsActiveDd.idx + 1, len - 1));
+      } else if (e.key === 'ArrowUp') {
+        if (!ddOpen || !len) return;
+        e.preventDefault();
+        this.setDdActive(ridx, Math.max(State.plsActiveDd.idx - 1, 0));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (ddOpen && len && State.plsActiveDd.idx >= 0) {
+          this.selectCand(ridx, State.plsActiveDd.idx);
+        } else {
+          this.closeDropdown();
+          FormModule.ghi();
+        }
+      } else if (e.key === 'Escape' && ddOpen) {
+        e.stopPropagation();
+        this.closeDropdown();
+      }
+    },
+
+    handleRowsMouseDown(e) {
+      const opt = e.target.closest('.pls-em-opt[data-cidx]');
+      if (opt) {
+        e.preventDefault(); e.stopPropagation();
+        const ridx = parseInt(opt.getAttribute('data-ridx'), 10);
+        const cidx = parseInt(opt.getAttribute('data-cidx'), 10);
+        if (!isNaN(ridx) && !isNaN(cidx)) this.selectCand(ridx, cidx);
+        return;
+      }
+      const foot = e.target.closest('.pls-em-foot');
+      if (foot) {
+        e.preventDefault(); e.stopPropagation();
+        const ridx = parseInt(foot.getAttribute('data-ridx'), 10);
+        if (!isNaN(ridx) && State.plsRows[ridx]) {
+          State.plsRows[ridx].showAll = true;
+          this.renderDropdown(ridx);
+        }
+      }
+    },
+
+    handleRowsClick(e) {
+      const typeBtn = e.target.closest('.pls-type-btn');
+      if (typeBtn) {
+        const ridx = parseInt(typeBtn.getAttribute('data-ridx'), 10);
+        if (!isNaN(ridx) && State.plsRows[ridx]) {
+          const next = State.plsRows[ridx].loaiChi === 'BIEN' ? 'DET' : 'BIEN';
+          State.plsRows[ridx].loaiChi = next;
+          typeBtn.textContent = next === 'BIEN' ? 'Biên' : 'Thân';
+          typeBtn.classList.toggle('is-bien', next === 'BIEN');
+          if (State.plsActiveDd.ridx === ridx && document.querySelector('#plsDd_' + ridx + '.open')) {
+            this.renderDropdown(ridx);
+          }
+          this.updateSummaryAndWarnings();
+        }
+        return;
+      }
+      const delBtn = e.target.closest('.pls-row-del');
+      if (!delBtn) return;
+      const ridx = parseInt(delBtn.getAttribute('data-ridx'), 10);
+      if (!isNaN(ridx)) this.removeRow(ridx);
     }
   };
 
@@ -855,78 +2367,118 @@
   };
 
   const History = {
-    SLOW_THRESHOLD_MS: 15000,
-
     render() {
-      if (State.historyList.length === 0) {
-        Dom.historyBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #94a3b8; font-style: italic;">Chưa có lượt nhập nào</td></tr>';
+      if (!State.historyList.length) {
+        Dom.historyBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);font-style:italic;">Chưa có lượt nhập nào</td></tr>';
         return;
       }
-      Dom.historyBody.innerHTML = State.historyList.map(item => {
-        let cls = '';
-        let icon = '';
-        let title = item.message ? Utils.escapeHtml(item.message) : '';
+      const retrySvg = Icons.svg('rotateCw', 11, 2.2);
+      const clockSvg = Icons.svg('clock', 11, 2);
+      const warnSvg = Icons.svg('alertTriangle', 11, 2);
+      const checkSvg = Icons.svg('check', 10, 2.6);
 
-        if (item.status === 'pending' && item.slow) {
-          cls = 'row-slow';
-          icon = ' ⏳⚠';
-          title = 'Đang ghi lâu bất thường, vui lòng chờ...';
-        } else if (item.status === 'pending') {
-          cls = 'row-pending';
-          icon = ' ⏳';
-        } else if (item.status === 'err') {
-          cls = 'row-err';
-          icon = ' ⚠';
+      Dom.historyBody.innerHTML = State.historyList.map(item => {
+        let cls = '', icon = '', actionBtn = '';
+        if (item.status === 'pending') { cls = 'row-pending'; icon = ' ' + clockSvg; }
+        else if (item.status === 'err') {
+          cls = 'row-err'; icon = ' ' + warnSvg;
+          actionBtn = '<button type="button" class="btn-act btn-retry" data-retry="' + item.id + '" title="Gửi lại">' + retrySvg + '</button>';
         }
 
-        return '<tr class="' + cls + '" title="' + title + '">' +
-          '<td>' + item.ngay + '</td>' +
-          '<td>' + item.loai + '</td>' +
-          '<td>' + Utils.escapeHtml(item.ten) + icon + '</td>' +
+        let syncTag = '';
+        if (item.status === 'ok') {
+          if (item.markedSource) {
+            syncTag = item.markOk !== false
+              ? '<span class="hist-tag ok">' + checkSvg + ' ' + Utils.escapeHtml(item.markedSource) + '</span>'
+              : '<span class="hist-tag warn" title="' + Utils.escapeHtml(item.markMessage || '') + '">' + warnSvg + ' ' + Utils.escapeHtml(item.markedSource) + '</span>';
+          }
+          if (item.hasPls) {
+            if (item.plsSyncOk) {
+              const allocs = (item.payload && Array.isArray(item.payload.plsAllocations)) ? item.payload.plsAllocations : [];
+              const tagTxt = allocs.length === 1
+                ? (allocs[0].don + (allocs[0].loaiChi === 'BIEN' ? '(B)' : ''))
+                : (allocs.length > 1 ? (allocs.length + ' LSX') : 'LSX');
+              const tagTip = allocs.length > 1
+                ? allocs.map(a => a.don + (a.loaiChi === 'BIEN' ? '(B)' : '') + ':' + a.kg).join(' + ')
+                : 'Đã đồng bộ Phát Chỉ Dệt';
+              syncTag += '<span class="hist-tag ok" title="' + Utils.escapeHtml(tagTip) + '">' + checkSvg + ' ' + Utils.escapeHtml(tagTxt) + '</span>';
+            } else {
+              syncTag += '<span class="hist-tag warn" title="' + Utils.escapeHtml(item.plsSyncMsg || '') + '">' + (item.plsSyncQueued ? (clockSvg + ' Chờ LSX') : (warnSvg + ' LSX')) + '</span>';
+            }
+          }
+        }
+
+        return '<tr class="' + cls + '" title="' + Utils.escapeHtml(item.message || item.ten) + '">' +
+          '<td>' + Utils.escapeHtml(item.loai) + '<span class="cell-meta">' + item.ngay + ' · ' + item.vung + syncTag + '</span></td>' +
+          '<td><span class="cell-qc">' + Utils.escapeHtml(item.ten) + icon + '</span></td>' +
           '<td>' + item.bao + '</td>' +
           '<td>' + item.kg + '</td>' +
-          '</tr>';
+          '<td style="text-align:center;">' + actionBtn + '</td>' +
+        '</tr>';
       }).join('');
     },
 
-    addPending(dateStr, loaiText, tenSp, bao, kg) {
+    addPending(payload, loaiText, tenSp, isXuat) {
       const id = ++State.historySeq;
-      const item = {
-        id, ngay: Utils.shortDate(dateStr), loai: loaiText, ten: tenSp,
-        bao: bao || '0', kg: kg || '0', status: 'pending', message: '', slow: false, slowTimer: null
-      };
-      State.historyList.unshift(item);
-
-      // Hẹn giờ: nếu sau 15s vẫn chưa có phản hồi (còn "pending"), bật cờ cảnh báo
-      item.slowTimer = setTimeout(() => {
-        if (item.status === 'pending') {
-          item.slow = true;
-          this.render();
-        }
-      }, this.SLOW_THRESHOLD_MS);
-
+      State.historyList.unshift({
+        id, dateStr: payload.dateStr, ngay: Utils.shortDate(payload.dateStr), loai: loaiText, ten: tenSp,
+        msp: payload.msp, vung: payload.vung, isXuat, bao: payload.bao || '0', kg: payload.kg || '0',
+        payload, status: 'pending', message: '', sheetName: '', entryId: '', rowNum: 0
+      });
       this.render();
       return id;
     },
 
-    updateStatus(id, status, message) {
+    updateOk(id, res, totalMs, serverMs) {
       const item = State.historyList.find(h => h.id === id);
-      if (!item) return; // đã bị đẩy khỏi danh sách hiển thị, bỏ qua
-      if (item.slowTimer) { clearTimeout(item.slowTimer); item.slowTimer = null; }
+      if (!item) return;
+      item.status = 'ok'; item.message = res.message || '';
+      item.sheetName = res.sheetName || ''; item.entryId = res.entryId || '';
+      item.rowNum = res.rowNum || 0; item.vung = res.vung || item.vung;
+      item.markedSource = res.markedSource || '';
+      item.markOk = res.markOk;
+      item.markMessage = res.markMessage || '';
+            item.hasPls = !!(item.payload && Array.isArray(item.payload.plsAllocations) && item.payload.plsAllocations.length);
+      item.plsSyncOk = res.plsSyncOk === true;
+      item.plsSyncQueued = !!res.plsSyncQueued;
+      item.plsSyncMsg = res.plsSyncMsg || '';
 
-      const wasOk = item.status === 'ok';
-      item.status = status;
-      item.message = message || '';
-      item.slow = false; // đã có kết quả, không còn cảnh báo "đang ghi lâu" nữa
-
-      if (status === 'ok' && !wasOk) {
-        State.sessionStats.count += 1;
-        State.sessionStats.baoX10 += Utils.toX10(item.bao);
-        State.sessionStats.kgX10 += Utils.toX10(item.kg);
-        SessionSummary.render();
+      if (item.hasPls && res.plsSyncOk === false) {
+        Toast.warn('Đã lưu CHỈ 2026 nhưng đồng bộ Phát Chỉ Dệt ' + (res.plsSyncQueued ? 'đang vào hàng đợi' : 'lỗi') + ': ' + (res.plsSyncMsg || ''));
       }
+
+      if (item.payload && item.payload.lsc5Mark && res.markedSource && res.markOk !== false) {
+        KgSugg.removeLocalCand(item.payload.lsc5Mark);
+      } else if (res.markedSource && res.markOk === false) {
+        Toast.warn('Đã ghi XUẤT nhưng ' + (res.markMessage || ('chưa đánh dấu ' + res.markedSource)));
+        KgSugg.loadTon(true);
+      }
+
+
+      State.sessionStats.count += 1;
+      State.sessionStats.baoX10 += Utils.toX10(item.bao);
+      State.sessionStats.kgX10 += Utils.toX10(item.kg);
+      SessionSummary.render(totalMs, serverMs);
+      capNhatTonLocal(item.msp, item.vung, item.isXuat, item.bao, item.kg);
       this.render();
-    }
+    },
+
+    updateErr(id, msg) {
+      const item = State.historyList.find(h => h.id === id);
+      if (!item) return;
+      item.status = 'err'; item.message = msg || '';
+      this.render();
+    },
+
+    retryItem(id) {
+      const item = State.historyList.find(h => h.id === id);
+      if (!item || item.status !== 'err') return;
+      item.status = 'pending'; item.message = '';
+      this.render();
+      Queue.enqueue({ historyId: item.id, ten: item.ten, loaiText: item.loai, payload: item.payload });
+    },
+
+
   };
 
   const LichSuDaLuu = {
@@ -934,290 +2486,245 @@
       Dom.mainView.style.display = 'none';
       Dom.pageLichSuDaLuu.style.display = 'block';
       Dom.lsdlNgay.value = Dom.ngay.value || Utils.todayStr();
-      Dom.lsdlBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted); font-style: italic;">Chọn ngày và bấm tìm</td></tr>';
+      this.timKiem();
     },
-
     close() {
       Dom.pageLichSuDaLuu.style.display = 'none';
       Dom.mainView.style.display = 'block';
     },
-
+    render() {
+      if (!State.lsdlList.length) {
+        Dom.lsdlBody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);font-style:italic;">Không có lượt nào trong ngày này</td></tr>';
+        return;
+      }
+      Dom.lsdlBody.innerHTML = State.lsdlList.map(item => {
+        const vLabel = item.vung === 'FOR' ? 'X1' : (item.vung === 'NORMAL' ? 'X5' : (item.vung || ''));
+        return '<tr title="' + Utils.escapeHtml(item.ten) + '">' +
+          '<td>' + Utils.escapeHtml(item.loai) + '<span class="cell-meta">' + Utils.escapeHtml(vLabel) + '</span></td>' +
+          '<td><span class="cell-qc">' + Utils.escapeHtml(item.ten) + '</span></td>' +
+          '<td>' + item.bao + '</td>' +
+          '<td>' + item.kg + '</td>' +
+        '</tr>';
+      }).join('');
+    },
     timKiem() {
       const dateStr = Dom.lsdlNgay.value;
       if (!dateStr) { Toast.err('Chưa chọn ngày'); return; }
-
       Dom.btnTimLichSu.disabled = true;
-      Dom.lsdlBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted); font-style: italic;">Đang tìm...</td></tr>';
+      Dom.lsdlBody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);font-style:italic;">Đang tải...</td></tr>';
 
-      Api.call('layLichSu', dateStr)
+      Api.call('layLichSuSidebar26', dateStr)
         .then(list => {
           Dom.btnTimLichSu.disabled = false;
-          if (!list || list.length === 0) {
-            Dom.lsdlBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted); font-style: italic;">Không có lượt nào trong ngày này</td></tr>';
-            return;
-          }
-          // TỐI ƯU HÓA: Đảo ngược danh sách để các lượt nhập mới nhất hiển thị ngay trên đầu
-          Dom.lsdlBody.innerHTML = list.slice().reverse().map(item =>
-            '<tr>' +
-              '<td>' + Utils.shortDate(dateStr) + '</td>' +
-              '<td>' + Utils.escapeHtml(item.loai) + '</td>' +
-              '<td>' + Utils.escapeHtml(item.ten) + '</td>' +
-              '<td>' + item.bao + '</td>' +
-              '<td>' + item.kg + '</td>' +
-            '</tr>'
-          ).join('');
+          State.lsdlList = (list || []).slice().reverse();
+          this.render();
         })
         .catch(err => {
           Dom.btnTimLichSu.disabled = false;
-          Dom.lsdlBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--err-text);">Lỗi tải dữ liệu</td></tr>';
+          Dom.lsdlBody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--err-text);">Lỗi tải dữ liệu</td></tr>';
           Toast.err('Lỗi tải lịch sử: ' + err.message);
         });
     }
   };
 
   const Queue = {
-    cellQueues: new Map(), // cellKey -> Promise (chuỗi tuần tự riêng cho từng ô)
+    buffer: [],
+    inFlight: false,
+    countBuffer: {},
+    countTimer: null,
 
     updateBadge() {
-      if (State.pendingCount > 0) {
-        Dom.btnGhiBadge.style.display = 'inline-block';
-        Dom.btnGhiBadge.textContent = State.pendingCount;
-      } else {
-        Dom.btnGhiBadge.style.display = 'none';
-      }
+      Dom.btnGhiBadge.style.display = State.pendingCount > 0 ? 'inline-block' : 'none';
+      Dom.btnGhiBadge.textContent = State.pendingCount;
     },
 
-    keyFor(payload) {
-      return [payload.msp, payload.dateStr, payload.loai, payload.vung].join('|');
-    },
-
-    push(payload, job) {
-      const key = this.keyFor(payload);
-      const prevInCell = this.cellQueues.get(key) || Promise.resolve();
-
+    enqueue(entry) {
       State.pendingCount++;
       this.updateBadge();
+      this.buffer.push(entry);
+      if (!this.inFlight) this.flush();
+    },
 
-      const nextInCell = prevInCell
-        .then(job)
-        .catch(err => console.error('[Queue] lỗi không mong muốn tại ô ' + key + ':', err))
+    scheduleCountSync(msp, vung) {
+      const k = msp + '|' + vung;
+      this.countBuffer[k] = (this.countBuffer[k] || 0) + 1;
+      if (this.countTimer) clearTimeout(this.countTimer);
+      this.countTimer = setTimeout(() => {
+        const snap = Object.assign({}, this.countBuffer);
+        this.countBuffer = {};
+        this.countTimer = null;
+        if (Object.keys(snap).length) Api.fireAndForget('capNhatNhieuSoLanDungSidebar26', snap);
+      }, 3000);
+    },
+
+    flush() {
+      if (this.inFlight || !this.buffer.length) return;
+      this.inFlight = true;
+      const batch = this.buffer.splice(0, this.buffer.length);
+      const tStart = performance.now();
+
+      Api.call('batchSubmitEntriesSidebar26', batch.map(b => b.payload))
+        .then(resp => {
+          const totalMs = Math.round(performance.now() - tStart);
+          const serverMs = resp && resp._perf ? resp._perf.serverMs : null;
+          const results = (resp && Array.isArray(resp.results)) ? resp.results : [];
+
+          batch.forEach((b, idx) => {
+            const res = results[idx];
+            if (res && res.success) {
+              History.updateOk(b.historyId, res, totalMs, serverMs);
+              const vungEff = res.vung || b.payload.vung;
+              const localItem = State.mspData.find(m => m.msp === b.payload.msp && m.vung === vungEff);
+              if (localItem) localItem.count = (localItem.count || 0) + 1;
+
+              this.scheduleCountSync(b.payload.msp, vungEff);
+            } else {
+              const msg = (res && res.message) || (resp && resp.message) || 'Lỗi ghi';
+              History.updateErr(b.historyId, msg);
+              Toast.err(b.ten + ': ' + msg);
+            }
+          });
+        })
+        .catch(err => {
+          batch.forEach(b => {
+            History.updateErr(b.historyId, err.message);
+            Toast.err(b.ten + ': ' + err.message);
+          });
+        })
         .finally(() => {
-          State.pendingCount = Math.max(0, State.pendingCount - 1);
+          State.pendingCount = Math.max(0, State.pendingCount - batch.length);
           this.updateBadge();
-          // Dọn dẹp: nếu không còn lượt nào khác đang chờ nối tiếp ô này, xóa khỏi map
-          if (this.cellQueues.get(key) === nextInCell) this.cellQueues.delete(key);
+          this.inFlight = false;
+          if (this.buffer.length) this.flush();
         });
-
-      this.cellQueues.set(key, nextInCell);
     }
   };
 
   const FormModule = {
-    validate(payload) {
-      if (!payload.dateStr) return 'Chưa chọn ngày';
-      if (!payload.msp) return 'Làm gì có QC này???';
-      if (!payload.bao && !payload.kg) return 'Chưa nhập Bao hoặc Kg';
-      const bao = Number(payload.bao) || 0;
-      const kg = Number(payload.kg) || 0;
-      if (bao < 0 || kg < 0) return 'Bao/Kg không thể âm';
-      return null;
-    },
-
-    getPayload() {
-      const loaiSelect = Dom.loai;
-      return {
-        dateStr: Dom.ngay.value,
-        loai: loaiSelect.value,
-        loaiText: loaiSelect.options[loaiSelect.selectedIndex].text,
-        ten: Dom.ten.value,
-        msp: Dom.msp.value,
-        bao: Dom.bao.value,
-        kg: Dom.kg.value,
-        vung: State.selectedVung,
-        ghiChu: Dom.ghiChu.value
-      };
-    },
-
     reset() {
-      Dom.ten.value = '';
-      Dom.msp.value = '';
-      Dom.bao.value = '';
-      Dom.kg.value = '';
-      State.selectedVung = 'NORMAL';
-      Dom.vungIndicator.className = 'vung-indicator';
-      Dom.vungIndicator.textContent = '';
-      Dropdown.close();
+      Dom.ten.value = ''; Dom.msp.value = ''; Dom.bao.value = ''; Dom.kg.value = '';
+      State.selectedItem = null; State.selectedVung = 'X5'; State.selectedCand = null;
+      Dropdown.updateIndicators(); Dropdown.close();
+      KgSugg.close(false); KgSugg.updateMarkChip();
+      PlsEm.resetRows(); PlsEm.onContextChange();
     },
 
-    resetGhiChu() {
-      Dom.ghiChu.value = '';
-    },
+    async ghi() {
+      if (State.confirmOpen) return;
+      const dateStr = Dom.ngay.value;
+      const loai = Dom.loai.value;
+      const loaiText = Dom.loai.options[Dom.loai.selectedIndex].text;
+      const ten = Dom.ten.value;
+      const msp = Dom.msp.value;
+      const bao = Dom.bao.value;
+      const kg = Dom.kg.value;
+      const vung = State.selectedVung;
+      const ghiChu = Dom.ghiChu.value;
 
-    ghi() {
-      const p = this.getPayload();
-      const error = this.validate(p);
-      if (error) { Toast.err(error); return; }
+      if (!dateStr) { Toast.err('Chưa chọn ngày'); return; }
+      if (!msp) { Toast.err('Chưa chọn Quy Cách hợp lệ'); return; }
+      if (!bao && !kg) { Toast.err('Chưa nhập Bao hoặc Kg'); return; }
+      if ((Number(bao) || 0) < 0 || (Number(kg) || 0) < 0) { Toast.err('Bao/Kg không thể âm'); return; }
 
-      // Hiện ngay dòng "đang ghi" trong lịch sử, xóa trắng form để gõ lượt tiếp NGAY LẬP TỨC
-      const historyId = History.addPending(p.dateStr, p.loaiText, p.ten, p.bao, p.kg);
+      const xuatFlag = isLoaiXuat();
+      const baoNum = Number(bao) || 0;
+      const kgNum = Number(kg) || 0;
+
+      const plsCheck = await PlsEm.collectForSubmit(kgNum);
+      if (!plsCheck.ok) return;
+
+      if (xuatFlag && State.selectedItem) {
+        const stock = vung === 'X1' ? State.selectedItem.tonX1 : State.selectedItem.tonX5;
+        if (stock && kgNum > stock.kg) {
+          Toast.warn('Lưu ý: Xuất ' + kg + ' kg vượt tồn ' + vung + ' (' + stock.kg + ' kg)');
+        }
+      }
+
+      KgSugg.flushQuickMarks();
+      const lsc5Mark = xuatFlag ? KgSugg.buildMarkForSubmit(msp, vung, baoNum, kgNum) : null;
+      const finalGhiChu = (plsCheck.allocations && plsCheck.allocations.length)
+        ? PlsEm.buildNote(plsCheck.allocations, ghiChu)
+        : ghiChu;
+      const payload = { dateStr, loai, msp, bao, kg, vung, ghiChu: finalGhiChu, qcFallback: ten };
+      if (plsCheck.allocations && plsCheck.allocations.length) {
+        payload.ghiChuUser = ghiChu;
+        payload.plsAllocations = plsCheck.allocations;
+        PlsEm.applyLocalDelta(plsCheck.allocations, !xuatFlag);
+      }
+      if (lsc5Mark) payload.lsc5Mark = lsc5Mark;
+
+      const historyId = History.addPending(payload, loaiText, ten, xuatFlag);
       this.reset();
       Dom.ten.focus();
 
-      const payload = { dateStr: p.dateStr, loai: p.loai, msp: p.msp, bao: p.bao, kg: p.kg, vung: p.vung, ghiChu: p.ghiChu };
-
-      Queue.push(payload, () =>
-        Api.call('submitEntry', payload)
-          .then(res => {
-            if (res.success) {
-              History.updateStatus(historyId, 'ok', res.message);
-              Api.fireAndForget('capNhatSoLanDung', payload.msp, res.vung || payload.vung, payload.dateStr);
-              Api.fireAndForget('ghiLichSu', {
-                dateStr: payload.dateStr,
-                loaiText: p.loaiText,
-                ten: p.ten,
-                msp: payload.msp,
-                bao: payload.bao,
-                kg: payload.kg,
-                vung: res.vung || payload.vung
-              });
-              const localItem = State.mspData.find(m => m.msp === payload.msp && (m.vung || 'NORMAL') === (res.vung || payload.vung));
-              if (localItem) localItem.count = (localItem.count || 0) + 1;
-            } else {
-              History.updateStatus(historyId, 'err', res.message);
-              Toast.err(p.ten + ': ' + res.message);
-            }
-          })
-          .catch(err => {
-            History.updateStatus(historyId, 'err', 'Lỗi hệ thống: ' + err.message);
-            Toast.err(p.ten + ': Lỗi hệ thống - ' + err.message);
-          })
-      );
+      Queue.enqueue({ historyId, ten, loaiText, payload });
     }
   };
 
   const DataLoader = {
     requestToken: 0,
-    monthCache: {}, // cache trong phiên (bộ nhớ) — key: tên sheet tháng -> { exists, sheetName, mspList }
-
     setLoading(loading) {
       Dom.ten.disabled = loading;
-      Dom.ten.placeholder = loading ? 'Đang tải danh sách...' : 'Gõ để tìm...';
       Dom.tenLoadingIcon.classList.toggle('show', loading);
       Dom.titleSpinner.style.display = loading ? 'inline-block' : 'none';
     },
-
-    monthKeyFor(dateStr) {
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return null;
-      return String(d.getMonth() + 1);
-    },
-
-    applyResult(res) {
-      if (res.error) {
-        Toast.err(res.error);
-      } else if (!res.exists) {
-        Toast.err('Chưa có sheet tháng "' + res.sheetName + '". Vui lòng tạo sheet trước khi ghi.');
-      }
-      // TỐI ƯU HÓA: Tiền xử lý bỏ dấu và viết hoa trước để gõ tìm kiếm tức thì không giật lag
-      State.mspData = (res.mspList || []).map(item => {
-        item._cleanTen = Utils.boDau(item.ten || '').toUpperCase();
+    applyData(list) {
+      State.mspData = (list || []).map(item => {
+        if (!item._cleanTen) item._cleanTen = Utils.boDau(item.ten || '').toUpperCase();
         return item;
       });
     },
-
-    // Gộp kiemTraThangSheet + getMspList thành 1 round-trip duy nhất qua khoiTaoForm.
-    // Cache trong bộ nhớ (monthCache) chỉ sống trong lúc sidebar đang mở — đổi ngày
-    // cùng tháng trong phiên hiện tại sẽ không phải gọi lại server.
-    // Lưu ý: localStorage KHÔNG dùng được ở đây vì mỗi lần mở sidebar, Apps Script
-    // gán cho iframe 1 domain sandbox khác nhau, nên không có tầng cache nào sống
-    // được qua các lần mở lại — mỗi lần mở form đều cần ít nhất 1 round-trip.
-    initForDate(dateStr) {
-      const monthKey = this.monthKeyFor(dateStr);
-
-      if (monthKey && this.monthCache[monthKey]) {
+    load(dateStr, forceRefresh) {
+      if (forceRefresh || State.tonLastFetchTs === 0) {
+        KgSugg.loadTon(!!forceRefresh);
+      }
+      if (forceRefresh || State.plsLastFetchTs === 0) {
+        PlsEm.load(!!forceRefresh);
+      }
+      const mKey = Utils.monthKey(dateStr);
+      if (!forceRefresh && mKey && State.monthCache[mKey]) {
         FormModule.reset();
-        this.applyResult(this.monthCache[monthKey]);
+        this.applyData(State.monthCache[mKey]);
         Dom.ten.focus();
-        return Promise.resolve();
+        return;
+      }
+      if (forceRefresh && mKey) delete State.monthCache[mKey];
+
+      const myToken = ++this.requestToken;
+      this.setLoading(true);
+      FormModule.reset();
+      if (forceRefresh) {
+        Dom.btnLamMoi.disabled = true;
+        Dom.btnLamMoi.classList.add('spinning');
       }
 
-      const myToken = ++this.requestToken;
-      this.setLoading(true);
-      FormModule.reset();
-
-      return Api.call('khoiTaoForm', dateStr, false)
+      Api.call('khoiTaoFormSidebar26', dateStr, !!forceRefresh)
         .then(res => {
           if (myToken !== this.requestToken) return;
-
-          if (monthKey && !res.error) {
-            this.monthCache[monthKey] = res;
-          }
-
-          this.applyResult(res);
+          if (res && res.error) Toast.err(res.error);
+          const list = (res && res.mspList) || [];
+          this.applyData(list);
+          if (mKey && res && !res.error) State.monthCache[mKey] = State.mspData;
           this.setLoading(false);
+          Dom.btnLamMoi.disabled = false;
+          Dom.btnLamMoi.classList.remove('spinning');
           Dom.ten.focus();
+          if (forceRefresh && res && !res.error) Toast.ok('Đã làm mới danh sách & tồn kho');
         })
         .catch(err => {
           if (myToken !== this.requestToken) return;
           this.setLoading(false);
+          Dom.btnLamMoi.disabled = false;
+          Dom.btnLamMoi.classList.remove('spinning');
           Toast.err('Lỗi tải dữ liệu: ' + err.message);
-        });
-    },
-
-    onDateChange() {
-      const dateStr = Dom.ngay.value;
-      FormModule.resetGhiChu();
-      this.initForDate(dateStr);
-    },
-
-    // Ép tính lại từ đầu, bỏ qua cache server (cache bộ nhớ client cũng bị xóa theo).
-    refreshCurrentMonth() {
-      const dateStr = Dom.ngay.value;
-      const monthKey = this.monthKeyFor(dateStr);
-      if (!monthKey) { Toast.err('Chưa chọn ngày hợp lệ'); return; }
-
-      delete this.monthCache[monthKey];
-
-      const myToken = ++this.requestToken;
-      Dom.btnLamMoi.disabled = true;
-      Dom.btnLamMoi.classList.add('loading');
-      this.setLoading(true);
-      FormModule.reset();
-
-      Api.call('khoiTaoForm', dateStr, true)
-        .then(res => {
-          if (myToken !== this.requestToken) return;
-
-          if (!res.error) {
-            this.monthCache[monthKey] = res;
-          }
-
-          this.applyResult(res);
-          this.setLoading(false);
-          Dom.btnLamMoi.disabled = false;
-          Dom.btnLamMoi.classList.remove('loading');
-          Dom.ten.focus();
-          if (!res.error) Toast.ok('Đã làm mới danh sách');
-        })
-        .catch(err => {
-          if (myToken !== this.requestToken) return;
-          this.setLoading(false);
-          Dom.btnLamMoi.disabled = false;
-          Dom.btnLamMoi.classList.remove('loading');
-          Toast.err('Lỗi làm mới: ' + err.message);
         });
     }
   };
 
   const ThemeManager = {
-    isDark: true, // Mặc định chế độ tối theo yêu cầu
+    isDark: true,
     init() {
-      try {
-        const saved = localStorage.getItem('cx5_sidebar_theme');
-        if (saved !== null) {
-          this.isDark = (saved === 'dark');
-        }
-      } catch (e) {}
+      try { const saved = localStorage.getItem('cx5_sidebar_theme'); if (saved !== null) this.isDark = (saved === 'dark'); } catch (e) {}
       this.apply();
     },
     toggle() {
@@ -1226,93 +2733,421 @@
       this.apply();
     },
     apply() {
-      if (this.isDark) {
-        document.documentElement.classList.add('dark');
-        document.body.classList.add('dark');
-        if (Dom.themeIcon) Dom.themeIcon.textContent = '☀️';
-        if (Dom.themeToggleBtn) Dom.themeToggleBtn.title = 'Đang bật Giao diện Tối - Bấm để chuyển Sáng';
+      document.documentElement.classList.toggle('dark', this.isDark);
+      document.body.classList.toggle('dark', this.isDark);
+      if (Dom.themeIcon) Dom.themeIcon.innerHTML = Icons.svg(this.isDark ? 'sun' : 'moon', 15, 2);
+    }
+  };
+
+  function init() {
+    cacheDom(); Toast.init(); ConfirmModal.init(); ThemeManager.init();
+    Dom.themeToggleBtn.addEventListener('click', () => ThemeManager.toggle());
+    Dom.ngay.value = Utils.todayStr();
+
+    Dom.ghiChu.addEventListener('input', updateClearGhiChuBtn);
+    Dom.ghiChu.addEventListener('focus', function () { this.select(); });
+    Dom.btnClearGhiChu.addEventListener('click', () => { Dom.ghiChu.value = ''; updateClearGhiChuBtn(); Dom.ghiChu.focus(); });
+
+    Dom.ten.addEventListener('input', () => Dropdown.onInput());
+    Dom.ten.addEventListener('keydown', e => Dropdown.onKeydown(e));
+    Dom.tenDropdown.addEventListener('mousedown', e => {
+      const child = e.target.closest('.ten-dropdown-item');
+      if (!child) return;
+      e.preventDefault();
+      const idx = parseInt(child.getAttribute('data-idx'), 10);
+      if (!isNaN(idx) && State.filteredList[idx]) Dropdown.select(State.filteredList[idx]);
+    });
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.ten-wrap')) Dropdown.close();
+      if (!e.target.closest('#kgFieldWrap') && State.kgDropdownOpen) KgSugg.close(false);
+      if (!e.target.closest('.pls-row')) PlsEm.closeDropdown();
+    });
+
+    if (Dom.plsRows) {
+      Dom.plsRows.addEventListener('input', e => PlsEm.handleRowsInput(e));
+      Dom.plsRows.addEventListener('change', e => PlsEm.handleRowsChange(e));
+      Dom.plsRows.addEventListener('focusin', e => PlsEm.handleRowsFocusIn(e));
+      Dom.plsRows.addEventListener('focusout', () => {
+        setTimeout(() => {
+          if (State.plsActiveDd.ridx < 0) return;
+          const activeRow = Dom.plsRows.querySelector('.pls-row[data-ridx="' + State.plsActiveDd.ridx + '"]');
+          if (!activeRow || !activeRow.contains(document.activeElement)) {
+            PlsEm.closeDropdown();
+          }
+        }, 120);
+      });
+      Dom.plsRows.addEventListener('keydown', e => PlsEm.handleRowsKeydown(e));
+      Dom.plsRows.addEventListener('mousedown', e => PlsEm.handleRowsMouseDown(e));
+      Dom.plsRows.addEventListener('click', e => PlsEm.handleRowsClick(e));
+    }
+    if (Dom.btnPlsAddRow) Dom.btnPlsAddRow.addEventListener('click', () => PlsEm.addRow());
+    if (Dom.btnPlsAutoSplit) Dom.btnPlsAutoSplit.addEventListener('click', () => PlsEm.autoSplit());
+
+    Dom.kgDropdown.addEventListener('mousedown', e => {
+      const clearAll = e.target.closest('.kg-clear-all-btn');
+      if (clearAll) {
+        e.preventDefault(); e.stopPropagation();
+        KgSugg.clearAllVisible();
+        return;
+      }
+      const rowEl = e.target.closest('.kg-dropdown-item');
+      if (!rowEl) return;
+      e.preventDefault(); e.stopPropagation();
+      const idx = parseInt(rowEl.getAttribute('data-kidx'), 10);
+      const cand = State.kgCandidates[idx];
+      if (!cand) return;
+      if (e.target.closest('.kg-del-btn')) {
+        KgSugg.queueQuickMark([cand], false);
       } else {
-        document.documentElement.classList.remove('dark');
-        document.body.classList.remove('dark');
-        if (Dom.themeIcon) Dom.themeIcon.textContent = '🌙';
-        if (Dom.themeToggleBtn) Dom.themeToggleBtn.title = 'Đang bật Giao diện Sáng - Bấm để chuyển Tối';
+        KgSugg.select(cand);
       }
-    }
-  };
+    });
 
-  const App = {
-    init() {
-      cacheDom();
-      Toast.init();
-      ThemeManager.init();
-
-      if (Dom.themeToggleBtn) {
-        Dom.themeToggleBtn.addEventListener('click', () => ThemeManager.toggle());
-      }
-
-      Dom.ngay.value = Utils.todayStr();
-
-      Dom.ten.addEventListener('input', () => Dropdown.onInput());
-      Dom.ten.addEventListener('keydown', e => Dropdown.onKeydown(e));
-
-      // TỐI ƯU HÓA: Event Delegation cho dropdown - 1 listener duy nhất thay vì 50 listeners mỗi lần gõ
-      Dom.tenDropdown.addEventListener('mousedown', e => {
-        const child = e.target.closest('.ten-dropdown-item');
-        if (!child) return;
+    const blockInvalidNum = e => { if (['-', '+', 'e', 'E'].includes(e.key)) e.preventDefault(); };
+    Dom.bao.addEventListener('focus', function () { this.select(); });
+    Dom.bao.addEventListener('input', () => KgSugg.onBaoInput());
+    Dom.bao.addEventListener('keydown', blockInvalidNum);
+    Dom.bao.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
         e.preventDefault();
-        const idx = parseInt(child.getAttribute('data-idx'), 10);
-        if (!isNaN(idx) && State.filteredList[idx]) {
-          Dropdown.select(State.filteredList[idx]);
-        }
-      });
+        if (!Dom.kg.value) { Dom.kg.focus(); Dom.kg.select(); }
+        else FormModule.ghi();
+      }
+    });
 
-      document.addEventListener('click', e => {
-        if (!e.target.closest('.ten-wrap')) Dropdown.close();
-      });
+    Dom.kg.addEventListener('focus', function () {
+      if (isLoaiXuat() && State.selectedItem) {
+        KgSugg.openOnFocus();
+      } else {
+        this.select();
+      }
+    });
+    Dom.kg.addEventListener('click', () => {
+      if (isLoaiXuat() && State.selectedItem && !State.kgDropdownOpen) KgSugg.openOnFocus();
+    });
+    Dom.kg.addEventListener('input', () => KgSugg.onKgInput());
+    Dom.kg.addEventListener('keydown', blockInvalidNum);
+    Dom.kg.addEventListener('keydown', e => KgSugg.onKgKeydown(e));
 
-      const submitOnEnter = e => { if (e.key === 'Enter') { e.preventDefault(); FormModule.ghi(); } };
-      const blockInvalidNum = e => { if (e.key === '-' || e.key === '+' || e.key === 'e' || e.key === 'E') e.preventDefault(); };
+    Dom.btnGhi.addEventListener('click', () => FormModule.ghi());
+    Dom.btnLamMoi.addEventListener('click', () => DataLoader.load(Dom.ngay.value, true));
+    Dom.btnMoLichSuDaLuu.addEventListener('click', () => LichSuDaLuu.open());
+    Dom.btnQuayLai.addEventListener('click', () => LichSuDaLuu.close());
+    Dom.btnTimLichSu.addEventListener('click', () => LichSuDaLuu.timKiem());
+    Dom.lsdlNgay.addEventListener('change', () => LichSuDaLuu.timKiem());
 
-      // TỐI ƯU HÓA: Tự động bôi đen giá trị khi focus để người dùng gõ đè số mới ngay lập tức
-      Dom.bao.addEventListener('focus', function () { this.select(); });
-      Dom.bao.addEventListener('keydown', submitOnEnter);
-      Dom.bao.addEventListener('keydown', blockInvalidNum);
+    Dom.historyBody.addEventListener('click', e => {
+      const retry = e.target.closest('.btn-retry');
+      if (retry) { const rid = parseInt(retry.getAttribute('data-retry'), 10); if (!isNaN(rid)) History.retryItem(rid); }
+    });
 
-      Dom.kg.addEventListener('focus', function () { this.select(); });
-      Dom.kg.addEventListener('keydown', submitOnEnter);
-      Dom.kg.addEventListener('keydown', blockInvalidNum);
+    window.addEventListener('keydown', e => {
+      if (State.confirmOpen) {
+        if (Date.now() - ConfirmModal.openTs < 150) { e.preventDefault(); return; }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ConfirmModal.close(false); }
+        else if (e.key === 'Enter') { e.preventDefault(); ConfirmModal.close(true); }
+        return;
+      }
+      if (e.key === 'Escape') { FormModule.reset(); Dom.ten.focus(); }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') KgSugg.flushQuickMarks();
+    });
+    window.addEventListener('beforeunload', () => KgSugg.flushQuickMarks());
 
-      Dom.ghiChu.addEventListener('focus', function () { this.select(); });
+    Dom.ngay.addEventListener('change', () => {
+      Dom.ghiChu.value = ''; updateClearGhiChuBtn();
+      DataLoader.load(Dom.ngay.value, false);
+    });
+    Dom.loai.addEventListener('change', () => {
+      FormModule.reset(); Dom.ghiChu.value = ''; updateClearGhiChuBtn();
+      PlsEm.onContextChange();
+      if (isLoaiXuat()) KgSugg.loadTon(false);
+    });
 
-      Dom.btnGhi.addEventListener('click', () => FormModule.ghi());
-      Dom.btnLamMoi.addEventListener('click', () => DataLoader.refreshCurrentMonth());
-      Dom.btnMoLichSuDaLuu.addEventListener('click', () => LichSuDaLuu.open());
-      Dom.btnQuayLai.addEventListener('click', () => LichSuDaLuu.close());
-      Dom.btnTimLichSu.addEventListener('click', () => LichSuDaLuu.timKiem());
-      // TỐI ƯU HÓA: Tự tìm kiếm lịch sử ngay khi chọn ngày trên lịch hoặc bấm Enter
-      Dom.lsdlNgay.addEventListener('change', () => LichSuDaLuu.timKiem());
-      Dom.lsdlNgay.addEventListener('keydown', e => { if (e.key === 'Enter') LichSuDaLuu.timKiem(); });
+    PlsEm.onContextChange();
+    DataLoader.load(Dom.ngay.value, false);
+  }
 
-      window.addEventListener('keydown', e => {
-        if (e.key === 'Escape') {
-          FormModule.reset();
-          Dom.ten.focus();
-        }
-      });
-
-      Dom.ngay.addEventListener('change', () => DataLoader.onDateChange());
-      Dom.loai.addEventListener('change', () => {
-        FormModule.reset();
-        FormModule.resetGhiChu();
-      });
-
-      DataLoader.onDateChange();
-    }
-  };
-
-  App.init();
+  init();
 })();
-</script>
 
+(() => {
+  const STORAGE_KEY = 'chi26OrbFx';
+  const canvas = document.getElementById('orbFxCanvas');
+  const btn = document.getElementById('btnOrbFx');
+  const ico = document.getElementById('orbFxIco');
+  if (!canvas || !canvas.getContext) return;
+  const ctx = canvas.getContext('2d');
+
+  const ICO_ON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.5l2.4 7.1 7.1 2.4-7.1 2.4-2.4 7.1-2.4-7.1-7.1-2.4 7.1-2.4z"/></svg>';
+  const ICO_OFF = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2-2.2 6.3-2.2-6.3-6.3-2.2 6.3-2.2z"/></svg>';
+
+  let w = 300;
+  let h = 500;
+  let t = 0;
+  let lastTs = 0;
+  let rafId = 0;
+  let meetCooldown = 0;
+  let orbLastCorner = [-1, -1, -1];
+  let ripples = [];
+  let flashes = [];
+  let enabled = true;
+
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === '0') enabled = false;
+  } catch (e) {}
+
+  function pointOnRR(dist, cw, ch, inset, r) {
+    const x0 = inset;
+    const y0 = inset;
+    const rw = Math.max(20, cw - inset * 2);
+    const rh = Math.max(20, ch - inset * 2);
+    const rr = Math.min(r, rw / 2, rh / 2);
+    const sw = rw - rr * 2;
+    const sh = rh - rr * 2;
+    const arc = Math.PI * rr / 2;
+    const perim = sw * 2 + sh * 2 + arc * 4;
+    let d = ((dist % perim) + perim) % perim;
+    if (d <= sw) return { x: x0 + rr + d, y: y0, corner: -1, perim };
+    d -= sw;
+    if (d <= arc) {
+      const a = -Math.PI / 2 + (d / arc) * (Math.PI / 2);
+      return { x: x0 + rw - rr + Math.cos(a) * rr, y: y0 + rr + Math.sin(a) * rr, corner: 1, perim };
+    }
+    d -= arc;
+    if (d <= sh) return { x: x0 + rw, y: y0 + rr + d, corner: -1, perim };
+    d -= sh;
+    if (d <= arc) {
+      const a = (d / arc) * (Math.PI / 2);
+      return { x: x0 + rw - rr + Math.cos(a) * rr, y: y0 + rh - rr + Math.sin(a) * rr, corner: 2, perim };
+    }
+    d -= arc;
+    if (d <= sw) return { x: x0 + rw - rr - d, y: y0 + rh, corner: -1, perim };
+    d -= sw;
+    if (d <= arc) {
+      const a = Math.PI / 2 + (d / arc) * (Math.PI / 2);
+      return { x: x0 + rr + Math.cos(a) * rr, y: y0 + rh - rr + Math.sin(a) * rr, corner: 3, perim };
+    }
+    d -= arc;
+    if (d <= sh) return { x: x0, y: y0 + rh - rr - d, corner: -1, perim };
+    d -= sh;
+    const a = Math.PI + (d / arc) * (Math.PI / 2);
+    return { x: x0 + rr + Math.cos(a) * rr, y: y0 + rr + Math.sin(a) * rr, corner: 0, perim };
+  }
+
+  function strokeRR(inset, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(inset, inset, w - inset * 2, h - inset * 2, r);
+    else ctx.rect(inset, inset, w - inset * 2, h - inset * 2);
+    ctx.stroke();
+  }
+
+  function drawDiamondStar(x, y, rad, rot, color, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, -rad);
+    ctx.quadraticCurveTo(rad * 0.16, -rad * 0.16, rad, 0);
+    ctx.quadraticCurveTo(rad * 0.16, rad * 0.16, 0, rad);
+    ctx.quadraticCurveTo(-rad * 0.16, rad * 0.16, -rad, 0);
+    ctx.quadraticCurveTo(-rad * 0.16, -rad * 0.16, 0, -rad);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawComet(inset, r, headDist, dir, lenPx, width, colors, alphaMul) {
+    const steps = 26;
+    for (let i = 0; i < steps; i++) {
+      const f1 = i / steps;
+      const f2 = (i + 1) / steps;
+      const p1 = pointOnRR(headDist - dir * f1 * lenPx, w, h, inset, r);
+      const p2 = pointOnRR(headDist - dir * f2 * lenPx, w, h, inset, r);
+      const a = Math.pow(1 - f1, 1.45) * (alphaMul == null ? 1 : alphaMul);
+      const ci = Math.min(colors.length - 1, Math.floor(f1 * colors.length));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = colors[ci];
+      ctx.lineWidth = width * (0.3 + 0.7 * (1 - f1));
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const hd = pointOnRR(headDist, w, h, inset, r);
+    const g = ctx.createRadialGradient(hd.x, hd.y, 0.5, hd.x, hd.y, width * 4.4);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.32, colors[0]);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.save();
+    ctx.globalAlpha = 0.85 * (alphaMul == null ? 1 : alphaMul);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(hd.x, hd.y, width * 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function resize() {
+    w = Math.max(40, window.innerWidth || 300);
+    h = Math.max(40, window.innerHeight || 500);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function stopLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    lastTs = 0;
+  }
+
+  function startLoop() {
+    if (!enabled || document.visibilityState === 'hidden' || rafId) return;
+    lastTs = 0;
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function frame(ts) {
+    rafId = 0;
+    if (!enabled || document.visibilityState === 'hidden') return;
+    const dtRaw = lastTs ? Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000)) : 0.016;
+    lastTs = ts;
+    t += dtRaw;
+
+    const isDark = document.documentElement.classList.contains('dark') || document.body.classList.contains('dark');
+    const inset = 3.5;
+    const r = 12;
+    const pathInset = inset + 1;
+    const perim = pointOnRR(0, w, h, pathInset, r).perim;
+
+    ctx.clearRect(0, 0, w, h);
+    meetCooldown = Math.max(0, meetCooldown - dtRaw);
+
+    ctx.save();
+    ctx.strokeStyle = isDark ? 'rgba(56,189,248,0.18)' : 'rgba(15,118,110,0.14)';
+    ctx.lineWidth = 1.2;
+    strokeRR(pathInset, r);
+    ctx.restore();
+
+    const orbs = [
+      { d: (t * 155) % perim, dir: 1, pal: ['#a7f3d0', '#10b981', '#059669'] },
+      { d: (t * 118 + perim * 0.36) % perim, dir: 1, pal: ['#bae6fd', '#38bdf8', '#0284c7'] },
+      { d: (perim - (t * 172) % perim) % perim, dir: -1, pal: ['#f0abfc', '#a855f7', '#6366f1'] }
+    ];
+
+    const heads = orbs.map((o, idx) => {
+      drawComet(pathInset, r, o.d, o.dir, 72, 2.6, o.pal, 0.9);
+      const p = pointOnRR(o.d, w, h, pathInset, r);
+      if (p.corner !== -1 && p.corner !== orbLastCorner[idx]) {
+        orbLastCorner[idx] = p.corner;
+        ripples.push({ x: p.x, y: p.y, max: 32, life: 0, dur: 0.65, c: o.pal[1], dbl: true });
+      } else if (p.corner === -1) {
+        orbLastCorner[idx] = -1;
+      }
+      return { p, c: o.pal[1] };
+    });
+
+    if (meetCooldown <= 0) {
+      for (let a = 0; a < heads.length; a++) {
+        for (let b = a + 1; b < heads.length; b++) {
+          const dist = Math.hypot(heads[a].p.x - heads[b].p.x, heads[a].p.y - heads[b].p.y);
+          if (dist < 14) {
+            meetCooldown = 0.55;
+            const mx = (heads[a].p.x + heads[b].p.x) / 2;
+            const my = (heads[a].p.y + heads[b].p.y) / 2;
+            flashes.push({ x: mx, y: my, life: 0, dur: 0.35, r: 22, c: '#ffffff' });
+            ripples.push({ x: mx, y: my, max: 38, life: 0, dur: 0.6, c: heads[b].c, dbl: false });
+          }
+        }
+      }
+    }
+
+    ripples = ripples.filter(rp => {
+      rp.life += dtRaw;
+      if (rp.life >= rp.dur) return false;
+      const f = rp.life / rp.dur;
+      ctx.save();
+      ctx.globalAlpha = (1 - f) * 0.72;
+      ctx.strokeStyle = rp.c;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, 2 + f * rp.max, 0, Math.PI * 2);
+      ctx.stroke();
+      if (rp.dbl && f > 0.2) {
+        const f2 = (f - 0.2) / 0.8;
+        ctx.globalAlpha = (1 - f2) * 0.45;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, 2 + f2 * rp.max * 0.8, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return true;
+    });
+
+    flashes = flashes.filter(fl => {
+      fl.life += dtRaw;
+      if (fl.life >= fl.dur) return false;
+      const f = 1 - fl.life / fl.dur;
+      drawDiamondStar(fl.x, fl.y, 12 * f + 3, t * 5, '#ffffff', f);
+      return true;
+    });
+
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function applyState() {
+    document.body.classList.toggle('orb-fx-on', enabled);
+    if (btn) btn.classList.toggle('fx-active', enabled);
+    if (ico) ico.innerHTML = enabled ? ICO_ON : ICO_OFF;
+    if (enabled) {
+      resize();
+      startLoop();
+    } else {
+      stopLoop();
+      ripples = [];
+      flashes = [];
+      orbLastCorner = [-1, -1, -1];
+      meetCooldown = 0;
+      ctx.clearRect(0, 0, w, h);
+    }
+  }
+
+  if (btn) {
+    btn.addEventListener('click', () => {
+      enabled = !enabled;
+      try {
+        localStorage.setItem(STORAGE_KEY, enabled ? '1' : '0');
+      } catch (e) {}
+      applyState();
+    });
+  }
+
+  window.addEventListener('resize', () => {
+    if (enabled) resize();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') stopLoop();
+    else startLoop();
+  });
+
+  applyState();
+})();
+
+</script>
 </body>
 </html>
