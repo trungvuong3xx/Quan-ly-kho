@@ -13,8 +13,33 @@ function tkChuanHoaTimKiem(str) {
     .replace(/Đ/g, "D")
     .toLowerCase()
     .trim();
-  const clean = norm.replace(/[^a-z0-9]/g, " ");
-  return { norm, clean };
+  const clean = norm.replace(/[^a-z0-9]+/g, " ").trim();
+  const compact = clean.replace(/\s+/g, "");
+  return { norm, clean, compact };
+}
+
+function tkChuanBiChiMucDanhSach(list) {
+  if (!Array.isArray(list)) return [];
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    if (!it || typeof it !== "object") continue;
+    const t = tkChuanHoaTimKiem(it.ten);
+    const m = tkChuanHoaTimKiem(it.msp);
+    const tokens = t.clean ? t.clean.split(" ") : [];
+    Object.defineProperties(it, {
+      _tenNorm: { value: t.norm, enumerable: false, configurable: true, writable: true },
+      _tenClean: { value: t.clean, enumerable: false, configurable: true, writable: true },
+      _tenCompact: { value: t.compact, enumerable: false, configurable: true, writable: true },
+      _tenTokens: { value: tokens, enumerable: false, configurable: true, writable: true },
+      _mspNorm: { value: m.norm, enumerable: false, configurable: true, writable: true },
+      _mspClean: { value: m.clean, enumerable: false, configurable: true, writable: true },
+      _mspCompact: { value: m.compact, enumerable: false, configurable: true, writable: true }
+    });
+  }
+  return list;
+}
+if (typeof window !== "undefined") {
+  window.tkChuanBiChiMucDanhSach = tkChuanBiChiMucDanhSach;
 }
 
 // Lấy lịch sử tần suất tìm kiếm từ localStorage
@@ -88,74 +113,99 @@ window.tkHienGoiYNhanh = tkHienGoiYNhanh;
 // 5. Lọc vùng NORMAL/FOR chuẩn theo quy tắc dự án.
 function tkLocDanhSach(list, query, gioiHan = 30, isLoaiXuat = false) {
   if (!query || !query.trim()) return [];
-  const { norm: qNorm, clean: qClean } = tkChuanHoaTimKiem(query);
-  const qWords = qClean.split(/\s+/).filter(Boolean);
-  if (qWords.length === 0) return [];
+  const { norm: qNorm, clean: qClean, compact: qCompact } = tkChuanHoaTimKiem(query);
+  const qWords = qClean ? qClean.split(" ") : [];
+  if (qWords.length === 0 && !qCompact) return [];
 
   const freqMap = tkLayLichSuTanSuat();
   const scoredItems = [];
 
   for (let i = 0; i < list.length; i++) {
     const item = list[i];
-    const tenNormObj = item._tenNorm ? { norm: item._tenNorm, clean: item._tenClean } : tkChuanHoaTimKiem(item.ten);
-    const mspNormObj = item._mspNorm ? { norm: item._mspNorm, clean: item._mspClean } : tkChuanHoaTimKiem(item.msp);
-    const tenNorm = tenNormObj.norm, tenClean = tenNormObj.clean;
-    const mspNorm = mspNormObj.norm, mspClean = mspNormObj.clean;
+    const tenNormObj = item._tenNorm !== undefined && item._tenCompact !== undefined
+      ? { norm: item._tenNorm, clean: item._tenClean, compact: item._tenCompact }
+      : tkChuanHoaTimKiem(item.ten);
+    const mspNormObj = item._mspNorm !== undefined && item._mspCompact !== undefined
+      ? { norm: item._mspNorm, clean: item._mspClean, compact: item._mspCompact }
+      : tkChuanHoaTimKiem(item.msp);
+    const tenNorm = tenNormObj.norm, tenClean = tenNormObj.clean, tenCompact = tenNormObj.compact;
+    const mspNorm = mspNormObj.norm, mspClean = mspNormObj.clean, mspCompact = mspNormObj.compact;
+    const tokens = Array.isArray(item._tenTokens)
+      ? item._tenTokens
+      : (tenClean ? tenClean.split(" ") : []);
 
     let score = 0;
 
     if (qWords.length === 1) {
-      // Query đơn từ (ví dụ: "30", "380", "pe")
+      // Query đơn từ (ví dụ: "30", "380", "pe", "70021b")
       const singleQ = qWords[0];
-      const tokens = tenNorm.split(/[\s/_\-]+/).filter(Boolean);
       const tokenExact = tokens.some(t => t === singleQ);
       const tokenStarts = tokens.some(t => t.startsWith(singleQ));
 
       if (tenNorm === singleQ || tenClean === singleQ) {
-        score += 10000; // Khớp chính xác cả tên
+        score += 12000; // Khớp chính xác cả tên
       } else if (tokenExact) {
-        score += 8500;  // Khớp chính xác phân đoạn/từ riêng (ví dụ: /30 trong 365d/30)
+        score += 10000; // Khớp chính xác phân đoạn/từ riêng (ví dụ: /30 trong 365d/30)
       } else if (tenNorm.startsWith(singleQ) || tenClean.startsWith(singleQ)) {
-        score += 8000;  // Tên bắt đầu bằng từ khóa (ví dụ: 300D/...)
+        score += 8500;  // Tên bắt đầu bằng từ khóa (ví dụ: 300D/...)
       } else if (tokenStarts) {
         score += 7500;  // Phân đoạn bắt đầu bằng từ khóa (ví dụ: 30EX, 30B)
       } else if (tenClean.includes(singleQ)) {
-        score += 3000;  // Chứa ở giữa từ (ví dụ: 330Đen)
+        score += 4500;  // Chứa ở giữa từ (ví dụ: 330Đen)
+      } else if (singleQ.length >= 3 && tenCompact.includes(singleQ)) {
+        score += 3000;  // Hỗ trợ gõ dính không bấm "/" (ví dụ: 70021b -> 700/21B)
+        if (tenCompact === singleQ) score += 800;
+        else if (tenCompact.startsWith(singleQ)) score += 400;
       }
-    } else {
-      // Query đa từ (ví dụ: "380 30", "380/30", "pe trang")
+    } else if (qWords.length > 1) {
+      // Query đa từ (ví dụ: "380 30", "380/30", "380 / 15", "700/21B")
       const allInTen = qWords.every(w => tenClean.includes(w));
       if (allInTen) {
-        score += 7000;
-        if (tenClean.includes(qClean)) {
-          score += 2000; // Khớp đúng thứ tự liền nhau
+        if (tenClean === qClean || tenNorm === qNorm) {
+          score += 12000; // Khớp trọn vẹn cả tên ("700/21B" luôn đứng trên "700/21B Xanh")
+        } else {
+          score += 6000;
+          if (qWords.every(w => tokens.includes(w))) {
+            score += 2500; // Khớp đúng ranh giới từng phân đoạn ("380/15" đứng trên "380/150")
+          } else if (qWords.every(w => tokens.some(t => t.startsWith(w)))) {
+            score += 1500;
+          }
+          if (tenClean.includes(qClean)) {
+            score += 1200; // Khớp đúng thứ tự liền nhau
+            if ((" " + tenClean + " ").includes(" " + qClean + " ")) {
+              score += 500;
+            }
+          }
+          if (tenClean.startsWith(qClean)) {
+            score += 600;
+          }
         }
-        if (tenClean.startsWith(qClean)) {
-          score += 1000;
-        }
+      } else if (qCompact.length >= 3 && tenCompact.includes(qCompact)) {
+        score += 3000; // Hỗ trợ gõ "380/15 bx" khớp "380/15BX"
+        if (tenCompact === qCompact) score += 800;
+        else if (tenCompact.startsWith(qCompact)) score += 400;
       }
     }
 
     // Khớp theo mã MSP (chỉ xét khi TÊN chưa khớp để không làm nhiễu kết quả quy cách)
     if (score === 0) {
-      if (mspNorm === qNorm || mspClean === qClean) {
+      if (mspNorm === qNorm || mspClean === qClean || (qCompact && mspCompact === qCompact)) {
         score += 5000; // Khớp chính xác toàn bộ mã MSP
-      } else if (mspNorm.startsWith(qNorm)) {
+      } else if (mspNorm.startsWith(qNorm) || (qCompact && mspCompact.startsWith(qCompact))) {
         score += 2000; // Khớp tiền tố mã MSP
-      } else if (qNorm.length >= 4 && mspNorm.endsWith(qNorm)) {
+      } else if (qCompact.length >= 4 && mspCompact.endsWith(qCompact)) {
         score += 1500; // Khớp đuôi mã MSP (4 số cuối)
-      } else if (qNorm.length >= 4 && mspNorm.includes(qNorm)) {
+      } else if (qCompact.length >= 4 && mspCompact.includes(qCompact)) {
         score += 800;  // Chứa chuỗi nếu query đủ dài (>= 4 ký tự)
       }
     }
 
     if (score > 0) {
-      // Điểm cộng ưu tiên tần suất sử dụng thực tế trên thiết bị (localCount)
-      // Mã nào người dùng chọn nhiều trên máy sẽ được cộng điểm mạnh để vượt lên đầu
+      // Điểm cộng phụ CÓ TRẦN (tối đa 900 điểm) -> không bao giờ đè lên tầng khớp tên chính xác hơn
       const localCount = Number(freqMap[item.ten] || 0);
       const sheetCount = Number(item.count || item.countThuong || item.countFor || 0);
-      const localBonus = localCount > 0 ? (score >= 3000 ? 1200 + localCount * 300 : localCount * 50) : 0;
-      const sheetBonus = Math.min(sheetCount * 2, 300);
+      const localBonus = localCount > 0 ? Math.min(Math.round(Math.log2(localCount + 1) * 140), 700) : 0;
+      const sheetBonus = sheetCount > 0 ? Math.min(Math.round(Math.log2(sheetCount + 1) * 35), 200) : 0;
       score += localBonus + sheetBonus;
 
       scoredItems.push({ item, score });
@@ -217,11 +267,7 @@ async function tkTaiDanhSachLIST(forceRefresh = false) {
       }
 
       if (res && res.list && Array.isArray(res.list)) {
-        tkListCache = res.list.map(it => {
-          const t = tkChuanHoaTimKiem(it.ten);
-          const m = tkChuanHoaTimKiem(it.msp);
-          return { ...it, _tenNorm: t.norm, _tenClean: t.clean, _mspNorm: m.norm, _mspClean: m.clean };
-        });
+        tkListCache = tkChuanBiChiMucDanhSach(res.list.slice());
       } else {
         tkListCache = [];
       }

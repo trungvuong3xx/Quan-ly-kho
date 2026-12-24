@@ -1240,6 +1240,10 @@ table thead th,
 }
 
 .cx5-dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 12px 14px;
   color: var(--cream);
   font-size: 14px;
@@ -1250,6 +1254,46 @@ table thead th,
 .cx5-dropdown-item:hover, .cx5-dropdown-item.active {
   background: var(--brass);
   color: var(--bg-deep);
+}
+.cx5-dd-main {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cx5-hl {
+  background: color-mix(in srgb, var(--brass) 28%, transparent);
+  color: inherit;
+  font-weight: 800;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.cx5-dropdown-item:hover .cx5-hl,
+.cx5-dropdown-item.active .cx5-hl {
+  background: rgba(0, 0, 0, 0.18);
+}
+.cx5-stock-tag {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--primary-soft, var(--card-raised));
+  color: var(--primary-text, var(--brass));
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cx5-dropdown-item:hover .cx5-stock-tag,
+.cx5-dropdown-item.active .cx5-stock-tag {
+  background: rgba(0, 0, 0, 0.16);
+  color: inherit;
+}
+.cx5-dropdown-empty {
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--cream-soft);
+  text-align: center;
+  line-height: 1.4;
 }
 
 .cx5-badge {

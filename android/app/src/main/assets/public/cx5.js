@@ -580,6 +580,9 @@ function luuMspCacheLocalCX5(monthKey, data) {
 
 function apDungMspListTheoLoaiCX5(fullList, monthKey) {
   mspDataFullCX5 = Array.isArray(fullList) ? fullList : [];
+  if (typeof tkChuanBiChiMucDanhSach === "function") {
+    tkChuanBiChiMucDanhSach(mspDataFullCX5);
+  }
   if (monthKey) {
     mspCacheFullX5[monthKey] = mspDataFullCX5;
     mspCacheX5[monthKey] = mspDataFullCX5.filter(i => i.vung !== "FOR");
@@ -623,6 +626,11 @@ async function taiDanhSachQCX5(dateStr, forceRefresh) {
           mspSyncedFromServerCX5[monthKey] = true;
           apDungMspListTheoLoaiCX5(res.mspList, monthKey);
           luuMspCacheLocalCX5(monthKey, res.mspList);
+          const ddEl = document.getElementById("cx5-dropdown");
+          if (ddEl && ddEl.classList.contains("open")) {
+            if (tenEl && tenEl.value.trim()) onInputCX5();
+            else if (dangHienGoiYCX5) hienGoiYQCCX5();
+          }
         }
       }).catch(() => { });
       return;
@@ -873,15 +881,161 @@ function resetKhoaQCCX5() {
   closeDropdownKgCX5();
 }
 
+function highlightTimKiemCX5_(text, query) {
+  const orig = String(text == null ? "" : text);
+  const qRaw = String(query == null ? "" : query).trim();
+  if (!orig || !qRaw) return escHtmlCX5(orig);
+
+  let normStr = "";
+  const normToOrig = [];
+  let compactStr = "";
+  const compactToOrig = [];
+  for (let i = 0; i < orig.length; i++) {
+    const chNorm = orig[i].normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "D")
+      .toLowerCase();
+    for (let j = 0; j < chNorm.length; j++) {
+      const c = chNorm[j];
+      normStr += c;
+      normToOrig.push(i);
+      if (/[a-z0-9]/.test(c)) {
+        compactStr += c;
+        compactToOrig.push(i);
+      }
+    }
+  }
+
+  const qNorm = boDauCX5(qRaw).toLowerCase().trim();
+  const qClean = qNorm.replace(/[^a-z0-9]+/g, " ").trim();
+  const qWords = qClean ? qClean.split(" ") : [];
+  const qCompact = qClean.replace(/\s+/g, "");
+  const ranges = [];
+
+  for (let w = 0; w < qWords.length; w++) {
+    const word = qWords[w];
+    if (!word) continue;
+    let from = 0;
+    while (from < normStr.length) {
+      const pos = normStr.indexOf(word, from);
+      if (pos === -1) break;
+      const startOrig = normToOrig[pos];
+      const endOrig = normToOrig[pos + word.length - 1] + 1;
+      ranges.push([startOrig, endOrig]);
+      from = pos + word.length;
+    }
+  }
+
+  // Nếu gõ dính không bấm "/" (VD: 70021b -> 700/21B) thì highlight theo bản nén compact
+  if (ranges.length === 0 && qCompact.length >= 3) {
+    let from = 0;
+    while (from < compactStr.length) {
+      const pos = compactStr.indexOf(qCompact, from);
+      if (pos === -1) break;
+      const startOrig = compactToOrig[pos];
+      const endOrig = compactToOrig[pos + qCompact.length - 1] + 1;
+      ranges.push([startOrig, endOrig]);
+      from = pos + qCompact.length;
+    }
+  }
+
+  if (ranges.length === 0) return escHtmlCX5(orig);
+  ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const merged = [ranges[0].slice()];
+  for (let i = 1; i < ranges.length; i++) {
+    const last = merged[merged.length - 1];
+    if (ranges[i][0] <= last[1]) {
+      if (ranges[i][1] > last[1]) last[1] = ranges[i][1];
+    } else {
+      merged.push(ranges[i].slice());
+    }
+  }
+
+  let html = "";
+  let cursor = 0;
+  for (let i = 0; i < merged.length; i++) {
+    const [s, e] = merged[i];
+    if (s > cursor) html += escHtmlCX5(orig.slice(cursor, s));
+    html += '<mark class="cx5-hl">' + escHtmlCX5(orig.slice(s, e)) + "</mark>";
+    cursor = e;
+  }
+  if (cursor < orig.length) html += escHtmlCX5(orig.slice(cursor));
+  return html;
+}
+
+function cuonMucActiveDropdownCX5_(el) {
+  if (!el) return;
+  const activeEl = el.querySelector(".cx5-dropdown-item.active");
+  if (activeEl && typeof activeEl.scrollIntoView === "function") {
+    try { activeEl.scrollIntoView({ block: "nearest" }); } catch (e) {}
+  }
+}
+
+function demSoLoTonChoQCCX5_(item) {
+  if (!item || !isXuatCX5(loaiCX5)) return 0;
+  const isFor = item.vung === "FOR";
+  const sourceMap = isFor ? tonChuaXuatCX1Map : tonChuaXuatLSC5Map;
+  if (!sourceMap) return 0;
+  const keys = [];
+  const mspClean = String(item.msp || "").trim();
+  const tenClean = String(item.ten || "").trim();
+  if (mspClean) keys.push(mspClean);
+  if (tenClean && tenClean !== mspClean) keys.push(tenClean);
+  if (keys.length === 0) return 0;
+
+  const usedLotRows = new Set();
+  const usedBagKeys = new Set();
+  if (Array.isArray(phienCX5)) {
+    phienCX5.forEach(r => {
+      if (r && r.lsc5Mark) {
+        const m = r.lsc5Mark;
+        const src = m.source || "LSC5";
+        if ((isFor && src === "CX1") || (!isFor && src === "LSC5")) {
+          if (m.type === "LOT" && m.row) usedLotRows.add(Number(m.row));
+          if (m.type === "BAG" && m.bagRow && m.bagCol) {
+            usedBagKeys.add(Number(m.bagRow) + "_" + Number(m.bagCol));
+          }
+        }
+      }
+    });
+  }
+
+  const seenRows = new Set();
+  let count = 0;
+  keys.forEach(k => {
+    const arr = sourceMap[k];
+    if (!Array.isArray(arr)) return;
+    for (let i = 0; i < arr.length; i++) {
+      const lot = arr[i];
+      if (!lot) continue;
+      const rNum = Number(lot.row) || 0;
+      if (rNum > 0) {
+        if (seenRows.has(rNum)) continue;
+        seenRows.add(rNum);
+        if (usedLotRows.has(rNum)) continue;
+      }
+      if (!isFor && Array.isArray(lot.bags) && lot.bags.length > 0) {
+        const conBao = lot.bags.some(b => !usedBagKeys.has(Number(b.row) + "_" + Number(b.col)));
+        if (!conBao) continue;
+      } else if ((Number(lot.bao) || 0) <= 0 || (Number(lot.kg) || 0) <= 0) {
+        continue;
+      }
+      count++;
+    }
+  });
+  return count;
+}
+
 function onInputCX5() {
   document.getElementById("cx5-msp").value = "";
   capNhatChiBaoVungCX5_("NORMAL", false);
   const query = document.getElementById("cx5-ten").value.trim();
   if (!query) { hienGoiYQCCX5(); return; }
   dangHienGoiYCX5 = false;
-  const isXuat = isXuatCX5(loaiCX5);
+  const allowDualVung = isXuatCX5(loaiCX5) || loaiCX5 === "NHAP_TRA";
   if (typeof tkLocDanhSach === "function") {
-    filteredCX5 = tkLocDanhSach(mspDataCX5, query, 50, isXuat);
+    filteredCX5 = tkLocDanhSach(mspDataCX5, query, 50, allowDualVung);
   } else {
     const q = boDauCX5(query).toUpperCase();
     const freqMap = typeof tkLayLichSuTanSuat === "function" ? tkLayLichSuTanSuat() : (() => {
@@ -910,6 +1064,11 @@ function sapXepQCCX5(a, b, freqMap) {
 }
 
 function hienGoiYQCCX5() {
+  const tenEl = document.getElementById("cx5-ten");
+  if (tenEl && tenEl.value.trim()) {
+    onInputCX5();
+    return;
+  }
   if (!mspDataCX5.length) return;
   dangHienGoiYCX5 = true;
   const freqMap = typeof tkLayLichSuTanSuat === "function" ? tkLayLichSuTanSuat() : (() => {
@@ -923,18 +1082,38 @@ function hienGoiYQCCX5() {
 function renderDropdownCX5() {
   const el = document.getElementById("cx5-dropdown");
   if (!el) return;
+  const query = document.getElementById("cx5-ten") ? document.getElementById("cx5-ten").value.trim() : "";
   if (filteredCX5.length === 0) {
-    el.classList.remove("open"); el.innerHTML = "";
+    if (!query) {
+      el.classList.remove("open");
+      el.innerHTML = "";
+      return;
+    }
+    let msg = 'Không tìm thấy quy cách "<b>' + escHtmlCX5(query) + '</b>"';
+    if (loaiCX5 === "NHAP_SX" && typeof tkLocDanhSach === "function" && Array.isArray(mspDataFullCX5) && mspDataFullCX5.length > 0) {
+      const matchFull = tkLocDanhSach(mspDataFullCX5, query, 3, true);
+      if (matchFull.some(it => it && it.vung === "FOR")) {
+        msg = 'Không tìm thấy ở Chỉ X5 — mã này thuộc <b>Chỉ X1</b> (chọn Nhập X1 / Xuất)';
+      }
+    }
+    el.innerHTML = '<div class="cx5-dropdown-empty">' + msg + "</div>";
+    el.classList.add("open");
     return;
   }
   const tieuDe = dangHienGoiYCX5
     ? '<div class="cx5-dropdown-title">Gợi ý quy cách thường dùng</div>'
     : "";
+  const isXuatMode = isXuatCX5(loaiCX5);
   el.innerHTML = tieuDe + filteredCX5.map((item, idx) => {
+    const tenHtml = dangHienGoiYCX5 ? escHtmlCX5(item.ten) : highlightTimKiemCX5_(item.ten, query);
     const x1Tag = (item.vung === "FOR") ? '<span class="cx5-x1-tag">X1</span>' : "";
-    return '<div class="cx5-dropdown-item' + (idx === activeIndexCX5 ? " active" : "") + '" data-idx="' + idx + '">' + escHtmlCX5(item.ten) + x1Tag + "</div>";
+    const soLo = isXuatMode ? demSoLoTonChoQCCX5_(item) : 0;
+    const stockTag = soLo > 0 ? '<span class="cx5-stock-tag">' + soLo + " lô</span>" : "";
+    return '<div class="cx5-dropdown-item' + (idx === activeIndexCX5 ? " active" : "") + '" data-idx="' + idx + '">' +
+      '<span class="cx5-dd-main">' + tenHtml + x1Tag + "</span>" + stockTag + "</div>";
   }).join("");
   el.classList.add("open");
+  cuonMucActiveDropdownCX5_(el);
   Array.from(el.querySelectorAll(".cx5-dropdown-item")).forEach(child => {
     child.addEventListener("mousedown", e => {
       e.preventDefault();
@@ -1046,6 +1225,10 @@ async function taiTonChuaXuatCX5(forceRefresh) {
   } finally {
     dangTaiTonChuaXuatCX5 = false;
     capNhatDropdownKgNeuDangMoCX5_();
+    if (isXuatCX5(loaiCX5)) {
+      const dQc = document.getElementById("cx5-dropdown");
+      if (dQc && dQc.classList.contains("open")) renderDropdownCX5();
+    }
   }
 }
 window.taiTonChuaXuatCX5 = taiTonChuaXuatCX5;
@@ -1124,7 +1307,13 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
       rawLots.push({ lot: lot, cacheKey: k });
     });
   });
-  const q = String(queryStr || "").trim().toLowerCase();
+  const q = String(queryStr || "").trim().replace(/,/g, ".").toLowerCase();
+  const khopKg = (kgNum, lbl) => {
+    if (!q) return true;
+    if (String(kgNum).includes(q)) return true;
+    if (Number.isFinite(kgNum) && (kgNum.toFixed(1).includes(q) || kgNum.toFixed(2).includes(q))) return true;
+    return String(lbl || "").toLowerCase().includes(q);
+  };
 
   // Tập các lô và bao lẻ đã được chọn vào phienCX5 trong phiên hiện tại
   const usedLotRows = new Set();
@@ -1171,7 +1360,7 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
     const ngayNum = parseNgayTonToNumCX5_(lot.ngay);
     const lotLabel = effKg + "(" + effBao + ")" + (ngayNgan ? " " + ngayNgan : "");
 
-    if (!q || String(effKg).includes(q) || lotLabel.toLowerCase().includes(q)) {
+    if (khopKg(effKg, lotLabel)) {
       lotCandidates.push({
         kind: "LOT",
         source: isFor ? "CX1" : "LSC5",
@@ -1197,7 +1386,7 @@ function layUngVienKgChoQCCX5(msp, vung, queryStr) {
         const bLabel = bKg + "(1)" + (bNgay ? " " + bNgay : "");
         // Tránh trùng dòng nếu cả lô chỉ có 1 bao duy nhất trùng hệt
         if (effBao === 1 && Math.abs(effKg - bKg) < 0.01) return;
-        if (String(bKg).includes(q) || bLabel.toLowerCase().includes(q)) {
+        if (khopKg(bKg, bLabel)) {
           bagCandidates.push({
             kind: "BAG",
             source: "LSC5",
@@ -1268,8 +1457,11 @@ function onInputKgCX5() {
   const kgEl = document.getElementById("cx5-kg");
   const query = kgEl ? kgEl.value.trim() : "";
 
-  if (selectedKgCandidateCX5 && String(selectedKgCandidateCX5.kg) !== query) {
-    selectedKgCandidateCX5 = null;
+  if (selectedKgCandidateCX5) {
+    const qNorm = query.replace(/,/g, ".");
+    const qNum = Number(qNorm);
+    const sameKg = qNorm !== "" && Number.isFinite(qNum) && Math.abs(qNum - Number(selectedKgCandidateCX5.kg)) < 0.001;
+    if (!sameKg) selectedKgCandidateCX5 = null;
   }
 
   if (!msp && !ten) {
@@ -1307,10 +1499,12 @@ function renderDropdownKgCX5() {
         ? '<button type="button" class="cx5-kg-clear-all-btn" title="Đánh dấu đã xuất toàn bộ danh sách đang hiển thị">Xóa hết (' + filteredKgCandidatesCX5.length + ')</button>'
         : '') +
     '</div>';
+  const kgQuery = document.getElementById("cx5-kg") ? document.getElementById("cx5-kg").value.trim().replace(/,/g, ".") : "";
   el.innerHTML = titleHtml + filteredKgCandidatesCX5.map((cand, idx) => {
     const tagBag = cand.kind === "BAG" ? ' <span style="font-size:11px;color:var(--brass);font-weight:600;">(bao lẻ)</span>' : '';
+    const labelHtml = kgQuery ? highlightTimKiemCX5_(cand.label, kgQuery) : escHtmlCX5(cand.label);
     return '<div class="cx5-dropdown-item" data-idx="' + idx + '" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
-      '<span class="cx5-kg-cand-text" style="flex:1;font-family:var(--font-mono);font-weight:700;">' + escHtmlCX5(cand.label) + tagBag + '</span>' +
+      '<span class="cx5-kg-cand-text" style="flex:1;font-family:var(--font-mono);font-weight:700;">' + labelHtml + tagBag + '</span>' +
       '<button type="button" class="cx5-kg-del-btn" data-del-idx="' + idx + '" title="Đánh dấu đã xuất / xóa khỏi gợi ý" style="background:rgba(239,68,68,0.12);color:#ef4444;border:none;border-radius:6px;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;cursor:pointer;flex-shrink:0;">✕</button>' +
       '</div>';
   }).join("");
@@ -2601,15 +2795,23 @@ function onInputSXCX5() {
 function renderDropdownSXCX5() {
   const el = document.getElementById("cx5-sx-dropdown");
   if (!el) return;
+  const query = document.getElementById("cx5-sx-ten") ? document.getElementById("cx5-sx-ten").value.trim() : "";
   if (filteredSXCX5.length === 0) {
-    el.classList.remove("open"); el.innerHTML = "";
+    if (!query) {
+      el.classList.remove("open"); el.innerHTML = "";
+      return;
+    }
+    el.innerHTML = '<div class="cx5-dropdown-empty">Không tìm thấy quy cách "<b>' + escHtmlCX5(query) + '</b>"</div>';
+    el.classList.add("open");
     return;
   }
   el.innerHTML = filteredSXCX5.map((item, idx) =>
-    '<div class="cx5-dropdown-item' + (idx === activeIndexSXCX5 ? " active" : "") + '" data-idx="' + idx + '">' + escHtmlCX5(item.ten) + '</div>'
+    '<div class="cx5-dropdown-item' + (idx === activeIndexSXCX5 ? " active" : "") + '" data-idx="' + idx + '">' +
+      '<span class="cx5-dd-main">' + highlightTimKiemCX5_(item.ten, query) + "</span></div>"
   ).join("");
   el.classList.add("open");
-  Array.from(el.children).forEach(child => {
+  cuonMucActiveDropdownCX5_(el);
+  Array.from(el.querySelectorAll(".cx5-dropdown-item")).forEach(child => {
     child.addEventListener("mousedown", e => {
       e.preventDefault();
       chonQCSXCX5(filteredSXCX5[parseInt(child.getAttribute("data-idx"), 10)]);
@@ -2627,6 +2829,7 @@ function closeDropdownSXCX5() {
 function chonQCSXCX5(item) {
   document.getElementById("cx5-sx-ten").value = item.ten;
   document.getElementById("cx5-sx-msp").value = item.msp;
+  if (typeof tkGhiNhanTanSuat === "function") tkGhiNhanTanSuat(item.ten);
   closeDropdownSXCX5();
   document.getElementById("cx5-sx-kg").focus();
 }
@@ -6190,7 +6393,7 @@ function onInputSLLuotCX5() {
   const query = input.value.trim();
   if (!query) { closeDropdownSLLuotCX5(); return; }
   if (typeof tkLocDanhSach === "function") {
-    filteredSLLuotCX5 = tkLocDanhSach(mspDataCX5, query, 30, isXuatCX5(loaiCX5));
+    filteredSLLuotCX5 = tkLocDanhSach(mspDataCX5, query, 30, isXuatCX5(loaiCX5) || loaiCX5 === "NHAP_TRA");
   } else {
     const q = boDauCX5(query).toUpperCase();
     filteredSLLuotCX5 = mspDataCX5.filter(item => boDauCX5(item.ten).toUpperCase().includes(q)).slice(0, 30);
@@ -6202,15 +6405,26 @@ function onInputSLLuotCX5() {
 function renderDropdownSLLuotCX5() {
   const el = document.getElementById("cx5-sl-dropdown");
   if (!el) return;
+  const query = document.getElementById("cx5-sl-ten-tim") ? document.getElementById("cx5-sl-ten-tim").value.trim() : "";
   if (filteredSLLuotCX5.length === 0) {
-    el.classList.remove("open"); el.innerHTML = "";
+    if (!query) {
+      el.classList.remove("open"); el.innerHTML = "";
+      return;
+    }
+    el.innerHTML = '<div class="cx5-dropdown-empty">Không tìm thấy quy cách "<b>' + escHtmlCX5(query) + '</b>"</div>';
+    el.classList.add("open");
     return;
   }
+  const isXuatMode = isXuatCX5(loaiCX5);
   el.innerHTML = filteredSLLuotCX5.map((item, idx) => {
     const x1Tag = (item.vung === "FOR") ? '<span class="cx5-x1-tag">X1</span>' : "";
-    return '<div class="cx5-dropdown-item' + (idx === activeIndexSLLuotCX5 ? " active" : "") + '" data-idx="' + idx + '">' + escHtmlCX5(item.ten) + x1Tag + '</div>';
+    const soLo = isXuatMode ? demSoLoTonChoQCCX5_(item) : 0;
+    const stockTag = soLo > 0 ? '<span class="cx5-stock-tag">' + soLo + " lô</span>" : "";
+    return '<div class="cx5-dropdown-item' + (idx === activeIndexSLLuotCX5 ? " active" : "") + '" data-idx="' + idx + '">' +
+      '<span class="cx5-dd-main">' + highlightTimKiemCX5_(item.ten, query) + x1Tag + "</span>" + stockTag + "</div>";
   }).join("");
   el.classList.add("open");
+  cuonMucActiveDropdownCX5_(el);
   Array.from(el.querySelectorAll(".cx5-dropdown-item")).forEach(child => {
     child.addEventListener("mousedown", e => {
       e.preventDefault();
@@ -6236,6 +6450,7 @@ function chonQCSLLuotCX5(item) {
     return;
   }
   const nextVung = (item.vung === "FOR") ? "FOR" : "NORMAL";
+  if (typeof tkGhiNhanTanSuat === "function") tkGhiNhanTanSuat(item.ten);
   phienCX5.forEach(r => {
     if (r.luot === luotDangSuaCX5 && !r.daDongBo && !r.daDongBoLSC5) {
       const changed = (r.msp !== item.msp || r.ten !== item.ten || (r.vung || "NORMAL") !== nextVung);

@@ -551,7 +551,7 @@ function napDuLieuQCCX1Local() {
 
   const list = Object.keys(mapQC).map(k => ({ ten: k, msp: mapQC[k].msp, count: mapQC[k].count }));
   if (list.length > 0) {
-    mspDataCX1 = list;
+    mspDataCX1 = typeof tkChuanBiChiMucDanhSach === "function" ? tkChuanBiChiMucDanhSach(list) : list;
   }
 }
 
@@ -590,6 +590,7 @@ async function taiDanhSachQCCX1(forceRefresh = false) {
     if (json && json.list && Array.isArray(json.list) && json.list.length > 0) {
       mspDataCX1 = json.list;
       localStorage.setItem(CACHE_KEY, JSON.stringify(mspDataCX1));
+      if (typeof tkChuanBiChiMucDanhSach === "function") tkChuanBiChiMucDanhSach(mspDataCX1);
       if (typeof showCanhBaoCX1 === "function") {
         showCanhBaoCX1("✅ Đã nạp " + mspDataCX1.length + " quy cách từ Sheet LIST!", "success");
       }
@@ -707,6 +708,11 @@ function onInputCX1() {
 window.onInputCX1 = onInputCX1;
 
 function hienGoiYQCCX1() {
+  const input = document.getElementById("cx1-ten");
+  if (input && input.value.trim()) {
+    onInputCX1();
+    return;
+  }
   napDuLieuQCCX1Local();
   if (!mspDataCX1 || !mspDataCX1.length) {
     taiDanhSachQCCX1();

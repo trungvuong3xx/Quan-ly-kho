@@ -269,9 +269,9 @@ test('CX5 (v2.60): Xuất Chỉ X1, swipe icon-only, Xuất lưu 1 dòng bao/kg,
   const gasMain = fs.readFileSync(path.join(ROOT, 'appscript_cx5', '00_Main.js'), 'utf8');
   const gasBundle = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
 
-  // 1) Xuất Chỉ X1: truyền isXuat vào tkLocDanhSach ở cả 2 chỗ + chỉ báo vùng xuất
-  assert.ok(cx5Src.includes('tkLocDanhSach(mspDataCX5, query, 50, isXuat)'), 'onInputCX5 chưa truyền isXuat cho tkLocDanhSach');
-  assert.ok(cx5Src.includes('tkLocDanhSach(mspDataCX5, query, 30, isXuatCX5(loaiCX5))'), 'onInputSLLuotCX5 chưa truyền isXuatCX5');
+  // 1) Xuất Chỉ X1 & Nhập trả 2 vùng: truyền allowDualVung vào tkLocDanhSach ở cả 2 chỗ + chỉ báo vùng xuất
+  assert.ok(cx5Src.includes('tkLocDanhSach(mspDataCX5, query, 50, allowDualVung)'), 'onInputCX5 chưa truyền allowDualVung cho tkLocDanhSach');
+  assert.ok(cx5Src.includes('tkLocDanhSach(mspDataCX5, query, 30, isXuatCX5(loaiCX5) || loaiCX5 === "NHAP_TRA")'), 'onInputSLLuotCX5 chưa truyền isXuatCX5 || NHAP_TRA');
   assert.ok(htmlSrc.includes('id="cx5-vung-indicator"'), 'Thiếu thanh chỉ báo vùng xuất trong index.html');
 
   // 2) Swipe chỉ icon (không chữ) + hàm xoaLuotCX5 + Xuất lưu 1 dòng nguyên bao/kg
@@ -2537,6 +2537,131 @@ test('Kiến trúc LSC5 29 cột (2026 & 2027): Mã Pallet A, W miễn nhiễm c
     .map(f => fs.readFileSync(path.join(gas2027Dir, f), 'utf8'))
     .join('\n');
   runFullSuiteForGas('2027', gas2027, true);
+});
+
+// 36. Cải tiến tìm kiếm CX5 (v2.86 — cả 7 mục, đồng bộ 2026 & 2027)
+test('Tìm kiếm CX5 (v2.86, 2026 & 2027): giữ query khi chạm lại ô, cap bonus, gõ dính, pre-index ẩn, nhận dấu phẩy/.0, highlight XSS-safe, badge lô tồn', () => {
+  function testSearchStack(label, tkPath, cx5Path, is2027) {
+    const tkSrc = fs.readFileSync(tkPath, 'utf8');
+    const cx5Src = fs.readFileSync(cx5Path, 'utf8');
+
+    // 1) Trích xuất lõi tonkho.js chạy VM
+    const fnNorm = tkSrc.match(/function tkChuanHoaTimKiem\(str\)\s*\{[\s\S]*?\n\}/);
+    const fnPrep = tkSrc.match(/function tkChuanBiChiMucDanhSach\(list\)\s*\{[\s\S]*?\n\}/);
+    const fnLoc = tkSrc.match(/function tkLocDanhSach\([\s\S]*?\n\}/);
+    assert.ok(fnNorm && fnPrep && fnLoc, label + ': thiếu hàm lõi tìm kiếm trong tonkho.js');
+
+    const freq = { '380/15A': 200 }; // Mã dùng 200 lần KHÔNG được đè mã khớp chính xác!
+    const sb = {
+      tkLayLichSuTanSuat: () => freq,
+      Object, Array, Set, Number, String, Math, JSON, RegExp, isFinite
+    };
+    vm.runInNewContext([fnNorm[0], fnPrep[0], fnLoc[0]].join('\n'), sb);
+
+    // Kiểm tra gộp khoảng trắng quanh "/" và sinh compact
+    const normRes = sb.tkChuanHoaTimKiem('  380 / 15  Đen ');
+    assert.strictEqual(normRes.clean, '380 15 den', label + ': phải gộp khoảng trắng dư quanh "/"');
+    assert.strictEqual(normRes.compact, '38015den', label + ': phải sinh compact không dấu/khoảng trắng');
+
+    // Kiểm tra pre-index non-enumerable (không làm phình JSON.stringify xuống localStorage)
+    const sample = [
+      { msp: '1113000010', ten: '380/15A', vung: is2027 ? 'X5' : 'NORMAL', count: 500 },
+      { msp: '1113000011', ten: '380/15B', vung: is2027 ? 'X5' : 'NORMAL', count: 1 },
+      { msp: '1113000012', ten: '380/150', vung: is2027 ? 'X5' : 'NORMAL', count: 5 },
+      { msp: '1113000013', ten: '380/15', vung: is2027 ? 'X5' : 'NORMAL', count: 2 },
+      { msp: '1113000033', ten: '700/21B', vung: is2027 ? 'X5' : 'NORMAL', count: 3 },
+      { msp: '1113000034', ten: '700/21B Xanh', vung: is2027 ? 'X5' : 'NORMAL', count: 40 }
+    ];
+    sb.tkChuanBiChiMucDanhSach(sample);
+    assert.strictEqual(sample[0]._tenCompact, '38015a', label + ': phải gắn _tenCompact sau pre-index');
+    assert.strictEqual(JSON.stringify(sample[0]).includes('_tenCompact'), false, label + ': field pre-index phải non-enumerable');
+
+    // Cap bonus: gõ đúng "380/15B" -> 380/15B đứng đầu (không bị 380/15A freq=200 đè)
+    const rCap = Array.from(sb.tkLocDanhSach(sample, '380/15B', 10, false));
+    assert.strictEqual(rCap[0].ten, '380/15B', label + ': localBonus có trần không được đè mã khớp chính xác');
+
+    // Query nhiều từ: "700/21B" đứng trên "700/21B Xanh"
+    const rExactMulti = Array.from(sb.tkLocDanhSach(sample, '700/21B', 10, false));
+    assert.strictEqual(rExactMulti[0].ten, '700/21B', label + ': khớp trọn vẹn 700/21B phải đứng trên 700/21B Xanh');
+
+    // Khoảng trắng dư quanh "/": "380 / 15" vẫn khớp chính xác "380/15" đứng trên "380/150"
+    const rSpace = Array.from(sb.tkLocDanhSach(sample, '380 / 15', 10, false));
+    assert.strictEqual(rSpace[0].ten, '380/15', label + ': "380 / 15" phải tìm ra đúng "380/15" đầu tiên');
+    assert.ok(rSpace.findIndex(x => x.ten === '380/15') < rSpace.findIndex(x => x.ten === '380/150'), label + ': 380/15 phải xếp trên 380/150');
+
+    // Gõ dính không bấm "/": "70021b" -> ra "700/21B"
+    const rCompact = Array.from(sb.tkLocDanhSach(sample, '70021b', 10, false));
+    assert.strictEqual(rCompact[0].ten, '700/21B', label + ': gõ dính "70021b" phải tìm ra "700/21B"');
+
+    // 2) Kiểm tra cx5.js: hienGoiYQCCX5 không đè query đang gõ
+    const fnBoDau = cx5Src.match(/function boDauCX5\(str\)\s*\{[\s\S]*?\n\}/);
+    const fnEsc = cx5Src.match(/function escHtmlCX5\(str\)\s*\{[\s\S]*?\n\}/);
+    const fnHl = cx5Src.match(/function highlightTimKiemCX5_\(text, query\)\s*\{[\s\S]*?\n\}/);
+    const fnHien = cx5Src.match(/function hienGoiYQCCX5\(\)\s*\{[\s\S]*?\n\}/);
+    assert.ok(fnBoDau && fnEsc && fnHl && fnHien, label + ': thiếu helper tìm kiếm trong cx5.js');
+
+    let calledOnInput = 0;
+    const cx5Sb = {
+      document: { getElementById: id => id === 'cx5-ten' ? { value: '700/21' } : null },
+      mspDataCX5: sample,
+      dangHienGoiYCX5: false,
+      filteredCX5: [],
+      activeIndexCX5: -1,
+      onInputCX5: () => { calledOnInput++; },
+      renderDropdownCX5: () => {},
+      sapXepQCCX5: () => 0,
+      tkLayLichSuTanSuat: () => ({}),
+      Object, Array, String, Number, Math, JSON, RegExp, parseInt, isFinite
+    };
+    vm.runInNewContext([fnBoDau[0], fnEsc[0], fnHl[0], fnHien[0]].join('\n'), cx5Sb);
+    cx5Sb.hienGoiYQCCX5();
+    assert.strictEqual(calledOnInput, 1, label + ': chạm lại ô #cx5-ten khi có chữ phải gọi onInputCX5 thay vì đè 8 gợi ý');
+
+    // 3) Highlight giữ dấu tiếng Việt, hỗ trợ gõ dính và chống XSS
+    assert.strictEqual(cx5Sb.highlightTimKiemCX5_('380/15 Đen', 'den'), '380/15 <mark class="cx5-hl">Đen</mark>', label + ': highlight phải giữ nguyên chữ Đ/dấu tiếng Việt');
+    assert.strictEqual(cx5Sb.highlightTimKiemCX5_('700/21B', '70021b'), '<mark class="cx5-hl">700/21B</mark>', label + ': highlight phải hỗ trợ gõ dính 70021b');
+    const xssHl = cx5Sb.highlightTimKiemCX5_('<img src=x onerror=alert(1)>', 'img');
+    assert.ok(!xssHl.includes('<img') && xssHl.includes('&lt;'), label + ': highlight phải escape XSS');
+
+    // 4) layUngVienKgChoQCCX5 nhận dấu phẩy "," và ".0"
+    const fnParseKg = cx5Src.match(/function parseNgayTonToNumCX5_\(dStr\)\s*\{[\s\S]*?\n\}/);
+    const fnLayKg = cx5Src.match(/function layUngVienKgChoQCCX5\(msp, vung, queryStr\)\s*\{[\s\S]*?\n\}/);
+    assert.ok(fnParseKg && fnLayKg, label + ': thiếu hàm lọc kg trong cx5.js');
+    const kgSb = {
+      document: { getElementById: () => ({ value: '700/21B' }) },
+      resolveMspFromTenCX5: m => m,
+      isVungX1CX5_: v => String(v || '').toUpperCase() === 'X1' || String(v || '').toUpperCase() === 'FOR',
+      tonChuaXuatLSC5Map: {
+        '1113000033': [{
+          row: 10, ngay: '2026-12-20', ngayNgan: '20/12', bao: 2, kg: 122.4,
+          bags: [
+            { row: 10, col: 5, kg: 61.4, ngayNgan: '20/12' },
+            { row: 10, col: 6, kg: 61, ngayNgan: '20/12' }
+          ]
+        }]
+      },
+      tonChuaXuatCX1Map: {},
+      phienCX5: [],
+      Set, Array, Number, String, Math, parseInt, isFinite
+    };
+    vm.runInNewContext(fnParseKg[0] + '\n' + fnLayKg[0], kgSb);
+    const cComma = Array.from(kgSb.layUngVienKgChoQCCX5('1113000033', is2027 ? 'X5' : 'NORMAL', '61,4'));
+    assert.ok(cComma.some(c => c.kind === 'BAG' && Math.abs(c.kg - 61.4) < 0.01), label + ': gõ "61,4" phải tìm ra bao lẻ 61.4');
+    const cDotZero = Array.from(kgSb.layUngVienKgChoQCCX5('1113000033', is2027 ? 'X5' : 'NORMAL', '61.0'));
+    assert.ok(cDotZero.some(c => c.kind === 'BAG' && Math.abs(c.kg - 61) < 0.01), label + ': gõ "61.0" phải tìm ra bao lẻ 61');
+
+    // 5) Kiểm tra tĩnh các tính năng UX #7 (empty state, badge lô tồn, auto-scroll, pre-index)
+    assert.ok(cx5Src.includes('cx5-dropdown-empty'), label + ': thiếu trạng thái Không tìm thấy quy cách');
+    assert.ok(cx5Src.includes('cx5-stock-tag') && cx5Src.includes('demSoLoTonChoQCCX5_'), label + ': thiếu badge số lô tồn trên dropdown QC');
+    assert.ok(cx5Src.includes('cuonMucActiveDropdownCX5_') && cx5Src.includes('scrollIntoView'), label + ': thiếu auto-scroll mục active');
+    assert.ok(cx5Src.includes('tkChuanBiChiMucDanhSach(mspDataFullCX5)'), label + ': apDungMspListTheoLoaiCX5 chưa pre-index');
+  }
+
+  testSearchStack('2026', path.join(ROOT, 'tonkho.js'), path.join(ROOT, 'cx5.js'), false);
+  testSearchStack('2027', path.join(ROOT, 'logic 2027', 'app', 'tonkho.js'), path.join(ROOT, 'logic 2027', 'app', 'cx5.js'), true);
+
+  const styleSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  assert.ok(styleSrc.includes('.cx5-hl') && styleSrc.includes('.cx5-stock-tag') && styleSrc.includes('.cx5-dropdown-empty'), 'style.css thiếu style .cx5-hl / .cx5-stock-tag / .cx5-dropdown-empty');
 });
 
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
