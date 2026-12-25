@@ -420,14 +420,14 @@ async function guiLenSheetCX1(rows, timeoutMs = 30000) {
     || ("cx1_" + (firstRow ? (firstRow.id || (firstRow.dot + "_" + firstRow.msp)) + "_" + (firstRow.thoiGian || firstRow.ngay || "") : Date.now()) + "_" + (Array.isArray(rows) ? rows.length : 0));
   let json;
   if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
-    json = await window.APP_CONFIG.postGas("CX1_CX5_QR", {
+    json = await window.APP_CONFIG.postGas("CHI_2027", {
       action: "luuCX1",
       requestId: reqId,
       data: rows
     }, { timeoutMs });
   } else {
-    const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && window.APP_CONFIG.ENDPOINTS.CX1_CX5_QR)
-      || "https://script.google.com/macros/s/AKfycbzk7afcuHDOTnL6QSIQ0ZgT-CSiIDNZ8h5S8_IkGXahc7PQRvqZKpLpjkBphioXAyzDKQ/exec";
+    const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && (window.APP_CONFIG.ENDPOINTS.CHI_2027 || window.APP_CONFIG.ENDPOINTS.TON_KHO_CX5))
+      || "https://script.google.com/macros/s/AKfycbxr2gkfEJqDsuLwIMameWlcqv1U-TLlaefXo1ag_TJfDnsfJDiMYOzWacUMNxEenPK8/exec";
     const appToken = (window.APP_CONFIG && typeof window.APP_CONFIG.getAppToken === "function") ? window.APP_CONFIG.getAppToken() : "";
     const nguoiThaoTac = (window.APP_CONFIG && typeof window.APP_CONFIG.getNguoiThaoTac === "function") ? window.APP_CONFIG.getNguoiThaoTac() : "Admin";
     const controller = new AbortController();
@@ -482,7 +482,7 @@ function ketThucCX1() {
 // ── Nhập thủ công Chỉ For (CX1) ── Bê nguyên bản cơ chế CX5 ──
 
 function napDuLieuQCCX1Local() {
-  const CACHE_KEY = "cx1_danh_sach_qc";
+  const CACHE_KEY = "cx1_danh_sach_qc_2027";
   const mapQC = {};
 
   // 1. Nạp từ cache Sheet đã lưu
@@ -556,7 +556,7 @@ function napDuLieuQCCX1Local() {
 }
 
 async function taiDanhSachQCCX1(forceRefresh = false) {
-  const CACHE_KEY = "cx1_danh_sach_qc";
+  const CACHE_KEY = "cx1_danh_sach_qc_2027";
   const refreshIcon = document.querySelector("#cx1-qc-tim-wrap .ti-refresh");
 
   // Luôn nạp dữ liệu cục bộ trước (0ms)
@@ -574,10 +574,10 @@ async function taiDanhSachQCCX1(forceRefresh = false) {
   try {
     let json = null;
     if (window.APP_CONFIG && typeof window.APP_CONFIG.postGas === "function") {
-      json = await window.APP_CONFIG.postGas("CX1_CX5_QR", { action: "layDanhSachQC" }, { timeoutMs: 20000 });
+      json = await window.APP_CONFIG.postGas("CHI_2027", { action: "layDanhSachQC" }, { timeoutMs: 20000 });
     } else {
-      const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && window.APP_CONFIG.ENDPOINTS.CX1_CX5_QR)
-        || "https://script.google.com/macros/s/AKfycbzk7afcuHDOTnL6QSIQ0ZgT-CSiIDNZ8h5S8_IkGXahc7PQRvqZKpLpjkBphioXAyzDKQ/exec";
+      const URL_API = (window.APP_CONFIG && window.APP_CONFIG.ENDPOINTS && (window.APP_CONFIG.ENDPOINTS.CHI_2027 || window.APP_CONFIG.ENDPOINTS.TON_KHO_CX5))
+        || "https://script.google.com/macros/s/AKfycbxr2gkfEJqDsuLwIMameWlcqv1U-TLlaefXo1ag_TJfDnsfJDiMYOzWacUMNxEenPK8/exec";
       const res = await fetch(URL_API, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -1032,6 +1032,7 @@ function layBangChiTietCX1(danhSach) {
       id: recordId,
       ID: recordId,
       recordId: recordId,
+      lotId: recordId,
       msp: item.msp,
       MSP: item.msp,
       qc: item.qc,
@@ -1047,6 +1048,7 @@ function layBangChiTietCX1(danhSach) {
       soluong: item.bao,
       kg: Math.round(item.kg * 10) / 10,
       KG: Math.round(item.kg * 10) / 10,
+      dateStr: dNgay,
       ngay: ngayVN,
       Ngay: ngayVN,
       date: ngayVN,

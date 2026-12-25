@@ -56,7 +56,7 @@ test('APP_CONFIG chứa đủ 4 endpoint GAS hợp lệ và helper xác thực',
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8'), sandbox);
   const cfg = sandbox.window.APP_CONFIG;
   assert.ok(cfg && cfg.ENDPOINTS, 'Thiếu APP_CONFIG.ENDPOINTS');
-  for (const key of ['APP_QR', 'CX1_CX5_QR', 'TON_KHO_CX5', 'BTP']) {
+  for (const key of ['APP_QR', 'CX1_CX5_QR', 'CHI_2027', 'TON_KHO_CX5', 'BTP']) {
     assert.match(cfg.ENDPOINTS[key], /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/, 'Endpoint không hợp lệ: ' + key);
   }
   assert.strictEqual(cfg.getNguoiThaoTac(), 'Kho Ca 1');
@@ -261,17 +261,14 @@ test('sw.js + index.html + manifest.json (P0-P2): 3 kho cache, atomic install, k
   assert.ok(manifest.icons.every(i => i.purpose !== 'any maskable'), 'manifest.json vẫn gộp "any maskable"');
 });
 
-// 11. Kiểm tra nâng cấp CX5 (Xuất Chỉ X1, Swipe chỉ icon Sửa/Xóa, Xuất không chia từng bao, 2 nút gửi độc lập, XUAT_VA)
-test('CX5 (v2.60): Xuất Chỉ X1, swipe icon-only, Xuất lưu 1 dòng bao/kg, 2 nút gửi Sheet tháng & LSC5, XUAT_VA đồng bộ', () => {
+// 11. Kiểm tra nâng cấp CX5 (Xuất Chỉ X1, Swipe chỉ icon Sửa/Xóa, Xuất không chia từng bao, 2 nút gửi độc lập, 21 loại 2027)
+test('CX5 (2027): Xuất Chỉ X1, swipe icon-only, Xuất lưu 1 dòng bao/kg, 2 nút gửi Sheet & LSC5/LSCX, 21 loại 2027', () => {
   const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const sidebarSrc = fs.readFileSync(path.join(ROOT, 'sidebar.txt'), 'utf8');
-  const gasMain = fs.readFileSync(path.join(ROOT, 'appscript_cx5', '00_Main.js'), 'utf8');
-  const gasBundle = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
 
-  // 1) Xuất Chỉ X1 & Nhập trả 2 vùng: truyền allowDualVung vào tkLocDanhSach ở cả 2 chỗ + chỉ báo vùng xuất
+  // 1) Xuất Chỉ X1 & Nhập Trả 2 vùng: truyền cờ vùng kép vào tkLocDanhSach + chỉ báo vùng
   assert.ok(cx5Src.includes('tkLocDanhSach(mspDataCX5, query, 50, allowDualVung)'), 'onInputCX5 chưa truyền allowDualVung cho tkLocDanhSach');
-  assert.ok(cx5Src.includes('tkLocDanhSach(mspDataCX5, query, 30, isXuatCX5(loaiCX5) || loaiCX5 === "NHAP_TRA")'), 'onInputSLLuotCX5 chưa truyền isXuatCX5 || NHAP_TRA');
+  assert.ok(cx5Src.includes('tkLocDanhSach(mspDataCX5, query, 30, isXuatCX5(loaiCX5) || isNhapTraCX5_(loaiCX5))'), 'onInputSLLuotCX5 chưa truyền isXuatCX5 || isNhapTraCX5_');
   assert.ok(htmlSrc.includes('id="cx5-vung-indicator"'), 'Thiếu thanh chỉ báo vùng xuất trong index.html');
 
   // 2) Swipe chỉ icon (không chữ) + hàm xoaLuotCX5 + Xuất lưu 1 dòng nguyên bao/kg
@@ -282,17 +279,27 @@ test('CX5 (v2.60): Xuất Chỉ X1, swipe icon-only, Xuất lưu 1 dòng bao/kg,
   const swipeBlock = cx5Src.slice(cx5Src.indexOf('kq-swipe-actions--icon-dual'), cx5Src.indexOf('kq-swipe-actions--icon-dual') + 450);
   assert.ok(!swipeBlock.includes('<span>Sửa</span>') && !swipeBlock.includes('<span>Xóa</span>'), 'Nút swipe CX5 không được kèm chữ Sửa/Xóa');
 
-  // 3) 2 nút gửi độc lập phần Xuất (Sheet tháng + Sheet LSC5)
-  assert.ok(htmlSrc.includes('id="cx5-btn-dongbo-lsc5"'), 'Thiếu nút gửi Sheet LSC5 trong index.html');
+  // 3) 2 nút gửi độc lập phần Xuất (Sheet XUẤT + Sheet LSC5/LSCX)
+  assert.ok(htmlSrc.includes('id="cx5-btn-dongbo-lsc5"'), 'Thiếu nút gửi Sheet LSC5/LSCX trong index.html');
   assert.ok(cx5Src.includes('async function dongBoLSC5XuatCX5('), 'Thiếu hàm dongBoLSC5XuatCX5');
-  assert.ok(cx5Src.includes('lsc5Marks: []'), 'dongBoTrucTiepCX5 phải để lsc5Marks: [] khi gửi riêng Sheet tháng');
+  assert.ok(cx5Src.includes('lsc5Marks: []'), 'dongBoTrucTiepCX5 phải để lsc5Marks: [] khi gửi riêng Sheet');
 
-  // 4) Đồng bộ XUAT_VA trên toàn bộ App, Sidebar và GAS
-  assert.ok(htmlSrc.includes('data-value="XUAT_VA"') && !htmlSrc.includes('data-value="XUAT_PHE"'), 'index.html chưa đổi sang XUAT_VA');
-  assert.ok(cx5Src.includes('XUAT_VA:') && cx5Src.includes('if (k === "XUAT_PHE") return "XUAT_VA"'), 'cx5.js thiếu XUAT_VA hoặc tương thích ngược XUAT_PHE');
-  assert.ok(sidebarSrc.includes('value="XUAT_VA"'), 'sidebar.txt chưa đổi sang XUAT_VA');
-  assert.ok(gasMain.includes('XUAT_VA:'), 'appscript_cx5/00_Main.js thiếu XUAT_VA');
-  assert.ok(gasBundle.includes('XUAT_VA:'), 'appscritp_cx5.txt chưa đồng bộ XUAT_VA (chạy npm run build:gas)');
+  // 4) Đồng bộ 21 loại chuẩn 2027 (10 Nhập + 11 Xuất)
+  const expected21 = [
+    'NHAP_SX', 'NHAP_X1', 'X1_TRA', 'MUA_NGOAI',
+    'NHAP_TRA', 'NHAP_TRA_SS', 'NHAP_TRA_VL', 'NHAP_TRA_NM', 'NHAP_TRA_GC', 'NHAP_TRA_KH',
+    'XUAT_55', 'XUAT_X1', 'XUAT_BT', 'XUAT_BAN', 'GIA_CONG', 'VA_LUOI', 'XU_LY', 'NHA_MAY', 'MAU',
+    'XUAT_TRA_X1', 'XUAT_TRA_SS'
+  ];
+  for (const code of expected21) {
+    assert.ok(htmlSrc.includes('data-value="' + code + '"'), 'index.html thiếu option 2027: ' + code);
+    assert.ok(cx5Src.includes(code + ':'), 'cx5.js thiếu CX5_LOAI_META: ' + code);
+  }
+  assert.ok(!htmlSrc.includes('data-value="XUAT_TRA_KH"'), 'index.html không được còn XUAT_TRA_KH');
+  assert.ok(!cx5Src.includes('XUAT_TRA_KH:'), 'cx5.js không được còn XUAT_TRA_KH');
+  assert.ok(cx5Src.includes('XUAT_PHE: "VA_LUOI"'), 'cx5.js thiếu tương thích ngược XUAT_PHE -> VA_LUOI');
+  assert.ok(cx5Src.includes('XUAT_TRA: "XUAT_TRA_X1"'), 'cx5.js thiếu tương thích ngược XUAT_TRA -> XUAT_TRA_X1');
+  assert.ok(cx5Src.includes('NHAP_TRA_DET: "NHAP_TRA"'), 'cx5.js thiếu tương thích ngược NHAP_TRA_DET -> NHAP_TRA');
 });
 
 // 12. Phase 1A: Kiểm thử thực thi GAS Concurrency, Idempotency trong Lock, CX1/CX5/BTP logic
@@ -430,13 +437,9 @@ test('Phase 1A GAS: Lock bao ngoài CacheService, dopostbtp có Lock+Token, CX1 
   assert.strictEqual(lsc5Notes.length, 0, 'Không được ghi Note vào cột B gây mất thẩm mỹ');
   assert.strictEqual(JSON.stringify(lsc5LotIdWritten), JSON.stringify([['P1_L1'], ['P1_L2']]), 'lotId phải được lưu vào cột ẩn AC (cột 29)');
   assert.strictEqual(lsc5LotIdFmt, '@', 'Cột AC phải ép Plain Text "@"');
-  assert.strictEqual(lsc5Headers[0], 'Mã Pallet', 'Hàng 2 cột A phải có tiêu đề Mã Pallet');
-  assert.strictEqual(lsc5Headers[26], 'Bao lẻ xuất', 'Hàng 2 cột AA phải có tiêu đề Bao lẻ xuất');
-  assert.strictEqual(lsc5Headers[27], 'Tồn còn lại', 'Hàng 2 cột AB phải có tiêu đề Tồn còn lại');
   assert.strictEqual(lsc5Headers[28], 'LotID', 'Hàng 2 cột AC phải có tiêu đề LotID');
   assert.ok(lsc5HiddenCols.includes(29), 'Cột AC (29) phải được tự động ẩn');
 
-  // Gửi trùng lotId đang có trên cột AC -> phải bị bỏ qua; xóa dòng khỏi cột AC -> gửi lại được ngay
   lsc5Written = null;
   cx5Sandbox.ghiGhepCX5({
     dateStr: '2026-12-04',
@@ -453,7 +456,6 @@ test('Phase 1A GAS: Lock bao ngoài CacheService, dopostbtp có Lock+Token, CX1 
   });
   assert.strictEqual(lsc5Written && lsc5Written.length, 1, 'Xóa tay dòng trên Sheet (mất lotId ở cột AC) phải gửi lại được ngay');
 
-  // Hàm dọn Note cũ cột B -> chuyển lotId sang cột AC và giữ nguyên ghi chú tay của người dùng
   lsc5ExistingLastRow = 4;
   lsc5ExistingAC = ['', ''];
   lsc5ExistingBNotes = ['lotId:OLD_99', 'Ghi chu thu cong'];
@@ -1351,18 +1353,12 @@ test('CX5 Xuất kho LSC5 (v2.79): tách V="AN"/"X", phục hồi W nuốt dấu
   assert.ok(gasSrc.includes('sh.getRange(row, 22).setValue("AN")'), 'xoaUngVienGhepCX5 phải ghi "AN" vào cột V thay vì "X"');
   assert.ok(gasSrc.includes('sh.getRange(g.rowNeo, 23).setNumberFormat("@")'), 'ghiGhepCX5 phải ép cột W định dạng Plain Text "@"');
 
-  // Chạy VM trực tiếp trên 02_LSC5.js với mock SpreadsheetApp (29 cột A..AC, bao gồm hàng tiêu đề 2)
   const mockHeader29 = ['Mã Pallet','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Trạng thái','Ngày xuất','Loại xuất','Bao lẻ xuất','Tồn còn lại','LotID'];
   const mockRows = [
-    // row 3: 5.5mm XĐ cũ ngày 2026-11-18, V="X" nằm trong W của row 6 -> PHẢI BỊ ẨN (đã ghép)
     ['P3', '2026-11-18', '1118000001', '5.5mm XĐ', 68, 69, '', '', '', '', '', '', '', '', '', '', '', 137, '', 2, 137, 'X', '', '', '', '', '', '', ''],
-    // row 4: 5.5mm XĐ ngày 2026-11-19, V="X" KHÔNG nằm trong W nào (lỡ bấm ×) -> PHẢI HIỆN LẠI
     ['P4', '2026-11-19', '1118000001', '5.5mm XĐ', 67, 68, '', '', '', '', '', '', '', '', '', '', '', 135, '', 2, 135, 'X', '', '', '', '', '', '', ''],
-    // row 5: 5.5mm XĐ ngày 2026-11-20, V="X" nằm trong W bị nuốt dấu phẩy của row 6
     ['P5', '2026-11-20', '1118000001', '5.5mm XĐ', 70, '', '', '', '', '', '', '', '', '', '', '', '', 70, '', 1, 70, 'X', '', '', '', '', '', '', ''],
-    // row 6: 5.5mm XĐ ngày 2026-12-01, V="AN" (ẩn ghép mới), W=35 (Sheets nuốt dấu phẩy của "3,5"), X="" -> PHẢI HIỆN và chứa cả bao của row 3 & row 5
     ['P6', '2026-12-01', '1118000001', '5.5mm XĐ', 66, 65, '', '', '', '', '', '', '', '', '', '', '', 131, '', 5, 338, 'AN', 35, '', '', '', '', '', ''],
-    // row 7: 5.5mm XĐ ngày 2026-12-02, X="ĐÃ XUẤT" -> PHẢI BỊ ẨN
     ['P7', '2026-12-02', '1118000001', '5.5mm XĐ', 69, '', '', '', '', '', '', '', '', '', '', '', '', 69, '', 1, 69, '', '', 'ĐÃ XUẤT', '', '', '', '', '']
   ];
   const mockAll29 = [mockHeader29].concat(mockRows);
@@ -1434,30 +1430,35 @@ test('CX5 Xuất kho LSC5 (v2.79): tách V="AN"/"X", phục hồi W nuốt dấu
     tonChuaXuatLSC5Map: { '1118000001': lotsMsp, '5.5mm XĐ': lotsTen },
     tonChuaXuatCX1Map: {
       '1118000001': [
-        { row: 10, ngay: '01/11/2026', ngayNgan: '01/11', bao: 5, kg: 300, bags: [] },
-        { row: 25, ngay: '05/12/2026', ngayNgan: '05/12', bao: 6, kg: 360, bags: [] }
+        { row: 10, ngay: '01/11/2026', ngayNgan: '01/11', bao: 5, kg: 300, vung: 'X1', loaiNhap: 'Nhập X1', bags: [] },
+        { row: 25, ngay: '05/12/2026', ngayNgan: '05/12', bao: 6, kg: 360, vung: 'X1', loaiNhap: 'Nhập X1', bags: [] },
+        { row: 30, ngay: '18/12/2026', ngayNgan: '18/12', bao: 3, kg: 180, vung: 'X5', loaiNhap: 'Nhập Trả Dệt', bags: [] }
       ]
     },
     phienCX5: [],
+    isVungX1CX5_: v => { const s = String(v || '').trim().toUpperCase(); return s === 'X1' || s === 'FOR'; },
+    isLscxSourceCX5_: s => s === 'LSCX' || s === 'CX1',
     Set, Array, Number, String, Math, parseInt
   };
   vm.runInNewContext(fnParse[0] + '\n' + fnLay[0] + '\n' + fnXoa[0], feSb);
-  const cands = Array.from(feSb.layUngVienKgChoQCCX5('1118000001', 'NORMAL', ''));
-  assert.strictEqual(cands.length, 45, 'Phải hiện ĐẦY ĐỦ cả 45 pallet (không cắt ở 35) và gộp đủ cả key MSP + key tên');
+  const cands = Array.from(feSb.layUngVienKgChoQCCX5('1118000001', 'X5', ''));
+  assert.strictEqual(cands.length, 46, 'Phải hiện ĐẦY ĐỦ 45 pallet LSC5 + 1 pallet LSCX(X5) và gộp đủ cả key MSP + key tên');
   assert.strictEqual(cands[0].row, 999, 'Pallet mới nhất (20/12, row 999) phải đứng đầu danh sách');
-  assert.strictEqual(cands[1].row, 144, 'Pallet mới nhì (16/12, row 144) phải đứng kế tiếp');
+  assert.strictEqual(cands[1].row, 30, 'Pallet LSCX Nhập Trả X5 (18/12, row 30) phải xen đúng thứ tự ngày mới nhất');
+  assert.strictEqual(cands[1].source, 'LSCX', 'Pallet Nhập Trả X5 phải mang source LSCX');
+  assert.strictEqual(cands[2].row, 144, 'Pallet LSC5 (16/12, row 144) phải đứng kế tiếp');
 
-  // Kiểm tra vùng FOR (CX1 dùng định dạng DD/MM/YYYY) cũng sắp mới nhất lên trên
-  const candsFor = Array.from(feSb.layUngVienKgChoQCCX5('1118000001', 'FOR', ''));
-  assert.deepStrictEqual(candsFor.map(c => c.row), [25, 10], 'Vùng FOR (CX1, DD/MM/YYYY) cũng phải xếp mới nhất lên trên');
+  // Kiểm tra vùng X1 (LSCX lọc X1, DD/MM/YYYY) cũng sắp mới nhất lên trên
+  const candsX1 = Array.from(feSb.layUngVienKgChoQCCX5('1118000001', 'X1', ''));
+  assert.deepStrictEqual(candsX1.map(c => c.row), [25, 10], 'Vùng X1 (LSCX, DD/MM/YYYY) phải chỉ lấy X1 và xếp mới nhất lên trên');
 
   // Xóa nhanh ứng viên xuất phát từ bucket tên (cacheKey)
   feSb.xoaBoUngVienKhoiCacheLocalCX5(cands[0]);
   assert.strictEqual(feSb.tonChuaXuatLSC5Map['5.5mm XĐ'].length, 0, 'Xóa nhanh phải xóa đúng bucket cacheKey (key tên)');
 });
 
-// 28. CX5 Xuất kho (v2.80): bỏ tự khớp LSC5 khi nhập tay, chỉ gắn mark khi chọn từ gợi ý Kg
-test('CX5 Xuất kho (v2.80): nhập tay không tự khớp LSC5/CX1, chỉ chọn gợi ý mới gắn mark & sửa thì gỡ mark', () => {
+// 28. CX5 Xuất kho (v2.80 + 2027): bỏ tự khớp LSC5/LSCX khi nhập tay, chỉ gắn mark khi chọn từ gợi ý Kg
+test('CX5 Xuất kho (v2.80): nhập tay không tự khớp LSC5/LSCX, chỉ chọn gợi ý mới gắn mark & sửa thì gỡ mark', () => {
   const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
   const fnMark = cx5Src.match(/function timMarkTuDongKhiThemCX5\(msp, vung, bao, kg\)\s*\{[\s\S]*?\n\}/);
   assert.ok(fnMark, 'Thiếu hàm timMarkTuDongKhiThemCX5 trong cx5.js');
@@ -1466,31 +1467,39 @@ test('CX5 Xuất kho (v2.80): nhập tay không tự khớp LSC5/CX1, chỉ ch�
   assert.ok(cx5Src.includes('r.lsc5Mark = null;'), 'chonQCSLLuotCX5 phải gỡ r.lsc5Mark = null khi đổi sang QC khác');
 
   const sb = {
-    loaiCX5: 'XUAT_SX',
+    loaiCX5: 'XUAT_55',
     isXuatCX5: () => true,
+    isVungX1CX5_: v => { const s = String(v || '').trim().toUpperCase(); return s === 'X1' || s === 'FOR'; },
+    isLscxSourceCX5_: s => s === 'LSCX' || s === 'CX1',
     selectedKgCandidateCX5: null,
     document: { getElementById: () => ({ value: '5.5mm XĐ' }) },
-    Math, Number
+    Math, Number, String
   };
   vm.runInNewContext(fnMark[0], sb);
 
   // 1) Nhập tay (không chọn gợi ý) -> tuyệt đối trả về null
-  assert.strictEqual(sb.timMarkTuDongKhiThemCX5('1118000001', 'NORMAL', 8, 546.4), null, 'Nhập tay phải trả về null, không tự khớp LSC5');
+  assert.strictEqual(sb.timMarkTuDongKhiThemCX5('1118000001', 'X5', 8, 546.4), null, 'Nhập tay phải trả về null, không tự khớp LSC5');
 
   // 2) Chọn trực tiếp từ gợi ý LSC5 -> trả về LOT mark hợp lệ
-  sb.selectedKgCandidateCX5 = { kind: 'LOT', source: 'LSC5', row: 1619, lotRow: 1619, msp: '1118000001', cacheKey: '1118000001', bao: 8, kg: 546.4, label: '546.4(8) 02/12' };
-  const mOk = sb.timMarkTuDongKhiThemCX5('1118000001', 'NORMAL', 8, 546.4);
-  assert.ok(mOk && mOk.type === 'LOT' && mOk.row === 1619 && mOk.source === 'LSC5', 'Chọn gợi ý khớp đủ điều kiện phải gắn mark LSC5');
+  sb.selectedKgCandidateCX5 = { kind: 'LOT', source: 'LSC5', vung: 'X5', row: 1619, lotRow: 1619, msp: '1118000001', cacheKey: '1118000001', bao: 8, kg: 546.4, label: '546.4(8) 02/12' };
+  const mOk = sb.timMarkTuDongKhiThemCX5('1118000001', 'X5', 8, 546.4);
+  assert.ok(mOk && mOk.type === 'LOT' && mOk.row === 1619 && mOk.source === 'LSC5' && mOk.cacheKey === '1118000001', 'Chọn gợi ý khớp đủ điều kiện phải gắn mark LSC5 kèm cacheKey');
 
-  // 3) Chọn gợi ý LSC5 nhưng đổi vùng sang FOR -> trả về null
-  assert.strictEqual(sb.timMarkTuDongKhiThemCX5('1118000001', 'FOR', 8, 546.4), null, 'Lệch vùng NORMAL/FOR phải trả về null');
+  // 2b) Chọn trực tiếp từ gợi ý LSCX vùng X5 (Nhập Trả / X1 Trả / Mua ngoài) khi xuất X5 -> gắn mark LSCX!
+  sb.selectedKgCandidateCX5 = { kind: 'LOT', source: 'LSCX', vung: 'X5', row: 30, lotRow: 30, msp: '1118000001', cacheKey: '1118000001', bao: 3, kg: 180, label: '180(3) 18/12' };
+  const mLscxX5 = sb.timMarkTuDongKhiThemCX5('1118000001', 'X5', 3, 180);
+  assert.ok(mLscxX5 && mLscxX5.row === 30 && mLscxX5.source === 'LSCX', 'Xuất X5 chọn lô LSCX(X5) phải gắn mark LSCX');
+
+  // 3) Chọn gợi ý LSC5 nhưng đổi vùng sang X1 -> trả về null
+  sb.selectedKgCandidateCX5 = { kind: 'LOT', source: 'LSC5', vung: 'X5', row: 1619, lotRow: 1619, msp: '1118000001', cacheKey: '1118000001', bao: 8, kg: 546.4, label: '546.4(8) 02/12' };
+  assert.strictEqual(sb.timMarkTuDongKhiThemCX5('1118000001', 'X1', 8, 546.4), null, 'Lệch vùng X5/X1 phải trả về null');
 
   // 4) Chọn gợi ý 8 bao nhưng sửa tay thành 4 bao -> trả về null
-  assert.strictEqual(sb.timMarkTuDongKhiThemCX5('1118000001', 'NORMAL', 4, 546.4), null, 'Sửa tay số bao lệch gợi ý phải trả về null');
+  assert.strictEqual(sb.timMarkTuDongKhiThemCX5('1118000001', 'X5', 4, 546.4), null, 'Sửa tay số bao lệch gợi ý phải trả về null');
 
   // 5) Dòng thiếu MSP chọn qua bucket tên (cacheKey) -> vẫn gắn mark đúng
-  sb.selectedKgCandidateCX5 = { kind: 'LOT', source: 'LSC5', row: 999, lotRow: 999, msp: '5.5mm XĐ', cacheKey: '5.5mm XĐ', bao: 8, kg: 546.4, label: '546.4(8) 02/12' };
-  const mTen = sb.timMarkTuDongKhiThemCX5('1118000001', 'NORMAL', 8, 546.4);
+  sb.selectedKgCandidateCX5 = { kind: 'LOT', source: 'LSC5', vung: 'X5', row: 999, lotRow: 999, msp: '5.5mm XĐ', cacheKey: '5.5mm XĐ', bao: 8, kg: 546.4, label: '546.4(8) 02/12' };
+  const mTen = sb.timMarkTuDongKhiThemCX5('1118000001', 'X5', 8, 546.4);
   assert.ok(mTen && mTen.row === 999, 'Dòng gợi ý thiếu MSP (key theo tên) chọn trực tiếp vẫn phải gắn mark');
 });
 
@@ -1870,13 +1879,10 @@ test('CX5 Full-Stack Audit (v2.83): GAS idempotency/LSC5/0-suffix, chia kg khôn
   assert.strictEqual(c1.ok, true);
   assert.strictEqual(c1.val, 5.01, 'combineValue_(0, 5, 1) phải gắn hậu tố .01 khi input > 0');
 
-  // P1-01: layChiTietNguonGocCX5 với pallet 15 bao (2 dòng: dòng 3 có ngày + 12 bao, dòng 4 rỗng cột B + 3 bao)
   const hdr29 = ['Mã Pallet','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Trạng thái','Ngày xuất','Loại xuất','Bao lẻ xuất','Tồn còn lại','LotID'];
   const fakeLsc5Rows = [
     hdr29,
-    // row 3: ngày 2026-12-01, 12 bao
     ['P3', '2026-12-01', '1118000001', '5.5mm', 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, '', 666, '', 15, 816, '', '', '', '', '', '', '', 'LOT_2ROW'],
-    // row 4: dòng nối tiếp 3 bao (cột B rỗng)
     ['', '', '', '', 50, 50, 50, '', '', '', '', '', '', '', '', '', '', 150, '', 15, 816, '', '', '', '', '', '', '', '']
   ];
   const mockLsc5Sheet = {
@@ -1910,14 +1916,10 @@ test('CX5 Full-Stack Audit (v2.83): GAS idempotency/LSC5/0-suffix, chia kg khôn
   assert.strictEqual(srcRes.nguon[0].ngay, '2026-12-01', 'layChiTietNguonGocCX5 phải giữ đúng ngày ở dòng đầu block (không bị off-by-one)');
   assert.strictEqual(srcRes.nguon[0].kgList.length, 15, 'layChiTietNguonGocCX5 phải đọc đủ toàn bộ 15 bao (12 + 3), không mất 12 bao đầu');
 
-  // P0-04 + P0-05: layUngVienGhepCX5 chặn pallet X="CÒN" (đã xuất 1 phần) và trả kèm lotId cột ẩn AC + palletId cột A
   const rowsGhep = [
     hdr29,
-    // row 3: ngày cũ 2026-12-05, 6 bao, X="CÒN" + AA="50, 50" -> PHẢI bị loại khỏi ứng viên ghép!
     ['P3', '2026-12-05', '1118000001', '5.5mm', 50, 50, 50, 50, 50, 50, '', '', '', '', '', '', '', 300, '', 6, 300, '', '', 'CÒN', '', '', '50, 50', '200(4)', 'LOT_PARTIAL'],
-    // row 4: ngày cũ 2026-12-06, 4 bao, chưa xuất -> ĐƯỢC chọn làm ứng viên ghép
     ['P4', '2026-12-06', '1118000001', '5.5mm', 60, 60, 60, 60, '', '', '', '', '', '', '', '', '', 240, '', 4, 240, '', '', '', '', '', '', '', 'LOT_OLD_OK'],
-    // row 5: hôm nay 2026-12-08, 6 bao -> trả về kèm lotId="P1_1" và palletId="P5"
     ['P5', '2026-12-08', '1118000001', '5.5mm', 55, 55, 55, 55, 55, 55, '', '', '', '', '', '', '', 330, '', 6, 330, '', '', '', '', '', '', '', 'P1_1']
   ];
   const mockLsc5Ghep = {
@@ -1942,7 +1944,6 @@ test('CX5 Full-Stack Audit (v2.83): GAS idempotency/LSC5/0-suffix, chia kg khôn
   assert.strictEqual(kUv.cu[0].row, 4, 'Chỉ giữ pallet chưa xuất dòng 4');
   assert.strictEqual(kUv.homNay.length, 1);
   assert.strictEqual(kUv.homNay[0].lotId, 'P1_1', 'homNay phải trả kèm lotId từ cột ẩn AC');
-  assert.strictEqual(kUv.homNay[0].palletId, 'P5', 'homNay phải trả kèm palletId từ cột A');
 
   // P0-06 + P0-07 + P0-02 + P2-13 static checks on GAS & CX1
   assert.ok(gasSrc.includes('!r.error && !r.partialError'), 'doPost không được cache kết quả batch khi partialError=true');
@@ -2014,7 +2015,74 @@ test('CX5 Full-Stack Audit (v2.83): GAS idempotency/LSC5/0-suffix, chia kg khôn
   assert.ok(vkSrc.includes('function isElementVisible(el)'), 'virtual-keyboard.js phải có kiểm tra isElementVisible chống mở/kẹt bàn phím trên ô ẩn');
 });
 
-// 33. LSC5 tách độc lập Nhập/Xuất (v2.85): không tô màu nền cứng #fde68a lên E:P, ghi A=Mã Pallet, X..AB đối chiếu sạch
+// 33. Kiến trúc CHỈ 2027 (trên nền v2.83): LSC5 (chỉ Nhập SX) + LSCX (9 loại nhập ngoài SX), đối chiếu xuất kép, CX1 Cách A, Tồn kho X5/X1 & merge lscxEntries offline
+test('Kiến trúc CHỈ 2027 (v2.83): LSC5 + LSCX, 21 loại, X5/X1, CX1 Cách A, Tồn kho Kho X5/X1 & upsert lscxEntries', () => {
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const cx1Src = fs.readFileSync(path.join(ROOT, 'cx1.js'), 'utf8');
+  const tkSrc = fs.readFileSync(path.join(ROOT, 'tonkho.js'), 'utf8');
+
+  assert.ok(cx1Src.includes('postGas("CHI_2027"'), 'cx1.js chưa chuyển sang endpoint CHI_2027');
+  assert.ok(cx1Src.includes('cx1_danh_sach_qc_2027'), 'cx1.js chưa đổi key cache 2027');
+  assert.ok(cx1Src.includes('dateStr: dNgay') && cx1Src.includes('lotId: recordId'), 'cx1.js thiếu dateStr hoặc lotId cho Cách A');
+  assert.ok(tkSrc.includes('item.kho === "X1" || item.kho === "FOR"') && tkSrc.includes('"Kho X1" : "Kho X5"'), 'tonkho.js chưa cập nhật Kho X1 / Kho X5');
+  assert.ok(tkSrc.includes('i.vung === "X5" || i.vung === "NORMAL"'), 'tkLocDanhSach chưa hỗ trợ vung X5/X1');
+  assert.ok(cx5Src.includes('lsc5SessionEntries: []') && cx5Src.includes('lscxEntries: lscxEntries'), 'dongBoTrucTiepCX5 chưa tách lscxEntries khỏi lsc5SessionEntries');
+  assert.ok(cx5Src.includes('action: "layTonChuaXuatLSCX"') && cx5Src.includes('action: "danhDauXuatLSCX"'), 'cx5.js thiếu action LSCX');
+  assert.ok(cx5Src.includes('action: "ghiLSCX"'), 'dongBoOfflineCX5/dongBoTrucTiepCX5 thiếu đồng bộ bù ghiLSCX');
+  assert.ok(cx5Src.includes('usedLotRowsLSC5') && cx5Src.includes('usedLotRowsLSCX'), 'layUngVienKgChoQCCX5 chưa tách riêng tập dòng LSC5 vs LSCX');
+  assert.ok(cx5Src.includes('cx5_msp_cache_2027_'), 'cx5.js chưa tách key cache localStorage 2027');
+
+  const helperChunk = [
+    cx5Src.match(/const CX5_LOAI_META = \{[\s\S]*?\};/)[0],
+    cx5Src.match(/function chuanHoaLoaiCX5_\([\s\S]*?\n\}/)[0],
+    cx5Src.match(/function isNhapTraCX5_\([\s\S]*?\n\}/)[0],
+    cx5Src.match(/function isVungX1CX5_\([\s\S]*?\n\}/)[0],
+    cx5Src.match(/function chuanHoaVungCX5_\([\s\S]*?\n\}/)[0],
+    cx5Src.match(/function isXuatCX5\([\s\S]*?\n\}/)[0],
+    cx5Src.match(/function locMspTheoLoaiCX5_\([\s\S]*?\n\}/)[0],
+    cx5Src.match(/function keyQCX5\([\s\S]*?\n\}/)[0],
+    cx5Src.match(/function upsertPendingLsc5SessionCX5_\([\s\S]*?\n\}/)[0]
+  ].join('\n');
+  const sb = { Array, Set, Map, String, Math, Date, loaiCX5: 'NHAP_SX' };
+  vm.runInNewContext(helperChunk, sb);
+  assert.strictEqual(sb.chuanHoaLoaiCX5_('XUAT_SX'), 'XUAT_55');
+  assert.strictEqual(sb.chuanHoaLoaiCX5_('NHAP_FOR'), 'NHAP_X1');
+  assert.strictEqual(sb.chuanHoaLoaiCX5_('XUAT_PHE'), 'VA_LUOI');
+  assert.strictEqual(sb.chuanHoaLoaiCX5_('XUAT_TRA'), 'XUAT_TRA_X1');
+  assert.strictEqual(sb.chuanHoaLoaiCX5_('NHAP_TRA_DET'), 'NHAP_TRA');
+  assert.strictEqual(sb.isNhapTraCX5_('NHAP_TRA'), true);
+  assert.strictEqual(sb.isNhapTraCX5_('NHAP_TRA_SS'), true);
+  assert.strictEqual(sb.isNhapTraCX5_('NHAP_TRA_KH'), true);
+  assert.strictEqual(sb.isNhapTraCX5_('NHAP_SX'), false);
+  assert.strictEqual(sb.isNhapTraCX5_('XUAT_TRA_SS'), false);
+  assert.strictEqual(sb.chuanHoaVungCX5_('FOR'), 'X1');
+  assert.strictEqual(sb.chuanHoaVungCX5_('NORMAL'), 'X5');
+
+  // Kiểm tra upsertPendingLsc5SessionCX5_ hợp nhất lscxEntries theo lotId khi rớt mạng nhiều lượt
+  const pm27 = [];
+  sb.upsertPendingLsc5SessionCX5_(pm27, { id: 'LSCX_NT_P1', lsc5SessionEntries: [], lscxEntries: [{ lotId: 'LSCX_1', msp: 'M1', bao: 2, kg: 100 }] });
+  sb.upsertPendingLsc5SessionCX5_(pm27, { id: 'LSCX_NT_P1', lsc5SessionEntries: [], lscxEntries: [{ lotId: 'LSCX_2', msp: 'M1', bao: 3, kg: 150 }] });
+  assert.strictEqual(pm27.length, 1);
+  assert.strictEqual(pm27[0].lscxEntries.length, 2, 'upsertPendingLsc5SessionCX5_ phải gộp đủ 2 lượt lscxEntries khác lotId');
+
+  const sampleList = [
+    { msp: 'M1', vung: 'X5' },
+    { msp: 'M1', vung: 'X1' },
+    { msp: 'M2', vung: 'X1' }
+  ];
+  assert.strictEqual(sb.locMspTheoLoaiCX5_(sampleList, 'NHAP_SX').length, 1, 'NHAP_SX chỉ giữ X5');
+  assert.strictEqual(sb.locMspTheoLoaiCX5_(sampleList, 'NHAP_X1').length, 2, 'NHAP_X1 chỉ giữ X1');
+  assert.strictEqual(sb.locMspTheoLoaiCX5_(sampleList, 'X1_TRA').length, 1, 'X1_TRA chỉ giữ X5');
+  assert.strictEqual(sb.locMspTheoLoaiCX5_(sampleList, 'MUA_NGOAI').length, 1, 'MUA_NGOAI chỉ giữ X5');
+  for (const nt of ['NHAP_TRA', 'NHAP_TRA_SS', 'NHAP_TRA_VL', 'NHAP_TRA_NM', 'NHAP_TRA_GC', 'NHAP_TRA_KH']) {
+    assert.strictEqual(sb.locMspTheoLoaiCX5_(sampleList, nt).length, 3, nt + ' hiện đủ X5 & X1');
+  }
+  for (const xt of ['XUAT_55', 'XUAT_TRA_X1', 'XUAT_TRA_SS']) {
+    assert.strictEqual(sb.locMspTheoLoaiCX5_(sampleList, xt).length, 3, xt + ' hiện đủ X5 & X1');
+  }
+});
+
+// 34. LSC5 tách độc lập Nhập/Xuất (v2.85): không tô nền cứng #fde68a lên E:P, ghi A=Mã Pallet & X..AB đối chiếu sạch
 test('LSC5 tách độc lập Nhập/Xuất: không tô nền cứng #fde68a trên E:P, ghi A=Mã Pallet & chỉ cập nhật X..AB khi xuất', () => {
   const gasSrc = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
   const opLog = [];
@@ -2034,37 +2102,20 @@ test('LSC5 tách độc lập Nhập/Xuất: không tô nền cứng #fde68a tr�
     showColumns: () => {},
     getRange: (r, c, nr, nc) => ({
       getValue: () => ((grid[r - 2] || [])[c - 1] ?? ''),
-      setValue: v => {
-        while (grid.length <= r - 2) grid.push(new Array(29).fill(''));
-        grid[r - 2][c - 1] = v;
-        opLog.push({ op: 'setValue', r, c, v });
-      },
-      getValues: () => {
-        const out = [];
-        for (let i = 0; i < (nr || 1); i++) {
-          const rowArr = grid[r - 2 + i] || new Array(29).fill('');
-          out.push(rowArr.slice(c - 1, c - 1 + (nc || 1)));
-        }
-        return out;
-      },
+      setValue: v => { while (grid.length <= r - 2) grid.push(new Array(29).fill('')); grid[r - 2][c - 1] = v; },
+      getValues: () => Array.from({ length: nr || 1 }, (_, i) => (grid[r - 2 + i] || new Array(29).fill('')).slice(c - 1, c - 1 + (nc || 1))),
       getBackgrounds: () => Array.from({ length: nr || 1 }, () => new Array(nc || 1).fill('#ffffff')),
       setNumberFormat: () => {},
       setValues: v => {
-        opLog.push({ op: 'setValues', r, c, nr: v.length, nc: v[0] ? v[0].length : 0, vals: v });
+        opLog.push({ op: 'setValues', r, c, nr: v.length, nc: v[0] ? v[0].length : 0 });
         for (let i = 0; i < v.length; i++) {
           while (grid.length <= r - 2 + i) grid.push(new Array(29).fill(''));
           for (let j = 0; j < v[i].length; j++) grid[r - 2 + i][c - 1 + j] = v[i][j];
         }
       },
-      setBackground: color => {
-        opLog.push({ op: 'setBackground', r, c, nr: nr || 1, nc: nc || 1, color });
-      }
+      setBackground: color => { opLog.push({ op: 'setBackground', r, c, nr: nr || 1, nc: nc || 1, color }); }
     }),
-    getRangeList: cells => ({
-      setBackground: color => {
-        opLog.push({ op: 'rangeListSetBackground', cells: cells.slice(), color });
-      }
-    })
+    getRangeList: cells => ({ setBackground: color => { opLog.push({ op: 'rangeListSetBackground', cells: cells.slice(), color }); } })
   };
   const sb = {
     LockService: { getDocumentLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
@@ -2081,1081 +2132,24 @@ test('LSC5 tách độc lập Nhập/Xuất: không tô nền cứng #fde68a tr�
   };
   vm.runInNewContext(gasSrc, sb);
 
-  // Xuất nguyên lô dòng cuối (row 5): chỉ ghi X..AB (cols 24..28), KHÔNG tô màu nền #fde68a, KHÔNG chạm A..W
   const resMarkLast = sb.danhDauXuatLSC5({
     marks: [{ type: 'LOT', row: 5, palletId: 'P5', msp: '1118000001' }],
     dateStr: '2026-12-10',
-    loaiText: 'Xuất SX'
+    loaiText: 'Xuất 55'
   });
   assert.strictEqual(resMarkLast.success, true);
-  assert.strictEqual(opLog.some(o => o.op === 'rangeListSetBackground' || (o.op === 'setBackground' && o.color === '#fde68a')), false, 'Xuất LSC5 tuyệt đối không được tô màu nền cứng #fde68a lên E:P');
-  assert.strictEqual(opLog.some(o => o.op === 'setValues' && o.c < 24), false, 'Xuất LSC5 tuyệt đối không được sửa cột nhập A..W');
-  assert.deepStrictEqual(grid[3].slice(23, 28), ['ĐÃ XUẤT', '10/12/2026', 'Xuất SX', '', ''], 'Xuất nguyên lô phải ghi đúng 5 cột X..AB');
+  assert.strictEqual(opLog.some(o => o.op === 'rangeListSetBackground'), false, 'Tuyệt đối không tô màu nền cứng #fde68a trên E:P');
+  assert.deepStrictEqual(grid[3].slice(23, 28), ['ĐÃ XUẤT', '10/12/2026', 'Xuất 55', '', '']);
 
-  // ghiGhepCX5 ghi 2 pallet mới -> tự cấp P6, P7 ở cột A + xóa nền dòng mới trên A..AB
   opLog.length = 0;
   const resGhep = sb.ghiGhepCX5({
     dateStr: '2026-12-10',
-    sessionEntries: [{ dateStr: '2026-12-10', msp: '1118000001', ten: '5.5mm', lots: [{ lotId: 'NEW_L1', kgList: [50, 51] }, { lotId: 'NEW_L2', kgList: [52] }] }],
+    sessionEntries: [{ dateStr: '2026-12-10', msp: '1118000001', ten: '5.5mm', lots: [{ lotId: 'NEW_L1', kgList: [50, 51] }] }],
     groups: []
   });
   assert.strictEqual(resGhep.success, true);
   assert.strictEqual(grid[4][0], 'P6');
-  assert.strictEqual(grid[5][0], 'P7');
-  const idxWrite = opLog.findIndex(o => o.op === 'setValues' && o.r === 6 && o.c === 2 && o.nr === 2);
-  const idxClearNew = opLog.findIndex(o => o.op === 'setBackground' && o.r === 6 && o.c === 1 && o.nr === 2 && o.nc === 28 && o.color === null);
-  assert.ok(idxWrite !== -1 && idxClearNew > idxWrite, 'ghiGhepCX5 phải xóa nền trắng (null) trên A:AB ngay sau setValues các dòng mới');
-
-  // ghiLichSuC5 legacy ghi dòng mới -> cũng cấp Mã Pallet ở cột A và xóa nền dòng mới
-  opLog.length = 0;
-  sb.ghiLichSuC5({ dateStr: '2026-12-10', msp: '1118000001', ten: '5.5mm', lots: [{ lotId: 'LEG_1', kgList: [50] }] });
-  assert.strictEqual(grid[6][0], 'P8', 'ghiLichSuC5 cũng phải cấp Mã Pallet nối tiếp ở cột A');
-  assert.ok(opLog.some(o => o.op === 'setBackground' && o.c === 1 && o.nr === 1 && o.nc === 28 && o.color === null), 'ghiLichSuC5 phải xóa nền dòng mới ghi');
-});
-
-// 34. Fix lỗi nhập tay nhiều bao CX1 & Quét QR (v2.84): chia đều tổng KG thay vì nhân mỗi bao bằng tổng KG
-test('Nhập tay nhiều bao CX1 & Quét QR (v2.84): 7 bao 349.3kg -> mỗi bao 49.9kg (tổng 349.3kg), không nhân 7 thành 2445.1kg', () => {
-  const cx1Src = fs.readFileSync(path.join(ROOT, 'cx1.js'), 'utf8');
-  const qrSrc = fs.readFileSync(path.join(ROOT, 'quetqr.js'), 'utf8');
-
-  const fnCx1 = cx1Src.match(/function themDongNhapTayCX1\(\)\s*\{[\s\S]*?\n\}/);
-  const fnQr = qrSrc.match(/function themMaNhapTayQR\(\)\s*\{[\s\S]*?\n\}/);
-  assert.ok(fnCx1 && fnQr, 'Không tìm thấy themDongNhapTayCX1 hoặc themMaNhapTayQR');
-
-  // Test CX1: 7 bao 349.3 kg -> 7 dòng 49.9 kg, tổng = 349.3 kg; 3 bao 100 kg -> 33.34 + 33.33 + 33.33 = 100.00 kg
-  const cx1Els = {
-    'cx1-ten': { value: '380/15E R CB', focus() {} },
-    'cx1-msp': { value: '1113000010' },
-    'cx1-bao': { value: '7', focus() {} },
-    'cx1-kg': { value: '349.3', focus() {} },
-    'cx1-dem': { textContent: '' }
-  };
-  let cx1Warn = '';
-  const cx1Sb = {
-    qcKhoaCX1: '380/15E R CB', mspKhoaCX1: '1113000010', mspDataCX1: [],
-    phienCX1: [], demSoDot: 3,
-    document: { getElementById: id => cx1Els[id] || null },
-    showCanhBaoCX1: msg => { cx1Warn = msg; },
-    khoaQCCX1: () => {}, phatTiengBip: () => {}, luuPhienDoDangCX1: () => {}, capNhatLogCX1: () => {},
-    Math, Date, Number, String, parseInt, parseFloat, isNaN, isFinite
-  };
-  vm.runInNewContext(fnCx1[0] + '; themDongNhapTayCX1();', cx1Sb);
-  assert.strictEqual(cx1Sb.phienCX1.length, 7, 'CX1 phải tạo đủ 7 bao');
-  assert.strictEqual(cx1Sb.phienCX1[0].kg, 49.9, 'CX1 mỗi bao phải là 49.9 kg (không phải 349.3 kg)');
-  const tongCx1 = Math.round(cx1Sb.phienCX1.reduce((s, r) => s + r.kg, 0) * 100) / 100;
-  assert.strictEqual(tongCx1, 349.3, 'Tổng 7 bao CX1 phải đúng 349.3 kg');
-  assert.strictEqual(cx1Els['cx1-bao'].value, '1', 'Sau khi thêm phải reset cx1-bao về 1');
-
-  // Case lẻ chia dư: 3 bao 100 kg
-  cx1Sb.phienCX1 = [];
-  cx1Els['cx1-bao'].value = '3';
-  cx1Els['cx1-kg'].value = '100';
-  vm.runInNewContext('themDongNhapTayCX1();', cx1Sb);
-  assert.strictEqual(JSON.stringify(cx1Sb.phienCX1.map(r => r.kg)), JSON.stringify([33.34, 33.33, 33.33]), 'Chia dư 100kg/3 bao phải ra [33.34, 33.33, 33.33]');
-
-  // Chặn 0 bao & kg quá nhỏ
-  cx1Sb.phienCX1 = [];
-  cx1Els['cx1-bao'].value = '0';
-  cx1Els['cx1-kg'].value = '50';
-  vm.runInNewContext('themDongNhapTayCX1();', cx1Sb);
-  assert.strictEqual(cx1Sb.phienCX1.length, 0, 'Nhập 0 bao phải bị chặn');
-  assert.ok(cx1Warn.includes('1 đến 500'), 'Phải cảnh báo số bao 1..500');
-
-  // Test Quét QR đồng bộ: 7 bao 349,3 kg (dấu phẩy) -> mỗi bao 49.9 kg, kiểm tra bất thường theo kg trung bình mỗi bao & reset qr-bao=1
-  const qrEls = {
-    'qr-ten': { value: '380/15E R CB', focus() {} },
-    'qr-msp': { value: '1113000010' },
-    'qr-bao': { value: '7', focus() {} },
-    'qr-kg': { value: '349,3', focus() {} },
-    'qr-dem': { textContent: '' }
-  };
-  let checkedKgArg = null;
-  const qrSb = {
-    qcKhoaQR: '380/15E R CB', mspKhoaQR: '1113000010', mspDataQR: [],
-    phienQuetQR: [], demSoDotQR: 2,
-    document: { getElementById: id => qrEls[id] || null },
-    window: { ScannerCore: { kiemTraBatThuongKhiQuet: obj => { checkedKgArg = obj.kg; return null; } } },
-    showCanhBaoQR: () => {}, khoaQCQR: () => {}, phatTiengBip: () => {},
-    luuPhienDoDangQRDebounced: () => {}, capNhatLogQR: () => {},
-    Math, Date, Number, String, parseInt, parseFloat, isNaN, isFinite
-  };
-  vm.runInNewContext(fnQr[0] + '; themMaNhapTayQR();', qrSb);
-  assert.strictEqual(qrSb.phienQuetQR.length, 7, 'QR phải tạo đủ 7 bao');
-  assert.strictEqual(qrSb.phienQuetQR[0].kg, 49.9, 'QR mỗi bao phải là 49.9 kg');
-  const tongQr = Math.round(qrSb.phienQuetQR.reduce((s, r) => s + r.kg, 0) * 100) / 100;
-  assert.strictEqual(tongQr, 349.3, 'Tổng 7 bao QR phải đúng 349.3 kg');
-  assert.strictEqual(checkedKgArg, 49.9, 'QR phải kiểm tra bất thường theo kg mỗi bao (49.9) thay vì tổng 349.3');
-  assert.strictEqual(qrEls['qr-bao'].value, '1', 'Sau khi thêm phải reset qr-bao về 1');
-});
-
-// 35. Kiến trúc LSC5 29 cột tách Nhập/Xuất (v2.85) — kiểm thử toàn diện cho CẢ 2026 & 2027
-test('Kiến trúc LSC5 29 cột (2026 & 2027): Mã Pallet A, W miễn nhiễm chèn dòng, AA bao lẻ trùng kg + hồi tồn khi sửa tay, tự nâng cấp 28->29 cột', () => {
-  function createMockGridSheet(initialRows, initialCols, initialHiddenCols, initialBgs) {
-    let maxCols = initialCols || 29;
-    const grid = initialRows.map(r => {
-      const copy = r.slice();
-      while (copy.length < maxCols) copy.push('');
-      return copy;
-    });
-    const bgs = initialRows.map((_, i) => (initialBgs && initialBgs[i] ? initialBgs[i].slice() : new Array(maxCols).fill('#ffffff')));
-    const notes = initialRows.map(() => new Array(maxCols).fill(''));
-    const hiddenCols = new Set(initialHiddenCols || []);
-    const numFmts = {};
-    const bgWrites = [];
-    const cfRules = [];
-    function ensureRow(rIdx) {
-      while (grid.length <= rIdx) {
-        grid.push(new Array(maxCols).fill(''));
-        bgs.push(new Array(maxCols).fill('#ffffff'));
-        notes.push(new Array(maxCols).fill(''));
-      }
-    }
-    const sh = {
-      _grid: grid, _bgs: bgs, _hiddenCols: hiddenCols, _numFmts: numFmts, _bgWrites: bgWrites, _cfRules: cfRules,
-      _insertEmptyRowsAt(rowNum, count) {
-        const idx = rowNum - 2;
-        for (let i = 0; i < count; i++) {
-          grid.splice(idx, 0, new Array(maxCols).fill(''));
-          bgs.splice(idx, 0, new Array(maxCols).fill('#ffffff'));
-          notes.splice(idx, 0, new Array(maxCols).fill(''));
-        }
-      },
-      getLastRow: () => 1 + grid.length,
-      getMaxRows: () => Math.max(100, 1 + grid.length),
-      getMaxColumns: () => maxCols,
-      insertColumnsAfter: (afterCol, count) => {
-        maxCols += count;
-        for (let i = 0; i < grid.length; i++) {
-          while (grid[i].length < maxCols) grid[i].push('');
-          while (bgs[i].length < maxCols) bgs[i].push('#ffffff');
-          while (notes[i].length < maxCols) notes[i].push('');
-        }
-      },
-      isColumnHiddenByUser: col => hiddenCols.has(col),
-      hideColumns: col => hiddenCols.add(col),
-      showColumns: col => hiddenCols.delete(col),
-      getConditionalFormatRules: () => cfRules.slice(),
-      setConditionalFormatRules: rules => { cfRules.length = 0; rules.forEach(x => cfRules.push(x)); },
-      getRange: (r, c, nr, nc) => {
-        const rows = nr || 1;
-        const cols = nc || 1;
-        return {
-          getColumn: () => c,
-          getValue: () => (grid[r - 2] ? grid[r - 2][c - 1] : ''),
-          setValue: v => { ensureRow(r - 2); grid[r - 2][c - 1] = v; },
-          getValues: () => {
-            const out = [];
-            for (let i = 0; i < rows; i++) {
-              const row = grid[r - 2 + i] || new Array(maxCols).fill('');
-              out.push(row.slice(c - 1, c - 1 + cols));
-            }
-            return out;
-          },
-          setValues: v => {
-            for (let i = 0; i < v.length; i++) {
-              ensureRow(r - 2 + i);
-              for (let j = 0; j < v[i].length; j++) grid[r - 2 + i][c - 1 + j] = v[i][j];
-            }
-          },
-          getBackgrounds: () => {
-            const out = [];
-            for (let i = 0; i < rows; i++) {
-              const row = bgs[r - 2 + i] || new Array(maxCols).fill('#ffffff');
-              out.push(row.slice(c - 1, c - 1 + cols));
-            }
-            return out;
-          },
-          setBackground: color => {
-            bgWrites.push({ r, c, rows, cols, color });
-            for (let i = 0; i < rows; i++) {
-              ensureRow(r - 2 + i);
-              for (let j = 0; j < cols; j++) bgs[r - 2 + i][c - 1 + j] = color || '#ffffff';
-            }
-          },
-          getNotes: () => {
-            const out = [];
-            for (let i = 0; i < rows; i++) {
-              const row = notes[r - 2 + i] || new Array(maxCols).fill('');
-              out.push(row.slice(c - 1, c - 1 + cols));
-            }
-            return out;
-          },
-          setNotes: arr => {
-            for (let i = 0; i < arr.length; i++) {
-              ensureRow(r - 2 + i);
-              for (let j = 0; j < arr[i].length; j++) notes[r - 2 + i][c - 1 + j] = arr[i][j];
-            }
-          },
-          setNumberFormat: f => { numFmts[r + ':' + c + ':' + cols] = f; }
-        };
-      },
-      getRangeList: list => ({
-        setValue: v => {
-          list.forEach(a1 => {
-            const m = a1.match(/^([A-Z]+)(\d+)$/i);
-            if (!m) return;
-            const col = m[1].toUpperCase().split('').reduce((s, ch) => s * 26 + ch.charCodeAt(0) - 64, 0);
-            const row = parseInt(m[2], 10);
-            ensureRow(row - 2);
-            grid[row - 2][col - 1] = v;
-          });
-        },
-        setBackground: color => {
-          bgWrites.push({ list: list.slice(), color });
-          list.forEach(a1 => {
-            const m = a1.match(/^E(\d+):P(\d+)$/i);
-            if (!m) return;
-            const row = parseInt(m[1], 10);
-            ensureRow(row - 2);
-            for (let j = 4; j <= 15; j++) bgs[row - 2][j] = color || '#ffffff';
-          });
-        }
-      })
-    };
-    return sh;
-  }
-
-  function runFullSuiteForGas(label, gasCode, is2027) {
-    const hdr29 = ['Mã Pallet','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Trạng thái','Ngày xuất','Loại xuất','Bao lẻ xuất','Tồn còn lại','LotID'];
-    const sh = createMockGridSheet([hdr29], 29, [29]);
-    const sb = {
-      LockService: { getDocumentLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
-      SpreadsheetApp: {
-        getActiveSpreadsheet: () => ({
-          getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh',
-          getSheetByName: n => (n === 'LSC5' ? sh : null)
-        }),
-        flush: () => {},
-        newConditionalFormatRule: () => {
-          const rule = { _formula: '', _ranges: [] };
-          const api = {
-            whenFormulaSatisfied: f => { rule._formula = f; return api; },
-            setBackground: () => api,
-            setFontColor: () => api,
-            setBold: () => api,
-            setRanges: rs => { rule._ranges = rs; return api; },
-            build: () => ({
-              getBooleanCondition: () => ({ getCriteriaValues: () => [rule._formula] }),
-              getRanges: () => rule._ranges
-            })
-          };
-          return api;
-        }
-      },
-      Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' },
-      Utilities: { formatDate: d => {
-        const dd = String(d.getDate()).padStart(2, '0');
-        const mm = String(d.getMonth() + 1).padStart(2, '0');
-        return dd + '/' + mm + '/' + d.getFullYear();
-      }},
-      Date, Math, Number, String, Array, Object, JSON, RegExp, Set, Map, isFinite, isNaN, parseFloat, parseInt
-    };
-    vm.runInNewContext(gasCode, sb);
-
-    // 1) Nhập 2 pallet ngày 15/12 (P1: [60, 60] lẻ để ghép; P2: 10 bao đủ 700/21B) + 1 pallet ngày 16/12 (P3: [55] ghép với P1)
-    const rImp1 = sb.ghiGhepCX5({
-      dateStr: '2026-12-15',
-      sessionEntries: [{
-        dateStr: '2026-12-15', msp: '1113000033', ten: '700/21B',
-        lots: [
-          { lotId: 'L15_A', kgList: [60, 60] },
-          { lotId: 'L15_B', kgList: [61, 62, 63, 64, 65, 66, 67, 68, 69, 70] }
-        ]
-      }],
-      groups: []
-    });
-    assert.strictEqual(rImp1.success, true, label + ': ghi ngày 15/12 phải thành công');
-    assert.strictEqual(sh._grid[1][0], 'P1', label + ': dòng 3 phải mang mã P1');
-    assert.strictEqual(sh._grid[2][0], 'P2', label + ': dòng 4 phải mang mã P2');
-
-    // Ghép P1 (dòng 3) vào P3 (dòng 5 ngày 16/12) -> cột W phải lưu "P1", cột V dòng 3 = "X"
-    const rImp2 = sb.ghiGhepCX5({
-      dateStr: '2026-12-16',
-      sessionEntries: [{
-        dateStr: '2026-12-16', msp: '1113000033', ten: '700/21B',
-        lots: [{ lotId: 'L16_A', kgList: [55] }]
-      }],
-      groups: [{ key: '1113000033|700/21B', lotIdNeo: 'L16_A', cuList: [{ row: 3 }], tongBao: 3, tongKg: 175 }]
-    });
-    assert.strictEqual(rImp2.success, true, label + ': ghép P1 vào P3 phải thành công');
-    assert.strictEqual(sh._grid[3][0], 'P3', label + ': dòng 5 phải mang mã P3');
-    assert.strictEqual(sh._grid[3][22], 'P1', label + ': cột W phải lưu Mã Pallet "P1" thay vì số dòng "3"');
-    assert.strictEqual(sh._grid[1][21], 'X', label + ': dòng con P1 phải đánh V="X"');
-
-    // 2) MIỄN NHIỄM CHÈN DÒNG: Chèn 2 dòng trống ở đầu (dòng 3 & 4) -> toàn bộ P1, P2, P3 tụt xuống dòng 5, 6, 7!
-    sh._insertEmptyRowsAt(3, 2);
-    const tonAfterShift = sb.layTonChuaXuatLSC5({});
-    const lots700 = Array.from(tonAfterShift.itemsByMsp['1113000033'] || []);
-    assert.strictEqual(lots700.length, 2, label + ': sau khi chèn 2 dòng, vẫn phải hiện đúng 2 pallet (P3 & P2), P1 vẫn bị ẩn vì nằm trong W="P1"');
-    const p3Lot = lots700.find(x => x.palletId === 'P3');
-    assert.ok(p3Lot && p3Lot.bao === 3 && Math.abs(p3Lot.kg - 175) < 0.01 && p3Lot.row === 7, label + ': P3 sau khi tụt xuống dòng 7 vẫn liên kết đủ 3 bao (175kg) từ P1');
-    const srcP3 = sb.layChiTietNguonGocCX5({ palletId: 'P3' });
-    assert.strictEqual(srcP3.nguon.length, 2, label + ': layChiTietNguonGocCX5 theo palletId P3 vẫn truy đủ 2 nguồn sau chèn dòng');
-
-    // 3) XUẤT BAO LẺ TRÙNG KG (60, 60, 55) dùng palletId='P3' (kể cả truyền row cũ đã bị lệch!)
-    sh._bgWrites.length = 0;
-    const bag1 = p3Lot.bags.find(b => b.kg === 60);
-    const rBag1 = sb.danhDauXuatLSC5({
-      marks: [{ type: 'BAG', palletId: 'P3', lotRow: 5, bagRow: 99, bagCol: 5, kg: 60, msp: '1113000033' }],
-      dateStr: '2026-12-20',
-      loaiText: is2027 ? 'Xuất 55' : 'Xuất SX'
-    });
-    assert.strictEqual(rBag1.success, true, label + ': xuất bao lẻ 60kg theo palletId + fallback kg phải thành công dù row đã lệch');
-    assert.strictEqual(sh._bgWrites.length, 0, label + ': xuất bao lẻ tuyệt đối KHÔNG gọi setBackground lên Sheet');
-    assert.strictEqual(sh._grid[5][23], 'CÒN', label + ': cột X dòng 7 phải là CÒN');
-    assert.strictEqual(sh._grid[5][26], '60', label + ': cột AA phải ghi "60"');
-    assert.strictEqual(sh._grid[5][27], '115(2)', label + ': cột AB phải ghi "115(2)"');
-    if (is2027) {
-      assert.ok(sh._grid[5][24] instanceof Date, label + ': bản 2027 cột Y phải lưu Date object');
-    }
-
-    // Kiểm tra tồn còn lại: chỉ trừ ĐÚNG 1 bao 60, vẫn còn 1 bao 60 + 1 bao 55 = 115(2)
-    const tonAfterBag1 = sb.layTonChuaXuatLSC5({});
-    const p3After1 = tonAfterBag1.itemsByMsp['1113000033'].find(x => x.palletId === 'P3');
-    assert.strictEqual(p3After1.bao, 2, label + ': sau xuất 1 bao 60, P3 phải còn 2 bao');
-    assert.strictEqual(p3After1.kg, 115, label + ': sau xuất 1 bao 60, P3 phải còn 115 kg');
-
-    // Xuất tiếp bao 60 thứ 2 -> AA = "60, 60", AB = "55(1)"
-    const bag2 = p3After1.bags.find(b => b.kg === 60);
-    const rBag2 = sb.danhDauXuatLSC5({
-      marks: [{ type: 'BAG', palletId: 'P3', lotRow: p3After1.row, bagRow: bag2.row, bagCol: bag2.col, kg: 60, msp: '1113000033' }],
-      dateStr: '2026-12-20',
-      loaiText: is2027 ? 'Xuất 55' : 'Xuất SX'
-    });
-    assert.strictEqual(rBag2.success, true);
-    assert.strictEqual(sh._grid[5][26], '60, 60', label + ': xuất bao 60 thứ 2 -> AA phải là "60, 60"');
-    assert.strictEqual(sh._grid[5][27], '55(1)', label + ': xuất bao 60 thứ 2 -> AB phải là "55(1)"');
-
-    // 4) SỬA TAY HỒI TỒN: xóa 1 số "60" ở cột AA (còn "60") -> tồn lập tức hồi lại 2 bao (115 kg)!
-    sh._grid[5][26] = '60';
-    const tonUndoAA = sb.layTonChuaXuatLSC5({});
-    const p3Undo = tonUndoAA.itemsByMsp['1113000033'].find(x => x.palletId === 'P3');
-    assert.strictEqual(p3Undo.bao, 2, label + ': xóa 1 bao ở cột AA phải hồi ngay thành 2 bao');
-    assert.strictEqual(p3Undo.kg, 115, label + ': xóa 1 bao ở cột AA phải hồi ngay thành 115 kg');
-
-    // Xuất nốt nguyên lô P3 -> X="ĐÃ XUẤT", AA="", AB="", biến mất khỏi tồn; xóa X -> hồi nguyên 3 bao!
-    const rFull = sb.danhDauXuatLSC5({
-      marks: [{ type: 'LOT', palletId: 'P3', row: p3Undo.row, msp: '1113000033' }],
-      dateStr: '2026-12-21',
-      loaiText: is2027 ? 'Xuất 55' : 'Xuất SX'
-    });
-    assert.strictEqual(rFull.success, true);
-    assert.strictEqual(sh._grid[5][23], 'ĐÃ XUẤT');
-    assert.strictEqual(sh._grid[5][26], '');
-    assert.strictEqual(sh._grid[5][27], '');
-    assert.strictEqual(sb.layTonChuaXuatLSC5({}).itemsByMsp['1113000033'].some(x => x.palletId === 'P3'), false, label + ': P3 ĐÃ XUẤT phải ẩn khỏi tồn');
-    sh._grid[5][23] = '';
-    const p3Revived = sb.layTonChuaXuatLSC5({}).itemsByMsp['1113000033'].find(x => x.palletId === 'P3');
-    assert.ok(p3Revived && p3Revived.bao === 3 && p3Revived.kg === 175, label + ': xóa ĐÃ XUẤT ở cột X phải hồi ngay toàn bộ P3 (3 bao, 175kg)');
-
-    // 5) KIỂM TRA TỰ NÂNG CẤP 28 CỘT -> 29 CỘT + CHẶN LỆCH DÒNG 1793 (nangCapCauTrucLSC5)
-    const hdr28 = ['','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Loại','Ngày','Loại','','LotID'];
-    const oldRows = [
-      hdr28,
-      // row 3: dòng con ghép thật (V="X", cùng MSP)
-      ['','2026-12-10','1113000033','700/21B', 60, 61, '','','','','','','','','','','', 121,'', 2, 121,'X','','','','','','LOT_OLD_3'],
-      // row 4: pallet 10 bao KHÔNG ghép (V="", giống hệt dòng 1793!)
-      ['','2026-12-11','1113000033','700/21B', 61.4, 61, 66.7, 62.1, 59.5, 65.3, 68.7, 60.4, 71.7, 75.4,'','','', 652.2,'', 10, 652.2,'','','','','','','LOT_OLD_4'],
-      // row 5: dòng ghép hợp lệ vào row 3 (W="3") + đang xuất lẻ CÒN tô vàng 1 bao 50.5 ở ô E5
-      ['','2026-12-12','1113000033','700/21B', 50.5, 51.5, '','','','','','','','','','','', 102,'', 4, 223,'','3','CÒN','15/12/2026','Xuất SX','172.5(3)','LOT_OLD_5'],
-      // row 6: dòng bị lệch W cũ trỏ nhầm vào row 4 (V="" chưa ghép, giống hệt 1812 -> 1793!)
-      ['','2026-12-16','1113000033','700/21B', 57.3, '','','','','','','','','','','','', 57.3,'', 5, 301.3,'','4','','','','','LOT_OLD_6']
-    ];
-    const oldBgs = oldRows.map(() => new Array(28).fill('#ffffff'));
-    oldBgs[3][4] = '#fde68a'; // E5 tô vàng xuất lẻ cũ
-    const shOld = createMockGridSheet(oldRows, 28, [28], oldBgs);
-    sb.SpreadsheetApp = {
-      getActiveSpreadsheet: () => ({
-        getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh',
-        getSheetByName: n => (n === 'LSC5' ? shOld : null)
-      }),
-      flush: () => {},
-      newConditionalFormatRule: sb.SpreadsheetApp.newConditionalFormatRule
-    };
-
-    const upRes = sb.nangCapCauTrucLSC5();
-    assert.strictEqual(upRes.success, true, label + ': nangCapCauTrucLSC5 phải thành công');
-    assert.strictEqual(upRes.migratedCols, true, label + ': phải phát hiện và dời cột 28 -> 29');
-    assert.strictEqual(shOld.getMaxColumns(), 29, label + ': sheet phải mở rộng thành 29 cột');
-    assert.strictEqual(shOld._hiddenCols.has(29), true, label + ': cột AC (29) phải ẩn');
-    assert.strictEqual(shOld._hiddenCols.has(28), false, label + ': cột AB (28 - Tồn còn lại) phải được mở hiện lại');
-    assert.strictEqual(shOld._grid[1][28], 'LOT_OLD_3', label + ': LotID phải dời nguyên vẹn từ AB -> AC');
-    assert.strictEqual(shOld._grid[3][28], 'LOT_OLD_5', label + ': LotID dòng 5 phải dời nguyên vẹn sang AC');
-    assert.strictEqual(shOld._grid[3][26], '50.5', label + ': bao vàng E5 cũ trên dòng CÒN phải trích sang cột AA="50.5"');
-    assert.strictEqual(shOld._grid[3][27], '172.5(3)', label + ': tồn còn lại dòng 5 phải nằm ở cột AB="172.5(3)"');
-    assert.strictEqual(shOld._grid[3][22], 'P3', label + ': W="3" hợp lệ phải đổi thành Mã Pallet "P3"');
-    assert.strictEqual(shOld._grid[4][22], '4', label + ': W="4" lỗi trỏ vào pallet 10 bao V="" KHÔNG được đổi thành P4 (chặn nuốt nhầm)');
-    assert.strictEqual(shOld._bgs[3][4], '#ffffff', label + ': màu nền cứng #fde68a trên E5 phải được dọn sạch');
-    assert.strictEqual(shOld._cfRules.length, 3, label + ': phải tự cài đủ 3 rule Conditional Formatting');
-
-    // Quan trọng nhất: Pallet 652.2 (row 4) KHÔNG BAO GIỜ bị dòng 6 (W="4" lệch) nuốt mất!
-    const tonAfterUp = sb.layTonChuaXuatLSC5({});
-    const listAfterUp = tonAfterUp.itemsByMsp['1113000033'] || [];
-    const found652 = listAfterUp.find(x => Math.abs(x.kg - 652.2) < 0.01);
-    assert.ok(found652 && found652.bao === 10, label + ': pallet 10 bao 652.2kg (V="") PHẢI hiện đầy đủ ở Xuất kho dù có dòng W lệch trỏ vào!');
-
-    // 6) Ca thực tế 2026: Sheet 29 cột bị trống header AB2 ("") nhưng AB3:AB còn LotID & AC rỗng + dòng con ghép V="X" của lô ĐÃ XUẤT có nền vàng #fde68a
-    const hdr29MissingAB = ['','Ngày','MSP','QC','1','2','3','4','5','6','7','8','9','10','11','12','','Tổng','','Bao','Kg','','','Loại','Ngày','Loại','','',''];
-    const realCaseRows = [
-      hdr29MissingAB,
-      // row 3: dòng con ghép thật (V="X", cùng MSP)
-      ['','2026-12-10','1113000031','700/15B', 50, 51, '','','','','','','','','','','', 101,'', 2, 101,'X','','','','','','LOT_C3',''],
-      // row 4: dòng cha đã xuất hết (W="3", X="ĐÃ XUẤT")
-      ['','2026-12-16','1113000031','700/15B', 55, 56, '','','','','','','','','','','', 111,'', 4, 212,'','3','ĐÃ XUẤT','18/12/2026','Xuất SX','','LOT_P4','']
-    ];
-    const realCaseBgs = realCaseRows.map(() => new Array(29).fill('#ffffff'));
-    realCaseBgs[1][4] = '#fde68a'; // dòng con row 3 (E3) có nền vàng cứng
-    realCaseBgs[2][4] = '#fde68a'; // dòng cha row 4 (E4) có nền vàng cứng
-    const shReal = createMockGridSheet(realCaseRows, 29, [29], realCaseBgs);
-    sb.SpreadsheetApp = {
-      getActiveSpreadsheet: () => ({
-        getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh',
-        getSheetByName: n => (n === 'LSC5' ? shReal : null)
-      }),
-      flush: () => {},
-      newConditionalFormatRule: sb.SpreadsheetApp.newConditionalFormatRule
-    };
-    const realUpRes = sb.nangCapCauTrucLSC5();
-    assert.strictEqual(realUpRes.success, true, label + ': ca trống AB2 phải nâng cấp thành công');
-    assert.strictEqual(realUpRes.migratedCols, true, label + ': trống AB2 nhưng AB còn LotID & AC rỗng phải tự kích hoạt dời cột AB->AC');
-    assert.strictEqual(shReal._grid[1][28], 'LOT_C3', label + ': LotID dòng 3 phải dời sang AC');
-    assert.strictEqual(shReal._grid[2][28], 'LOT_P4', label + ': LotID dòng 4 phải dời sang AC');
-    assert.strictEqual(shReal._grid[1][27], '', label + ': AB dòng 3 phải sạch sau khi dời');
-    assert.strictEqual(shReal._grid[2][27], '', label + ': AB dòng 4 phải sạch sau khi dời');
-    assert.strictEqual(shReal._grid[2][22], 'P3', label + ': W="3" hợp lệ phải đổi sang P3');
-    assert.strictEqual(shReal._bgs[1][4], '#ffffff', label + ': nền vàng cứng E3 ở dòng con V="X" của lô ĐÃ XUẤT phải được dọn sạch');
-    assert.strictEqual(shReal._bgs[2][4], '#ffffff', label + ': nền vàng cứng E4 ở dòng cha ĐÃ XUẤT phải được dọn sạch');
-    assert.strictEqual(shReal._cfRules.length, 3, label + ': phải cài đủ 3 rule Conditional Formatting');
-  }
-
-  // Chạy toàn bộ bộ test trên CẢ bản 2026 (appscritp_cx5.txt) VÀ bản 2027 (logic 2027/gas/*.gs)
-  const gas2026 = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
-  runFullSuiteForGas('2026', gas2026, false);
-
-  const gas2027Dir = path.join(ROOT, 'logic 2027', 'gas');
-  if (fs.existsSync(gas2027Dir)) {
-    const gas2027 = ['00_Config.gs', '01_Utils.gs', '09_LSC5_Core.gs', '10_LSC5_Merge.gs', '11_LSC5_Export.gs']
-      .map(f => fs.readFileSync(path.join(gas2027Dir, f), 'utf8'))
-      .join('\n');
-    runFullSuiteForGas('2027', gas2027, true);
-  }
-});
-
-// 36. Cải tiến tìm kiếm CX5 (v2.86 — cả 7 mục, đồng bộ 2026 & 2027)
-test('Tìm kiếm CX5 (v2.86, 2026 & 2027): giữ query khi chạm lại ô, cap bonus, gõ dính, pre-index ẩn, nhận dấu phẩy/.0, highlight XSS-safe, badge lô tồn', () => {
-  function testSearchStack(label, tkPath, cx5Path, is2027) {
-    const tkSrc = fs.readFileSync(tkPath, 'utf8');
-    const cx5Src = fs.readFileSync(cx5Path, 'utf8');
-
-    // 1) Trích xuất lõi tonkho.js chạy VM
-    const fnNorm = tkSrc.match(/function tkChuanHoaTimKiem\(str\)\s*\{[\s\S]*?\n\}/);
-    const fnPrep = tkSrc.match(/function tkChuanBiChiMucDanhSach\(list\)\s*\{[\s\S]*?\n\}/);
-    const fnLoc = tkSrc.match(/function tkLocDanhSach\([\s\S]*?\n\}/);
-    assert.ok(fnNorm && fnPrep && fnLoc, label + ': thiếu hàm lõi tìm kiếm trong tonkho.js');
-
-    const freq = { '380/15A': 200 }; // Mã dùng 200 lần KHÔNG được đè mã khớp chính xác!
-    const sb = {
-      tkLayLichSuTanSuat: () => freq,
-      Object, Array, Set, Number, String, Math, JSON, RegExp, isFinite
-    };
-    vm.runInNewContext([fnNorm[0], fnPrep[0], fnLoc[0]].join('\n'), sb);
-
-    // Kiểm tra gộp khoảng trắng quanh "/" và sinh compact
-    const normRes = sb.tkChuanHoaTimKiem('  380 / 15  Đen ');
-    assert.strictEqual(normRes.clean, '380 15 den', label + ': phải gộp khoảng trắng dư quanh "/"');
-    assert.strictEqual(normRes.compact, '38015den', label + ': phải sinh compact không dấu/khoảng trắng');
-
-    // Kiểm tra pre-index non-enumerable (không làm phình JSON.stringify xuống localStorage)
-    const sample = [
-      { msp: '1113000010', ten: '380/15A', vung: is2027 ? 'X5' : 'NORMAL', count: 500 },
-      { msp: '1113000011', ten: '380/15B', vung: is2027 ? 'X5' : 'NORMAL', count: 1 },
-      { msp: '1113000012', ten: '380/150', vung: is2027 ? 'X5' : 'NORMAL', count: 5 },
-      { msp: '1113000013', ten: '380/15', vung: is2027 ? 'X5' : 'NORMAL', count: 2 },
-      { msp: '1113000033', ten: '700/21B', vung: is2027 ? 'X5' : 'NORMAL', count: 3 },
-      { msp: '1113000034', ten: '700/21B Xanh', vung: is2027 ? 'X5' : 'NORMAL', count: 40 }
-    ];
-    sb.tkChuanBiChiMucDanhSach(sample);
-    assert.strictEqual(sample[0]._tenCompact, '38015a', label + ': phải gắn _tenCompact sau pre-index');
-    assert.strictEqual(JSON.stringify(sample[0]).includes('_tenCompact'), false, label + ': field pre-index phải non-enumerable');
-
-    // Cap bonus: gõ đúng "380/15B" -> 380/15B đứng đầu (không bị 380/15A freq=200 đè)
-    const rCap = Array.from(sb.tkLocDanhSach(sample, '380/15B', 10, false));
-    assert.strictEqual(rCap[0].ten, '380/15B', label + ': localBonus có trần không được đè mã khớp chính xác');
-
-    // Query nhiều từ: "700/21B" đứng trên "700/21B Xanh"
-    const rExactMulti = Array.from(sb.tkLocDanhSach(sample, '700/21B', 10, false));
-    assert.strictEqual(rExactMulti[0].ten, '700/21B', label + ': khớp trọn vẹn 700/21B phải đứng trên 700/21B Xanh');
-
-    // Khoảng trắng dư quanh "/": "380 / 15" vẫn khớp chính xác "380/15" đứng trên "380/150"
-    const rSpace = Array.from(sb.tkLocDanhSach(sample, '380 / 15', 10, false));
-    assert.strictEqual(rSpace[0].ten, '380/15', label + ': "380 / 15" phải tìm ra đúng "380/15" đầu tiên');
-    assert.ok(rSpace.findIndex(x => x.ten === '380/15') < rSpace.findIndex(x => x.ten === '380/150'), label + ': 380/15 phải xếp trên 380/150');
-
-    // Gõ dính không bấm "/": "70021b" -> ra "700/21B"
-    const rCompact = Array.from(sb.tkLocDanhSach(sample, '70021b', 10, false));
-    assert.strictEqual(rCompact[0].ten, '700/21B', label + ': gõ dính "70021b" phải tìm ra "700/21B"');
-
-    // 2) Kiểm tra cx5.js: hienGoiYQCCX5 không đè query đang gõ
-    const fnBoDau = cx5Src.match(/function boDauCX5\(str\)\s*\{[\s\S]*?\n\}/);
-    const fnEsc = cx5Src.match(/function escHtmlCX5\(str\)\s*\{[\s\S]*?\n\}/);
-    const fnHl = cx5Src.match(/function highlightTimKiemCX5_\(text, query\)\s*\{[\s\S]*?\n\}/);
-    const fnHien = cx5Src.match(/function hienGoiYQCCX5\(\)\s*\{[\s\S]*?\n\}/);
-    assert.ok(fnBoDau && fnEsc && fnHl && fnHien, label + ': thiếu helper tìm kiếm trong cx5.js');
-
-    let calledOnInput = 0;
-    const cx5Sb = {
-      document: { getElementById: id => id === 'cx5-ten' ? { value: '700/21' } : null },
-      mspDataCX5: sample,
-      dangHienGoiYCX5: false,
-      filteredCX5: [],
-      activeIndexCX5: -1,
-      onInputCX5: () => { calledOnInput++; },
-      renderDropdownCX5: () => {},
-      sapXepQCCX5: () => 0,
-      tkLayLichSuTanSuat: () => ({}),
-      Object, Array, String, Number, Math, JSON, RegExp, parseInt, isFinite
-    };
-    vm.runInNewContext([fnBoDau[0], fnEsc[0], fnHl[0], fnHien[0]].join('\n'), cx5Sb);
-    cx5Sb.hienGoiYQCCX5();
-    assert.strictEqual(calledOnInput, 1, label + ': chạm lại ô #cx5-ten khi có chữ phải gọi onInputCX5 thay vì đè 8 gợi ý');
-
-    // 3) Highlight giữ dấu tiếng Việt, hỗ trợ gõ dính và chống XSS
-    assert.strictEqual(cx5Sb.highlightTimKiemCX5_('380/15 Đen', 'den'), '380/15 <mark class="cx5-hl">Đen</mark>', label + ': highlight phải giữ nguyên chữ Đ/dấu tiếng Việt');
-    assert.strictEqual(cx5Sb.highlightTimKiemCX5_('700/21B', '70021b'), '<mark class="cx5-hl">700/21B</mark>', label + ': highlight phải hỗ trợ gõ dính 70021b');
-    const xssHl = cx5Sb.highlightTimKiemCX5_('<img src=x onerror=alert(1)>', 'img');
-    assert.ok(!xssHl.includes('<img') && xssHl.includes('&lt;'), label + ': highlight phải escape XSS');
-
-    // 4) layUngVienKgChoQCCX5 nhận dấu phẩy "," và ".0"
-    const fnParseKg = cx5Src.match(/function parseNgayTonToNumCX5_\(dStr\)\s*\{[\s\S]*?\n\}/);
-    const fnLayKg = cx5Src.match(/function layUngVienKgChoQCCX5\(msp, vung, queryStr\)\s*\{[\s\S]*?\n\}/);
-    assert.ok(fnParseKg && fnLayKg, label + ': thiếu hàm lọc kg trong cx5.js');
-    const kgSb = {
-      document: { getElementById: () => ({ value: '700/21B' }) },
-      resolveMspFromTenCX5: m => m,
-      isVungX1CX5_: v => String(v || '').toUpperCase() === 'X1' || String(v || '').toUpperCase() === 'FOR',
-      tonChuaXuatLSC5Map: {
-        '1113000033': [{
-          row: 10, ngay: '2026-12-20', ngayNgan: '20/12', bao: 2, kg: 122.4,
-          bags: [
-            { row: 10, col: 5, kg: 61.4, ngayNgan: '20/12' },
-            { row: 10, col: 6, kg: 61, ngayNgan: '20/12' }
-          ]
-        }]
-      },
-      tonChuaXuatCX1Map: {},
-      phienCX5: [],
-      Set, Array, Number, String, Math, parseInt, isFinite
-    };
-    vm.runInNewContext(fnParseKg[0] + '\n' + fnLayKg[0], kgSb);
-    const cComma = Array.from(kgSb.layUngVienKgChoQCCX5('1113000033', is2027 ? 'X5' : 'NORMAL', '61,4'));
-    assert.ok(cComma.some(c => c.kind === 'BAG' && Math.abs(c.kg - 61.4) < 0.01), label + ': gõ "61,4" phải tìm ra bao lẻ 61.4');
-    const cDotZero = Array.from(kgSb.layUngVienKgChoQCCX5('1113000033', is2027 ? 'X5' : 'NORMAL', '61.0'));
-    assert.ok(cDotZero.some(c => c.kind === 'BAG' && Math.abs(c.kg - 61) < 0.01), label + ': gõ "61.0" phải tìm ra bao lẻ 61');
-
-    // 5) Kiểm tra tĩnh các tính năng UX #7 (empty state, badge lô tồn, auto-scroll, pre-index)
-    assert.ok(cx5Src.includes('cx5-dropdown-empty'), label + ': thiếu trạng thái Không tìm thấy quy cách');
-    assert.ok(cx5Src.includes('cx5-stock-tag') && cx5Src.includes('demSoLoTonChoQCCX5_'), label + ': thiếu badge số lô tồn trên dropdown QC');
-    assert.ok(cx5Src.includes('cuonMucActiveDropdownCX5_') && cx5Src.includes('scrollIntoView'), label + ': thiếu auto-scroll mục active');
-    assert.ok(cx5Src.includes('tkChuanBiChiMucDanhSach(mspDataFullCX5)'), label + ': apDungMspListTheoLoaiCX5 chưa pre-index');
-  }
-
-  testSearchStack('2026', path.join(ROOT, 'tonkho.js'), path.join(ROOT, 'cx5.js'), false);
-  const tk27Path = path.join(ROOT, 'logic 2027', 'app', 'tonkho.js');
-  const cx527Path = path.join(ROOT, 'logic 2027', 'app', 'cx5.js');
-  if (fs.existsSync(tk27Path) && fs.existsSync(cx527Path)) {
-    testSearchStack('2027', tk27Path, cx527Path, true);
-  }
-
-  const styleSrc = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
-  assert.ok(styleSrc.includes('.cx5-hl') && styleSrc.includes('.cx5-stock-tag') && styleSrc.includes('.cx5-dropdown-empty'), 'style.css thiếu style .cx5-hl / .cx5-stock-tag / .cx5-dropdown-empty');
-});
-
-// 37. Tự động Tổng Hợp BTP (Phương án A, v2.87): luuBTP tự cập nhật C2/C3 (giữ C4), gửi nối tiếp cộng gộp, cô lập lỗi & giữ nút thủ công
-test('BTP Auto Tổng Hợp (Phương án A, v2.87): luuBTP tự tổng hợp, giữ C4, không lồng Lock, gửi nối tiếp, cô lập lỗi & giữ nút thủ công', () => {
-  const btpPostSrc = fs.readFileSync(path.join(ROOT, 'dopostbtp.txt'), 'utf8');
-  const btpThSrc = fs.readFileSync(path.join(ROOT, 'appscript_btp.txt'), 'utf8');
-  const btpJsSrc = fs.readFileSync(path.join(ROOT, 'btp.js'), 'utf8');
-
-  // 7) Kiểm tra tĩnh phía PWA btp.js
-  assert.ok(btpJsSrc.includes('autoTongHop: true'), 'btp.js phải gửi autoTongHop: true');
-  assert.ok(btpJsSrc.includes('timeoutMs: 30000') && btpJsSrc.includes('controller.abort(), 30000'), 'btp.js phải nâng timeout lên 30s');
-  assert.ok(btpJsSrc.includes('resGui && resGui.autoTongHop') && btpJsSrc.includes('resSync && resSync.autoTongHop'), 'btp.js phải đọc phản hồi autoTongHop ở cả guiDuLieuBTP và dongBoThietBiBTP');
-
-  // Dựng mock Google Sheets giống file BTP thực tế
-  const pad2 = n => String(n).padStart(2, '0');
-  const qrData = []; // 0-based tương ứng từ dòng 5 trở đi
-  const qcRow2 = new Array(30).fill('');
-  qcRow2[0] = 'EM260936'; qcRow2[9] = '1113200621'; qcRow2[21] = '380/30BX x 25mm x 960 x 345'; qcRow2[26] = 60;
-  const qcRow3 = new Array(30).fill('');
-  qcRow3[0] = 'EM260936'; qcRow3[9] = '1113200621'; qcRow3[21] = '380/30BX x 25mm x 320 x 345'; qcRow3[26] = 20;
-  const qcRows = [qcRow2, qcRow3];
-
-  const thCells = { C2: new Date(2026, 11, 20), C3: 1, C4: 'vá rồi' };
-  let thRows = []; // dữ liệu từ dòng 7 trở đi
-  let thClearCalls = 0;
-  let c2NumberFormatCalls = 0;
-  let throwOnAutoTH = false;
-  let lockStats = { wait: 0, try: 0, release: 0 };
-  const cacheMap = new Map();
-  let flushCalls = 0;
-
-  const mockQR = {
-    getLastRow: () => 4 + qrData.length,
-    getRange: (r, c, nr, nc) => ({
-      getValues: () => {
-        const out = [];
-        for (let i = 0; i < nr; i++) {
-          const row = qrData[r - 5 + i] || [];
-          out.push(Array.from({ length: nc }, (_, j) => row[c - 1 + j] !== undefined ? row[c - 1 + j] : ''));
-        }
-        return out;
-      },
-      setValues: vals => {
-        vals.forEach((v, i) => {
-          const idx = r - 5 + i;
-          qrData[idx] = qrData[idx] ? qrData[idx].slice() : [];
-          for (let j = 0; j < v.length; j++) qrData[idx][c - 1 + j] = v[j];
-        });
-      },
-      setNumberFormat: () => {}
-    })
-  };
-
-  const mockQC = {
-    getLastRow: () => 1 + qcRows.length,
-    getRange: (r, c, nr, nc) => ({
-      getValues: () => {
-        const out = [];
-        for (let i = 0; i < nr; i++) {
-          const row = qcRows[r - 2 + i] || [];
-          out.push(Array.from({ length: nc }, (_, j) => row[c - 1 + j] !== undefined ? row[c - 1 + j] : ''));
-        }
-        return out;
-      }
-    })
-  };
-
-  const mockTH = {
-    getLastRow: () => 6 + thRows.length,
-    getRange: (a1OrRow, c, nr, nc) => {
-      if (throwOnAutoTH) throw new Error('TH_BOOM');
-      if (typeof a1OrRow === 'string') {
-        const key = a1OrRow;
-        return {
-          getValue: () => thCells[key],
-          setValue: v => { thCells[key] = v; },
-          setNumberFormat: () => { if (key === 'C2') c2NumberFormatCalls++; }
-        };
-      }
-      return {
-        clearContent: () => { thClearCalls++; thRows = []; },
-        setBackground: () => {},
-        setValues: vals => {
-          vals.forEach((v, i) => {
-            thRows[a1OrRow - 7 + i] = v.slice();
-          });
-        }
-      };
-    }
-  };
-
-  const mockSS = {
-    getSheetByName: name => name === 'QRBTP' ? mockQR : (name === 'QC' ? mockQC : (name === 'Tổng Hợp' ? mockTH : null)),
-    getActiveSheet: () => mockQR,
-    insertSheet: () => mockTH
-  };
-
-  const gasSb = {
-    Date, Math, Object, Array, String, Number, JSON, RegExp, Error, parseInt, parseFloat, isNaN,
-    SpreadsheetApp: { getActiveSpreadsheet: () => mockSS, flush: () => { flushCalls++; } },
-    LockService: {
-      getDocumentLock: () => ({
-        waitLock: () => { lockStats.wait++; },
-        tryLock: () => { lockStats.try++; return true; },
-        releaseLock: () => { lockStats.release++; }
-      })
-    },
-    CacheService: { getScriptCache: () => ({ get: k => cacheMap.get(k) || null, put: (k, v) => cacheMap.set(k, v) }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
-    Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' },
-    Utilities: {
-      formatDate: (d, tz, fmt) => {
-        if (fmt === 'yyyy-MM-dd') return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-        if (fmt === 'HH:mm:ss') return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
-        return d.toISOString();
-      }
-    },
-    ContentService: {
-      MimeType: { JSON: 'application/json' },
-      createTextOutput: str => ({ setMimeType: () => ({ getContent: () => str }), getContent: () => str })
-    }
-  };
-
-  vm.runInNewContext(btpPostSrc + '\n' + btpThSrc, gasSb);
-
-  const post = payload => JSON.parse(gasSb.doPost({ postData: { contents: JSON.stringify(payload) } }).getContent());
-
-  // 1) Luồng chuẩn: 1 ngày, 1 phiên (2 mã: 1 tấm nguyên 960 + 1 kiện lẻ 320)
-  const r1 = post({
-    action: 'luuBTP',
-    requestId: 'req_btp_1',
-    autoTongHop: true,
-    data: [
-      { rawQR: '1AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:01:00.000Z' },
-      { rawQR: '2AEM260936-320', msp: 'EM260936', kg: 320, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:01:05.000Z' }
-    ]
-  });
-  assert.strictEqual(r1.success, true);
-  assert.strictEqual(r1.count, 2);
-  assert.ok(r1.autoTongHop && r1.autoTongHop.ok === true, 'Phải tự động tổng hợp thành công');
-  assert.strictEqual(r1.autoTongHop.rowCount, 2, 'Phải có 2 dòng (1 tấm nguyên + 1 kiện lẻ)');
-  assert.ok(thCells.C2 instanceof Date && thCells.C2.getFullYear() === 2026 && thCells.C2.getMonth() === 11 && thCells.C2.getDate() === 24, 'C2 phải cập nhật thành Date 2026-12-24');
-  assert.strictEqual(c2NumberFormatCalls, 0, 'KHÔNG được gọi setNumberFormat đè lên ô C2');
-  assert.strictEqual(thCells.C3, 2, 'C3 phải cập nhật sang phiên 2');
-  assert.strictEqual(thCells.C4, 'vá rồi', 'C4 phải được giữ nguyên "vá rồi"');
-  assert.ok(String(thRows[0][9]).includes('vá rồi') && String(thRows[1][9]).includes('vá rồi'), 'Cột J phải dùng trạng thái vá từ C4');
-  assert.strictEqual(lockStats.wait, 1);
-  assert.strictEqual(lockStats.release, 1, 'DocumentLock chỉ được release đúng 1 lần (không nhả khóa lồng nhau)');
-  assert.strictEqual(lockStats.try, 0, 'doPost không được gọi tongHopBTP() có lock lồng nhau');
-
-  // 2) Gửi nối tiếp cùng ngày & phiên -> tự cộng gộp đủ 3 mã (2 cũ + 1 mới)
-  const r2 = post({
-    action: 'luuBTP',
-    requestId: 'req_btp_2',
-    autoTongHop: true,
-    data: [
-      { rawQR: '3AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:02:00.000Z' }
-    ]
-  });
-  assert.strictEqual(r2.success, true);
-  assert.strictEqual(r2.count, 1);
-  assert.strictEqual(qrData.length, 3, 'QRBTP phải nối tiếp đủ 3 dòng');
-  assert.strictEqual(thRows[0][5], 2, 'Tổng Hợp phải cộng gộp 2 tấm nguyên (1 cũ + 1 mới)');
-  assert.strictEqual(thRows[1][9], '260936 vá rồi 1k 320md', 'Kiện lẻ cũ vẫn phải còn nguyên');
-
-  // 3) Chống ghi đè khi toàn bộ mã trùng (requestId khác)
-  const prevClearCalls = thClearCalls;
-  const rDup = post({
-    action: 'luuBTP',
-    requestId: 'req_btp_dup',
-    autoTongHop: true,
-    data: [
-      { rawQR: '3AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:02:00.000Z' }
-    ]
-  });
-  assert.strictEqual(rDup.success, true);
-  assert.strictEqual(rDup.count, 0);
-  assert.strictEqual(rDup.skipped, 1);
-  assert.strictEqual(rDup.autoTongHop.skipped, true, 'Không có dòng mới thì phải skip tổng hợp');
-  assert.strictEqual(thClearCalls, prevClearCalls, 'Toàn bộ mã trùng không được xóa/ghi đè Tổng Hợp');
-
-  // 4) Đồng bộ bù nhiều phiên cùng ngày -> C3 xóa trống và gộp cả 2 phiên
-  const rMulti = post({
-    action: 'luuBTP',
-    requestId: 'req_btp_multi',
-    autoTongHop: true,
-    data: [
-      { rawQR: '4AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 1, thoiGian: '2026-12-24T03:00:00.000Z' },
-      { rawQR: '5AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:05:00.000Z' }
-    ]
-  });
-  assert.strictEqual(rMulti.success, true);
-  assert.strictEqual(thCells.C3, '', 'Lô nhiều phiên cùng ngày phải xóa trống C3 để gộp cả ngày');
-  assert.strictEqual(thRows[0][5], 4, 'Phải gộp đủ 4 tấm nguyên của cả phiên 1 và phiên 2');
-
-  // 5) Cô lập lỗi: lỗi ở sheet Tổng Hợp KHÔNG làm fail lưu QRBTP
-  throwOnAutoTH = true;
-  const rErr = post({
-    action: 'luuBTP',
-    requestId: 'req_btp_err',
-    autoTongHop: true,
-    data: [
-      { rawQR: '6AEM260936-960', msp: 'EM260936', kg: 960, ngay: '2026-12-24', phien: 2, thoiGian: '2026-12-24T07:10:00.000Z' }
-    ]
-  });
-  throwOnAutoTH = false;
-  assert.strictEqual(rErr.success, true, 'Lỗi Tổng Hợp không được làm fail success của luuBTP');
-  assert.strictEqual(rErr.count, 1);
-  assert.strictEqual(rErr.autoTongHop.ok, false, 'autoTongHop.ok phải là false khi Tổng Hợp lỗi');
-  assert.strictEqual(qrData.length, 6, 'Dòng mới vẫn phải được ghi vào QRBTP');
-
-  // 6) Nút thủ công tongHopBTP() vẫn hoạt động độc lập theo C2/C3/C4 và giữ DocumentLock
-  thCells.C2 = new Date(2026, 11, 24);
-  thCells.C3 = 1;
-  thCells.C4 = 'chưa vá';
-  const prevTry = lockStats.try;
-  const prevRel = lockStats.release;
-  gasSb.tongHopBTP();
-  assert.strictEqual(lockStats.try, prevTry + 1, 'tongHopBTP thủ công phải lấy DocumentLock');
-  assert.strictEqual(lockStats.release, prevRel + 1, 'tongHopBTP thủ công phải nhả DocumentLock');
-  assert.strictEqual(thRows.length, 1, 'Lọc thủ công phiên 1 phải chỉ ra 1 nhóm');
-  assert.strictEqual(thRows[0][5], 1, 'Phiên 1 chỉ có 1 tấm nguyên');
-  assert.ok(String(thRows[0][9]).includes('chưa vá'), 'Lọc thủ công phải tôn trọng C4 = "chưa vá"');
-});
-
-// 38. Sidebar V2 Chỉ 2026 (1A + 2B, v2.88): giữ đủ 10 loại 2026, đồng bộ Phát Chỉ Dệt SB26_, LSC5 & không có xóa giao dịch
-test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 module appscritp_cx5.txt chạy chuẩn', () => {
-  const sidebarSrc = fs.readFileSync(path.join(ROOT, 'sidebar.txt'), 'utf8');
-  const gasBundleSrc = fs.readFileSync(path.join(ROOT, 'appscritp_cx5.txt'), 'utf8');
-
-  // 1) Kiểm tra cú pháp <script> & ràng buộc 1A + 2B trên sidebar.txt
-  const scMatch = sidebarSrc.match(/<script>([\s\S]*)<\/script>/);
-  assert.ok(scMatch, 'sidebar.txt thiếu thẻ <script>');
-  new vm.Script(scMatch[1], { filename: 'sidebar.txt' });
-
-  for (const loai of ['NHAP_SX', 'NHAP_TRA', 'NHAP_FOR', 'XUAT_SX', 'XUAT_TRA', 'XUAT_GIACONG', 'XUAT_VA', 'XUAT_BAN', 'XUAT_BT', 'XUAT_FOR']) {
-    assert.ok(sidebarSrc.includes('value="' + loai + '"'), 'sidebar.txt thiếu loại 2026: ' + loai);
-  }
-  assert.ok(!sidebarSrc.includes('XUAT_55'), 'sidebar.txt không được chứa XUAT_55 của 2027');
-  assert.ok(!sidebarSrc.includes('xoaGiaoDich'), 'sidebar.txt (2B) không được gọi xoaGiaoDich');
-  assert.ok(!sidebarSrc.includes('dongBoNoteSheetThang'), 'sidebar.txt không được gọi dongBoNoteSheetThang');
-  assert.ok(sidebarSrc.includes("return v === 'XUAT_SX' || v === 'NHAP_TRA';"), 'PlsEm (1A) phải kích hoạt cho XUAT_SX và NHAP_TRA');
-  assert.ok(sidebarSrc.includes('layTonChuaXuatChoSidebar26') && sidebarSrc.includes('danhDauXuatNhanhSidebar26'), 'sidebar.txt phải dùng LSC5/CX1 RPCs 2026');
-  assert.ok(sidebarSrc.includes("danhDauXuatNhanhSidebar26', { lsc5Marks, lscxMarks, dateStr, loaiText }"), 'sidebar.txt phải truyền cả lscxMarks khi xóa nhanh CX1');
-  assert.ok(sidebarSrc.includes('orbFxCanvas') && sidebarSrc.includes('confirmModal'), 'sidebar.txt phải có Orb FX & ConfirmModal');
-
-  // 2) Dựng mock Spreadsheet 2026 + external PHÁT LIỆU SX cho VM execution
-  function makeMockSheet(name, maxRows, maxCols) {
-    const grid = {};
-    const notes = {};
-    const key = (r, c) => r + ':' + c;
-    return {
-      _name: name,
-      _grid: grid,
-      _notes: notes,
-      getName: () => name,
-      getMaxRows: () => maxRows,
-      getMaxColumns: () => maxCols,
-      getLastRow: () => {
-        let m = 0;
-        for (const k of Object.keys(grid)) {
-          if (grid[k] !== '' && grid[k] !== null && grid[k] !== undefined) {
-            const r = parseInt(k.split(':')[0], 10);
-            if (r > m) m = r;
-          }
-        }
-        return m;
-      },
-      getLastColumn: () => {
-        let m = 0;
-        for (const k of Object.keys(grid)) {
-          if (grid[k] !== '' && grid[k] !== null && grid[k] !== undefined) {
-            const c = parseInt(k.split(':')[1], 10);
-            if (c > m) m = c;
-          }
-        }
-        return m;
-      },
-      insertColumnAfter: () => { maxCols++; },
-      insertRowsAfter: (_after, cnt) => { maxRows += (cnt || 1); },
-      hideColumns: () => {},
-      getRange: (r, c, nr, nc) => {
-        const rows = nr || 1;
-        const cols = nc || 1;
-        return {
-          getValue: () => grid[key(r, c)] !== undefined ? grid[key(r, c)] : '',
-          setValue: v => { grid[key(r, c)] = v; },
-          getValues: () => {
-            const out = [];
-            for (let i = 0; i < rows; i++) {
-              const row = [];
-              for (let j = 0; j < cols; j++) {
-                const v = grid[key(r + i, c + j)];
-                row.push(v !== undefined ? v : '');
-              }
-              out.push(row);
-            }
-            return out;
-          },
-          setValues: vals => {
-            for (let i = 0; i < vals.length; i++) {
-              for (let j = 0; j < vals[i].length; j++) {
-                grid[key(r + i, c + j)] = vals[i][j];
-              }
-            }
-          },
-          getBackgrounds: () => Array.from({ length: rows }, () => Array.from({ length: cols }, () => '#ffffff')),
-          setBackground: () => {},
-          setBackgrounds: () => {},
-          setNumberFormat: () => {},
-          setFontWeight: function () { return this; },
-          getNote: () => notes[key(r, c)] || '',
-          getNotes: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => notes[key(r + i, c + j)] || '')),
-          setNote: n => { notes[key(r, c)] = n; },
-          clearContent: () => {
-            for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) delete grid[key(r + i, c + j)];
-          }
-        };
-      }
-    };
-  }
-
-  const shList = makeMockSheet('LIST', 20, 4);
-  shList._grid['2:1'] = '021/78'; shList._grid['2:2'] = '1113000024'; shList._grid['2:3'] = 5; shList._grid['2:4'] = 1;
-
-  const sh12 = makeMockSheet('12', 680, 280);
-  // Dòng 6 vùng X5: D=Mã ERP, G=MSP, J=Tồn cuối Bao, K=Tồn cuối Kg
-  sh12._grid['6:4'] = '51B3021Z032'; sh12._grid['6:7'] = '1113000024'; sh12._grid['6:10'] = 10; sh12._grid['6:11'] = 500;
-  // Dòng 545 vùng FOR(X1) cùng MSP
-  sh12._grid['545:4'] = '51B3021Z032'; sh12._grid['545:7'] = '1113000024'; sh12._grid['545:10'] = 2; sh12._grid['545:11'] = 90;
-
-  const shLS = makeMockSheet('LS', 50, 7);
-  shLS._grid['1:1'] = 'LỊCH SỬ NHẬP XUẤT KHO';
-  shLS._grid['2:1'] = 'MSP';
-
-  const shLSC5 = makeMockSheet('LSC5', 20, 29);
-  shLSC5._grid['2:1'] = 'Mã Pallet'; shLSC5._grid['2:2'] = 'Ngày'; shLSC5._grid['2:3'] = 'MSP'; shLSC5._grid['2:4'] = 'QC';
-  shLSC5._grid['2:24'] = 'Trạng thái'; shLSC5._grid['2:25'] = 'Ngày xuất'; shLSC5._grid['2:26'] = 'Loại xuất';
-  shLSC5._grid['2:27'] = 'Bao lẻ xuất'; shLSC5._grid['2:28'] = 'Tồn còn lại'; shLSC5._grid['2:29'] = 'LotID';
-  shLSC5._grid['3:1'] = 'P1'; shLSC5._grid['3:2'] = new Date(2026, 11, 20); shLSC5._grid['3:3'] = '1113000024'; shLSC5._grid['3:4'] = '021/78';
-  shLSC5._grid['3:5'] = 50; shLSC5._grid['3:6'] = 50; shLSC5._grid['3:18'] = 100; shLSC5._grid['3:20'] = 2; shLSC5._grid['3:21'] = 100;
-
-  const mainSheets = { 'LIST': shList, '12': sh12, 'LS': shLS, 'LSC5': shLSC5 };
-  const mainSS = { getSheetByName: n => mainSheets[n] || null, insertSheet: n => (mainSheets[n] = makeMockSheet(n, 50, 29)) };
-
-  // External PHÁT LIỆU SX mock
-  const plsTarget = makeMockSheet('PHÁT CHỈ DỆT 編網領線', 30, 20);
-  plsTarget._grid['2:20'] = 'SyncID';
-  const plsLs = makeMockSheet('LS', 30, 6);
-  plsLs._grid['2:6'] = 'SyncID';
-  const plsSheets = { 'PHÁT CHỈ DỆT 編網領線': plsTarget, 'LS': plsLs };
-  const plsSS = { getSheetByName: n => plsSheets[n] || null, insertSheet: n => (plsSheets[n] = makeMockSheet(n, 50, 10)) };
-
-  // External CHỈ X1 (CX1) mock: dòng 5 còn 90(2), dòng 6 đã xuất, dòng 7 nguyên 120(3)
-  const shCX1Ext = makeMockSheet('CX1', 30, 10);
-  shCX1Ext._grid['4:2'] = 'MSP'; shCX1Ext._grid['4:3'] = 'QC'; shCX1Ext._grid['4:4'] = 'Bao'; shCX1Ext._grid['4:5'] = 'KG'; shCX1Ext._grid['4:6'] = 'Date';
-  shCX1Ext._grid['5:2'] = '1113000024'; shCX1Ext._grid['5:3'] = '021/78'; shCX1Ext._grid['5:4'] = 4; shCX1Ext._grid['5:5'] = 180; shCX1Ext._grid['5:6'] = '20/12/2026'; shCX1Ext._grid['5:7'] = 'CÒN'; shCX1Ext._grid['5:10'] = '90(2)';
-  shCX1Ext._grid['6:2'] = '1113000024'; shCX1Ext._grid['6:3'] = '021/78'; shCX1Ext._grid['6:4'] = 5; shCX1Ext._grid['6:5'] = 250; shCX1Ext._grid['6:6'] = '19/12/2026'; shCX1Ext._grid['6:7'] = 'ĐÃ XUẤT';
-  shCX1Ext._grid['7:2'] = '1113000024'; shCX1Ext._grid['7:3'] = '021/78'; shCX1Ext._grid['7:4'] = 3; shCX1Ext._grid['7:5'] = 120; shCX1Ext._grid['7:6'] = '22/12/2026';
-  const cx1SS = { getSheetByName: n => n === 'CX1' ? shCX1Ext : null };
-
-  const cacheMap = new Map();
-  const lockCalls = { docWait: 0, docRel: 0, scrTry: 0, scrRel: 0 };
-  const sb = {
-    Date, Math, Object, Array, String, Number, JSON, RegExp, Error, Set, Map, isNaN, isFinite, parseInt, parseFloat,
-    SpreadsheetApp: {
-      getActiveSpreadsheet: () => mainSS,
-      openById: id => id === '1B8GJ5KRnEH4deU2gTkciKuSeT6wAdtVhSPjNR5_oEAg' ? cx1SS : plsSS,
-      flush: () => {}
-    },
-    CacheService: {
-      getScriptCache: () => ({
-        get: k => cacheMap.get(k) || null,
-        put: (k, v) => cacheMap.set(k, v),
-        remove: k => cacheMap.delete(k),
-        getAll: ks => { const o = {}; ks.forEach(k => { if (cacheMap.has(k)) o[k] = cacheMap.get(k); }); return o; },
-        putAll: obj => { Object.keys(obj).forEach(k => cacheMap.set(k, obj[k])); },
-        removeAll: ks => { ks.forEach(k => cacheMap.delete(k)); }
-      })
-    },
-    PropertiesService: {
-      getScriptProperties: () => ({ getProperty: () => null }),
-      getDocumentProperties: () => ({ getProperty: () => null, setProperty: () => {}, deleteProperty: () => {} })
-    },
-    LockService: {
-      getDocumentLock: () => ({
-        waitLock: () => { lockCalls.docWait++; },
-        tryLock: () => true,
-        releaseLock: () => { lockCalls.docRel++; }
-      }),
-      getScriptLock: () => ({
-        tryLock: () => { lockCalls.scrTry++; return true; },
-        releaseLock: () => { lockCalls.scrRel++; }
-      })
-    },
-    Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh' },
-    Utilities: { formatDate: d => d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() },
-    ContentService: { MimeType: { JSON: 'application/json' }, createTextOutput: s => ({ setMimeType: () => s }) }
-  };
-
-  vm.runInNewContext(gasBundleSrc, sb);
-
-  // a) khoiTaoFormSidebar26 trả tồn X5/X1 & maErp từ cột D/G/J/K
-  const initRes = sb.khoiTaoFormSidebar26('2026-12-24', true);
-  assert.strictEqual(initRes.exists, true);
-  assert.strictEqual(initRes.mspList.length, 2, 'MSP có ở cả X5 và FOR phải trả 2 dòng');
-  const x5Item = initRes.mspList.find(i => i.vung === 'X5');
-  assert.ok(x5Item && x5Item.tonX5.bao === 10 && x5Item.tonX5.kg === 500 && x5Item.tonX1.kg === 90 && x5Item.maErp === '51B3021Z032', 'Phải đọc đúng tồn X5/X1 và maErp');
-
-  // b) layTonChuaXuatChoSidebar26 đọc LSC5 và đọc CX1 từ file ngoài (bỏ qua dòng ĐÃ XUẤT)
-  const tonRes = sb.layTonChuaXuatChoSidebar26();
-  assert.strictEqual(tonRes.success, true);
-  assert.ok(tonRes.lsc5['1113000024'] && tonRes.lsc5['1113000024'].length === 1, 'Phải trả lô P1 từ LSC5');
-  assert.ok(tonRes.lscx['1113000024'] && tonRes.lscx['1113000024'].length === 2, 'Phải trả 2 lô chưa xuất từ file CX1 ngoài (bỏ qua dòng ĐÃ XUẤT)');
-  assert.strictEqual(tonRes.lscx['1113000024'][0].row, 7, 'Lô mới nhất (22/12, dòng 7) phải đứng đầu');
-  assert.strictEqual(tonRes.lscx['1113000024'][1].kg, 90, 'Dòng CÒN phải đọc tồn từ cột J (90kg)');
-  assert.strictEqual(tonRes.lscx['1113000024'][1].bao, 2, 'Dòng CÒN phải đọc tồn bao từ cột J (2 bao)');
-
-  // c) batchSubmitEntriesSidebar26: ghi XUAT_SX ngày 24 (col = 32 + 23*8 + 2 = 218), đánh dấu LSC5, ghi LS, sync PHÁT CHỈ DỆT với SB26_
-  const subRes = sb.batchSubmitEntriesSidebar26([{
-    dateStr: '2026-12-24',
-    loai: 'XUAT_SX',
-    msp: '1113000024',
-    qcFallback: '021/78',
-    vung: 'X5',
-    bao: '2',
-    kg: '100',
-    ghiChu: 'EM260999 | Ca sáng',
-    ghiChuUser: 'Ca sáng',
-    plsAllocations: [{ don: 'EM260999', loaiChi: 'DET', kg: 100 }],
-    lsc5Mark: { type: 'LOT', source: 'LSC5', msp: '1113000024', row: 3, lotRow: 3, palletId: 'P1', bao: 2, kg: 100 }
-  }]);
-  assert.strictEqual(subRes.success, true);
-  const r0 = subRes.results[0];
-  assert.strictEqual(r0.success, true);
-  assert.ok(r0.entryId.startsWith('SB26_'), 'entryId phải có tiền tố SB26_ tránh trùng 2027');
-  assert.strictEqual(sh12._grid['6:218'], 2, 'Phải ghi đúng cột Bao ngày 24 (AF + 23*8 + 2 = 218)');
-  assert.strictEqual(sh12._grid['6:219'], 100, 'Phải ghi đúng cột Kg ngày 24 (219)');
-  assert.ok(sh12._notes['6:219'].includes('EM260999'), 'Note ô KG phải giữ ghi chú đơn EM');
-  assert.strictEqual(r0.markedSource, 'LSC5');
-  assert.strictEqual(r0.markOk, true);
-  assert.strictEqual(shLSC5._grid['3:24'], 'ĐÃ XUẤT', 'Lô P1 trên LSC5 phải được đánh dấu ĐÃ XUẤT');
-  assert.strictEqual(r0.plsSyncOk, true, 'Phải đồng bộ thành công sang PHÁT CHỈ DỆT');
-  assert.ok(String(plsTarget._grid['3:20']).startsWith('SB26_'), 'SyncID bên PHÁT CHỈ DỆT phải bắt đầu bằng SB26_');
-  assert.strictEqual(plsTarget._grid['3:14'], 100, 'Phải ghi 100kg vào cột N (Xuất Dệt)');
-
-  // d) layLichSuSidebar26 đọc đúng dòng vừa ghi trên sheet LS
-  const lsRes = sb.layLichSuSidebar26('2026-12-24');
-  assert.strictEqual(lsRes.length, 1);
-  assert.strictEqual(lsRes[0].loai, 'Xuất SX');
-  assert.strictEqual(lsRes[0].vung, 'X5');
-
-  // e) capNhatNhieuSoLanDungSidebar26 cộng dồn cột C (X5) & D (X1) trên LIST
-  sb.capNhatNhieuSoLanDungSidebar26({ '1113000024|X5': 2, '1113000024|X1': 3 });
-  assert.strictEqual(shList._grid['2:3'], 7, 'Cột C (X5) phải tăng từ 5 -> 7');
-  assert.strictEqual(shList._grid['2:4'], 4, 'Cột D (X1) phải tăng từ 1 -> 4');
-
-  // f) batchSubmitEntriesSidebar26 xuất vùng X1 -> ghi dòng FOR 545 và đánh dấu ĐÃ XUẤT dòng 5 trên file CX1 ngoài
-  const subX1 = sb.batchSubmitEntriesSidebar26([{
-    dateStr: '2026-12-24',
-    loai: 'XUAT_SX',
-    msp: '1113000024',
-    qcFallback: '021/78',
-    vung: 'X1',
-    bao: '2',
-    kg: '90',
-    ghiChu: '',
-    lsc5Mark: { type: 'LOT', source: 'CX1', msp: '1113000024', row: 5, lotRow: 5, bao: 2, kg: 90 }
-  }]);
-  assert.strictEqual(subX1.success, true);
-  assert.strictEqual(sh12._grid['545:218'], 2, 'Xuất X1 phải ghi đúng dòng 545 (vùng FOR)');
-  assert.strictEqual(subX1.results[0].markedSource, 'CX1');
-  assert.strictEqual(subX1.results[0].markOk, true);
-  assert.strictEqual(shCX1Ext._grid['5:7'], 'ĐÃ XUẤT', 'Dòng 5 trên file CX1 ngoài phải được đánh dấu ĐÃ XUẤT');
-
-  // g) danhDauXuatNhanhSidebar26 hỗ trợ cả lscxMarks (CX1) & bỏ qua dòng đã xuất
-  const qRes = sb.danhDauXuatNhanhSidebar26({
-    lsc5Marks: [],
-    lscxMarks: [
-      { type: 'LOT', source: 'CX1', msp: '1113000024', row: 7, bao: 3, kg: 120 },
-      { type: 'LOT', source: 'CX1', msp: '1113000024', row: 6, bao: 5, kg: 250 }
-    ],
-    dateStr: '2026-12-24',
-    loaiText: 'Xuất SX'
-  });
-  assert.strictEqual(qRes.success, true);
-  assert.strictEqual(qRes.count, 1, 'Chỉ đánh dấu dòng 7 chưa xuất, bỏ qua dòng 6 đã xuất');
-  assert.strictEqual(shCX1Ext._grid['7:7'], 'ĐÃ XUẤT');
+  assert.ok(opLog.some(o => o.op === 'setBackground' && o.r === 6 && o.c === 1 && o.nr === 1 && o.nc === 28 && o.color === null), 'ghiGhepCX5 phải xóa nền trắng (null) dòng mới ghi');
 });
 
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);

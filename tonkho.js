@@ -1,4 +1,4 @@
-const API_TONKHO = "https://script.google.com/macros/s/AKfycbyOhUM1KCg0eUsj-tBPDFnyJXS_PDlxcsRWRqzR7ZdoX9ZCMRlvPApouk9Jn6yghVS1xg/exec";
+const API_TONKHO = "https://script.google.com/macros/s/AKfycbxr2gkfEJqDsuLwIMameWlcqv1U-TLlaefXo1ag_TJfDnsfJDiMYOzWacUMNxEenPK8/exec";
 const TK_FREQ_KEY = "tk_search_freq";
 
 let tkListCache = null;
@@ -216,11 +216,11 @@ function tkLocDanhSach(list, query, gioiHan = 30, isLoaiXuat = false) {
 
   const matched = scoredItems.map(s => s.item);
 
-  // Quy tắc lọc vùng theo sidebar.txt:
+  // Quy tắc lọc vùng chuẩn 2027 (hỗ trợ cả X5/X1 lẫn NORMAL/FOR cũ):
   let filteredResult;
   if (!isLoaiXuat) {
-    const normalMspSet = new Set(matched.filter(i => i.vung === "NORMAL").map(i => i.msp));
-    filteredResult = matched.filter(item => item.vung !== "FOR" || !normalMspSet.has(item.msp));
+    const x5MspSet = new Set(matched.filter(i => i.vung === "X5" || i.vung === "NORMAL").map(i => i.msp));
+    filteredResult = matched.filter(item => (item.vung !== "X1" && item.vung !== "FOR") || !x5MspSet.has(item.msp));
   } else {
     filteredResult = matched;
   }
@@ -377,7 +377,7 @@ function xuatExcelTonKho() {
     "Ngày tra cứu": dateStr,
     "Tên sản phẩm": item.ten,
     "Mã MSP": item.msp,
-    "Khu vực kho": item.kho === "FOR" ? "Kho FOR" : "Kho Thường",
+    "Khu vực kho": (item.kho === "X1" || item.kho === "FOR") ? "Kho X1" : "Kho X5",
     "Bao đầu": item.baoDau,
     "Kg đầu": item.kgDau,
     "Bao cuối": item.baoCuoi,
@@ -412,7 +412,7 @@ function tkHienKetQua(ketQua) {
   `;
 
   const cardsHtml = ketQua.map(k => {
-    const isFor = k.kho === "FOR";
+    const isX1 = (k.kho === "X1" || k.kho === "FOR");
     const safeTen = typeof escapeHtml === "function" ? escapeHtml(k.ten) : String(k.ten || "").replace(/</g, "&lt;");
     const safeMsp = typeof escapeHtml === "function" ? escapeHtml(k.msp) : String(k.msp || "").replace(/</g, "&lt;");
     return `
@@ -422,7 +422,7 @@ function tkHienKetQua(ketQua) {
             <div class="tk-card-ten">${safeTen}</div>
             <div class="tk-card-msp">MSP: <span>${safeMsp}</span></div>
           </div>
-          <div class="tk-badge ${isFor ? "tk-badge-for" : "tk-badge-thuong"}">${isFor ? "FOR" : "Thường"}</div>
+          <div class="tk-badge ${isX1 ? "tk-badge-for" : "tk-badge-thuong"}">${isX1 ? "Kho X1" : "Kho X5"}</div>
         </div>
 
         <div class="tk-stat-grid" style="grid-template-columns: 1fr 1fr;">

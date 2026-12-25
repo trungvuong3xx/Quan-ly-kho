@@ -1677,19 +1677,34 @@
       </button>
 
       <div id="cx5-loai-list" class="custom-select-list">
-        <div class="group-title">Nhập</div>
+        <div class="group-title">Nhập kho (4 loại)</div>
         <div class="custom-option" data-value="NHAP_SX" onclick="chonLoaiCX5('NHAP_SX', 'Nhập SX', event)">Nhập SX</div>
-        <div class="custom-option" data-value="NHAP_TRA" onclick="chonLoaiCX5('NHAP_TRA', 'Nhập Trả', event)">Nhập Trả</div>
-        <div class="custom-option" data-value="NHAP_FOR" onclick="chonLoaiCX5('NHAP_FOR', 'Nhập For', event)">Nhập For</div>
+        <div class="custom-option" data-value="NHAP_X1" onclick="chonLoaiCX5('NHAP_X1', 'Nhập X1', event)">Nhập X1</div>
+        <div class="custom-option" data-value="X1_TRA" onclick="chonLoaiCX5('X1_TRA', 'X1 Trả', event)">X1 Trả</div>
+        <div class="custom-option" data-value="MUA_NGOAI" onclick="chonLoaiCX5('MUA_NGOAI', 'Mua ngoài', event)">Mua ngoài</div>
 
-        <div class="group-title">Xuất</div>
-        <div class="custom-option" data-value="XUAT_SX" onclick="chonLoaiCX5('XUAT_SX', 'Xuất SX', event)">Xuất SX</div>
-        <div class="custom-option" data-value="XUAT_TRA" onclick="chonLoaiCX5('XUAT_TRA', 'Xuất Trả', event)">Xuất Trả</div>
-        <div class="custom-option" data-value="XUAT_GIACONG" onclick="chonLoaiCX5('XUAT_GIACONG', 'Xuất Gia Công', event)">Xuất Gia Công</div>
-        <div class="custom-option" data-value="XUAT_VA" onclick="chonLoaiCX5('XUAT_VA', 'Xuất Vá', event)">Xuất Vá</div>
+        <div class="group-title">Nhập trả về X5 (6 loại)</div>
+        <div class="custom-option" data-value="NHAP_TRA" onclick="chonLoaiCX5('NHAP_TRA', 'Nhập Trả Dệt', event)">Nhập Trả Dệt</div>
+        <div class="custom-option" data-value="NHAP_TRA_SS" onclick="chonLoaiCX5('NHAP_TRA_SS', 'Nhập Trả SS', event)">Nhập Trả SS</div>
+        <div class="custom-option" data-value="NHAP_TRA_VL" onclick="chonLoaiCX5('NHAP_TRA_VL', 'Nhập Trả VL', event)">Nhập Trả VL</div>
+        <div class="custom-option" data-value="NHAP_TRA_NM" onclick="chonLoaiCX5('NHAP_TRA_NM', 'Nhập Trả NM', event)">Nhập Trả NM</div>
+        <div class="custom-option" data-value="NHAP_TRA_GC" onclick="chonLoaiCX5('NHAP_TRA_GC', 'Nhập Trả GC', event)">Nhập Trả GC</div>
+        <div class="custom-option" data-value="NHAP_TRA_KH" onclick="chonLoaiCX5('NHAP_TRA_KH', 'Nhập Trả KH', event)">Nhập Trả KH</div>
+
+        <div class="group-title">Xuất kho (9 loại)</div>
+        <div class="custom-option" data-value="XUAT_55" onclick="chonLoaiCX5('XUAT_55', 'Xuất 55', event)">Xuất 55</div>
+        <div class="custom-option" data-value="XUAT_X1" onclick="chonLoaiCX5('XUAT_X1', 'Xuất X1', event)">Xuất X1</div>
+        <div class="custom-option" data-value="XUAT_BT" onclick="chonLoaiCX5('XUAT_BT', 'Xuất BT', event)">Xuất BT</div>
         <div class="custom-option" data-value="XUAT_BAN" onclick="chonLoaiCX5('XUAT_BAN', 'Xuất Bán', event)">Xuất Bán</div>
-        <div class="custom-option" data-value="XUAT_BT" onclick="chonLoaiCX5('XUAT_BT', 'Bình Thuận', event)">Bình Thuận</div>
-        <div class="custom-option" data-value="XUAT_FOR" onclick="chonLoaiCX5('XUAT_FOR', 'Xuất For', event)">Xuất For</div>
+        <div class="custom-option" data-value="GIA_CONG" onclick="chonLoaiCX5('GIA_CONG', 'Gia Công', event)">Gia Công</div>
+        <div class="custom-option" data-value="VA_LUOI" onclick="chonLoaiCX5('VA_LUOI', 'Vá Lưới', event)">Vá Lưới</div>
+        <div class="custom-option" data-value="XU_LY" onclick="chonLoaiCX5('XU_LY', 'Xử Lý', event)">Xử Lý</div>
+        <div class="custom-option" data-value="NHA_MAY" onclick="chonLoaiCX5('NHA_MAY', 'Nhà may', event)">Nhà may</div>
+        <div class="custom-option" data-value="MAU" onclick="chonLoaiCX5('MAU', 'Mẫu', event)">Mẫu</div>
+
+        <div class="group-title">Xuất trả (2 loại)</div>
+        <div class="custom-option" data-value="XUAT_TRA_X1" onclick="chonLoaiCX5('XUAT_TRA_X1', 'Xuất Trả X1', event)">Xuất Trả X1</div>
+        <div class="custom-option" data-value="XUAT_TRA_SS" onclick="chonLoaiCX5('XUAT_TRA_SS', 'Xuất Trả SS', event)">Xuất Trả SS</div>
       </div>
     </div>
     <input type="hidden" id="cx5-loai" value="NHAP_SX">
@@ -1719,7 +1734,7 @@
     </div>
     <div id="cx5-vung-indicator" class="cx5-vung-indicator" style="display:none;"></div>
     <input type="hidden" id="cx5-msp">
-    <input type="hidden" id="cx5-vung" value="NORMAL">
+    <input type="hidden" id="cx5-vung" value="X5">
 
     <div style="display: flex; gap: 10px; margin-bottom: 10px;">
       <div style="flex: 1;">
@@ -1788,7 +1803,7 @@
 
     <div class="kq-actions" id="cx5-actions-tructiep" style="display:none;">
       <button id="cx5-btn-dongbo-tructiep" class="kq-btn kq-btn--send is-pending" onclick="dongBoTrucTiepCX5()"><i class="ti ti-cloud-upload"></i> Đồng bộ lên Sheet</button>
-      <button id="cx5-btn-dongbo-lsc5" class="kq-btn kq-btn--send" style="display:none;" onclick="dongBoLSC5XuatCX5()"><i class="ti ti-checklist"></i> Gửi sang Sheet LSC5</button>
+      <button id="cx5-btn-dongbo-lsc5" class="kq-btn kq-btn--send" style="display:none;" onclick="dongBoLSC5XuatCX5()"><i class="ti ti-checklist"></i> Gửi sang Sheet LSC5/LSCX</button>
       <div class="row">
         <button class="kq-btn kq-btn--excel" onclick="xuatExcelLichSuCX5(idPhienHienTaiC5)"><i class="ti ti-file-spreadsheet"></i> Xuất Excel</button>
         <button class="kq-btn kq-btn--new" onclick="quayVeFormCX5()"><i class="ti ti-arrow-left"></i> Đổi loại / Mới</button>
