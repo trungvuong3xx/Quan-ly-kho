@@ -409,11 +409,12 @@ function capNhatGiaoDienTheoLoaiCX5() {
       badge.style.borderColor = "var(--border-strong)";
     }
   }
+  ghiChuCX5 = "";
   const ghichuWrap = document.getElementById("cx5-ghichu-wrap");
-  if (ghichuWrap) ghichuWrap.style.display = isNhapSX ? "none" : "block";
+  if (ghichuWrap) ghichuWrap.style.display = "none";
   const ghichuInput = document.getElementById("cx5-ghichu");
-  if (ghichuInput && ghichuInput.value !== (ghiChuCX5 || "")) {
-    ghichuInput.value = ghiChuCX5 || "";
+  if (ghichuInput && ghichuInput.value !== "") {
+    ghichuInput.value = "";
   }
   const titleChiTiet = document.getElementById("cx5-box-chitiet-title");
   if (titleChiTiet) {
@@ -3819,9 +3820,6 @@ async function dongBoTrucTiepCX5() {
     return;
   }
 
-  const ghichuEl = document.getElementById("cx5-ghichu");
-  if (ghichuEl) ghiChuCX5 = ghichuEl.value.trim();
-
   // Gom nhóm theo msp + ten + vung
   const groupMap = new Map();
   chuaDongBoRows.forEach(r => {
@@ -3852,7 +3850,7 @@ async function dongBoTrucTiepCX5() {
       ten: g.ten,
       bao: Math.round(bao * 100) / 100,
       kg: Math.round(kg * 100) / 100,
-      ghiChu: ghiChuCX5 || ""
+      ghiChu: ""
     });
   });
 
@@ -5579,7 +5577,7 @@ async function dongBoOfflineCX5() {
     for (const payload of (pending || [])) {
       const itemId = payload.id || (payload.dateStr + "_" + payload.msp + "_" + (payload.ten || ""));
       try {
-        const payloadGui = Object.assign({}, payload, { loai: chuanHoaLoaiCX5_(payload.loai) });
+        const payloadGui = Object.assign({}, payload, { loai: chuanHoaLoaiCX5_(payload.loai), ghiChu: "" });
         const fixedReqId = payload.requestId || payload.id || ("cx5_off_" + payload.dateStr + "_" + payload.msp + "_" + payload.bao);
         const r = await callApiCX5({ action: "submitEntryX5", requestId: fixedReqId, payload: payloadGui });
         if (r && r.success) {
