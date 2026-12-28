@@ -4706,6 +4706,188 @@ body.cam-active #chiFor.active {
   margin: 0;
 }
 
+/* ── Đối chiếu đa ngày: thanh chip ngày & bảng box thả xuống (accordion) ── */
+.cx5-dc-days-wrap {
+  margin-bottom: 10px;
+}
+.cx5-dc-days-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cx5-dc-day-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border: 1.5px solid var(--border-card);
+  background: var(--surface);
+  color: var(--row-muted);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.cx5-dc-day-chip.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-text, var(--primary));
+}
+.cx5-dc-day-chip--add {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  color: var(--primary-text, var(--primary));
+  background: var(--surface);
+}
+.cx5-dc-day-chip--add:active {
+  transform: scale(0.97);
+}
+.cx5-dc-day-btn-icon,
+.cx5-dc-day-btn-del {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+.cx5-dc-day-btn-icon {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary-text, var(--primary));
+}
+.cx5-dc-day-btn-del {
+  background: color-mix(in srgb, var(--danger, #dc2626) 14%, transparent);
+  color: var(--danger, #dc2626);
+}
+.cx5-dc-day-editor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cx5-dc-day-editor input[type="date"] {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.cx5-dc-sx-inputs {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  align-items: flex-end;
+}
+.cx5-dc-sx-inputs input {
+  margin: 0;
+}
+.cx5-dc-acc-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.cx5-dc-acc-group {
+  border-bottom: 1px solid var(--border-card);
+}
+.cx5-dc-acc-group:last-child {
+  border-bottom: none;
+}
+.cx5-dc-acc-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px 8px 10px 10px;
+  gap: 4px;
+  background: var(--surface);
+  color: var(--row-text);
+  font-size: 13px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.12s ease;
+}
+.cx5-dc-acc-row:active {
+  background: var(--neutral-hover);
+}
+.cx5-dc-acc-chev {
+  width: 30px;
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--row-muted);
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.cx5-dc-acc-chev:active {
+  background: var(--primary-soft);
+  color: var(--primary-text, var(--primary));
+}
+.cx5-dc-acc-chev i {
+  font-size: 17px;
+  transition: transform 0.16s ease;
+}
+.cx5-dc-acc-chev i.open {
+  transform: rotate(180deg);
+}
+.cx5-dc-split-box {
+  background: var(--surface-2);
+  border-top: 1px dashed var(--border-card);
+  padding: 6px 10px 8px;
+}
+.cx5-dc-split-row {
+  display: grid;
+  grid-template-columns: 1fr 64px 92px;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-card);
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-family: var(--font-mono, 'IBM Plex Mono', monospace);
+  color: var(--row-text);
+}
+.cx5-dc-split-row:first-child {
+  margin-top: 0;
+}
+.cx5-dc-split-row.is-day2 {
+  border-color: color-mix(in srgb, var(--warning-text, #b45309) 40%, var(--border-card));
+}
+.cx5-dc-acc-footer {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px 8px 10px 10px;
+  gap: 4px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border-card);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--row-text);
+  box-sizing: border-box;
+}
+.cx5-dc-acc-footer.is-clickable {
+  cursor: pointer;
+}
+.cx5-dc-acc-footer.is-clickable:active {
+  background: var(--neutral-hover);
+}
+
 /* ── Popup Sửa bên Kho (Đa lượt) ── */
 .cx5-sl-lots-wrap {
   max-height: 44vh;

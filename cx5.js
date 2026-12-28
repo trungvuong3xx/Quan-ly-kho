@@ -79,10 +79,53 @@ function round1CX5_(n) {
   return Math.round((Number(n) || 0) * 10) / 10;
 }
 
+function toKgCentsCX5_(n) {
+  return Math.round((Number(n) || 0) * 100);
+}
+
+function fmtKgExactCX5_(n) {
+  const c = toKgCentsCX5_(n);
+  const val = c / 100;
+  return (Math.abs(c) % 10 !== 0) ? val.toFixed(2) : val.toFixed(1);
+}
+
+function coThapPhanThu2CX5_(rawVal) {
+  const s = String(rawVal == null ? "" : rawVal).trim().replace(",", ".");
+  if (!/^\d+\.\d{2,}$/.test(s)) return false;
+  const frac = s.split(".")[1] || "";
+  return /[1-9]/.test(frac.slice(1));
+}
+
+function xacNhanThapPhanThu2CX5_(rawVal, inputEl, onProceed) {
+  if (!coThapPhanThu2CX5_(rawVal)) {
+    if (typeof onProceed === "function") onProceed();
+    return;
+  }
+  const cleanStr = String(rawVal == null ? "" : rawVal).trim().replace(",", ".");
+  const focusBack = () => {
+    if (!inputEl) return;
+    try { inputEl.focus(); } catch (e) {}
+    if (window.VirtualKeyboard && typeof window.VirtualKeyboard.open === "function") {
+      try { window.VirtualKeyboard.open(inputEl, "decimal"); } catch (e) {}
+    }
+  };
+  if (typeof moXacNhanCX5 !== "function") {
+    if (typeof onProceed === "function") onProceed();
+    return;
+  }
+  moXacNhanCX5(
+    "Số kg " + cleanStr + " có đến 2 chữ số thập phân (thường chỉ nhập 1 số lẻ). Bạn có chắc chắn muốn nhập không?",
+    onProceed,
+    "Vẫn nhập",
+    focusBack,
+    "Sửa lại"
+  );
+}
+
 function laKhopDoiChieuCX5_(khoKg, sxTong) {
-  const k = round1CX5_(khoKg);
-  const s = round1CX5_(sxTong);
-  return k > 0 && s > 0 && Math.round(s * 10) === Math.round(k * 10);
+  const k = Math.round((Number(khoKg) || 0) * 100);
+  const s = Math.round((Number(sxTong) || 0) * 100);
+  return k > 0 && s > 0 && k === s;
 }
 
 function hashStrCX5_(str) {
@@ -142,6 +185,164 @@ const CX5_PENDING_MARKS_KEY = "cx5_pending_marks";
 
 let doiChieuCX5 = {};
 let doiChieuMoKhoaCX5 = {};
+let doiChieuNgayListCX5 = [];
+let doiChieuNgayActiveCX5 = "";
+let doiChieuNgayDangSuaCX5 = null;
+const expandedDcKeysCX5 = new Set();
+let expandedDcFooterCX5 = false;
+
+function nextDateStrCX5_(ymd) {
+  const p = String(ymd || "").trim().split("-");
+  const d = (p.length === 3)
+    ? new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + 1)
+    : new Date(Date.now() + 86400000);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+function fmtNgayNganCX5_(ymd, kemThu) {
+  const p = String(ymd || "").trim().split("-");
+  if (p.length !== 3) return String(ymd || "");
+  if (!kemThu) return p[2] + "/" + p[1];
+  const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  const dow = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"][d.getDay()] || "";
+  return p[2] + "/" + p[1] + (dow ? (" (" + dow + ")") : "");
+}
+
+function damBaoNgayDoiChieuCX5_() {
+  const baseDate = String(ngayCX5 || layNgayLocalCX5_()).trim();
+  const seen = new Set();
+  const next = [];
+  if (baseDate) {
+    next.push(baseDate);
+    seen.add(baseDate);
+  }
+  if (Array.isArray(doiChieuNgayListCX5)) {
+    doiChieuNgayListCX5.forEach(d => {
+      const s = String(d || "").trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s) && !seen.has(s)) {
+        seen.add(s);
+        next.push(s);
+      }
+    });
+  }
+  if (doiChieuCX5 && typeof doiChieuCX5 === "object") {
+    Object.keys(doiChieuCX5).forEach(k => {
+      const dc = doiChieuCX5[k];
+      if (!dc || !Array.isArray(dc.sxEntries)) return;
+      dc.sxEntries.forEach(raw => {
+        if (raw && typeof raw === "object" && /^\d{4}-\d{2}-\d{2}$/.test(String(raw.dateStr || "").trim())) {
+          const s = String(raw.dateStr).trim();
+          if (!seen.has(s)) { seen.add(s); next.push(s); }
+        }
+      });
+    });
+  }
+  if (next.length === 0) next.push(layNgayLocalCX5_());
+  doiChieuNgayListCX5 = next;
+  if (!doiChieuNgayActiveCX5 || !seen.has(doiChieuNgayActiveCX5)) {
+    doiChieuNgayActiveCX5 = doiChieuNgayListCX5[0];
+  }
+  return doiChieuNgayListCX5;
+}
+
+function laCheDoDaNgayDoiChieuCX5_() {
+  return damBaoNgayDoiChieuCX5_().length > 1;
+}
+
+function chuanHoaEntrySXCX5_(raw, fallbackDate, idx) {
+  const fb = String(fallbackDate || ngayCX5 || layNgayLocalCX5_()).trim();
+  if (raw && typeof raw === "object") {
+    const ds = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.dateStr || "").trim()) ? String(raw.dateStr).trim() : fb;
+    const baoNum = parseInt(raw.bao, 10);
+    return {
+      id: raw.id ? String(raw.id) : ("sx_" + idx),
+      dateStr: ds,
+      bao: (isFinite(baoNum) && baoNum > 0) ? baoNum : null,
+      kg: Math.round((Number(raw.kg) || 0) * 100) / 100,
+      daDongBo: !!raw.daDongBo
+    };
+  }
+  return {
+    id: "legacy_" + idx,
+    dateStr: fb,
+    bao: null,
+    kg: Math.round((Number(raw) || 0) * 100) / 100,
+    daDongBo: false
+  };
+}
+
+function layDanhSachEntrySXCX5_(dc) {
+  const arr = (dc && Array.isArray(dc.sxEntries)) ? dc.sxEntries : [];
+  const fb = String(ngayCX5 || layNgayLocalCX5_()).trim();
+  return arr.map((raw, idx) => chuanHoaEntrySXCX5_(raw, fb, idx));
+}
+
+function damBaoEntryObjListSXCX5_(key) {
+  if (!doiChieuCX5[key]) return [];
+  const fb = String(ngayCX5 || layNgayLocalCX5_()).trim();
+  const arr = Array.isArray(doiChieuCX5[key].sxEntries) ? doiChieuCX5[key].sxEntries : [];
+  doiChieuCX5[key].sxEntries = arr.map((raw, idx) => chuanHoaEntrySXCX5_(raw, fb, idx));
+  return doiChieuCX5[key].sxEntries;
+}
+
+function tomTatDoiChieuQCCX5_(key, kho, dc, isMultiOpt) {
+  const isMulti = (isMultiOpt !== undefined) ? !!isMultiOpt : laCheDoDaNgayDoiChieuCX5_();
+  const entries = layDanhSachEntrySXCX5_(dc);
+  const khoBao = Number(kho && kho.bao) || 0;
+  const khoCents = toKgCentsCX5_(kho && kho.kg);
+  const sxCents = entries.reduce((s, e) => s + toKgCentsCX5_(e.kg), 0);
+  const sxTong = sxCents / 100;
+  const sxBao = entries.reduce((s, e) => s + (e.bao && e.bao > 0 ? e.bao : 0), 0);
+  const thieuBao = isMulti && entries.some(e => !(e.bao && e.bao > 0));
+  const kgKhop = khoCents > 0 && sxCents > 0 && khoCents === sxCents;
+  const baoKhop = !isMulti || (!thieuBao && sxBao === khoBao);
+  const khop = kgKhop && baoKhop;
+
+  const byDate = {};
+  entries.forEach(e => {
+    const ds = e.dateStr || String(ngayCX5 || layNgayLocalCX5_()).trim();
+    if (!byDate[ds]) {
+      byDate[ds] = { dateStr: ds, bao: 0, kgCents: 0, kg: 0, missingBao: false, syncedAll: true, entries: [], unsyncedEntries: [] };
+    }
+    byDate[ds].kgCents += toKgCentsCX5_(e.kg);
+    byDate[ds].kg = byDate[ds].kgCents / 100;
+    if (e.bao && e.bao > 0) byDate[ds].bao += e.bao;
+    else byDate[ds].missingBao = true;
+    if (!e.daDongBo) {
+      byDate[ds].syncedAll = false;
+      byDate[ds].unsyncedEntries.push(e);
+    }
+    byDate[ds].entries.push(e);
+  });
+
+  const dayList = damBaoNgayDoiChieuCX5_();
+  const dayRows = [];
+  const added = new Set();
+  dayList.forEach(d => {
+    if (byDate[d]) { dayRows.push(byDate[d]); added.add(d); }
+  });
+  Object.keys(byDate).sort().forEach(d => {
+    if (!added.has(d)) dayRows.push(byDate[d]);
+  });
+
+  const unsyncedEntries = entries.filter(e => !e.daDongBo);
+  return {
+    entries,
+    khoBao,
+    khoCents,
+    khoKg: khoCents / 100,
+    sxCents,
+    sxTong,
+    sxBao,
+    thieuBao,
+    kgKhop,
+    baoKhop,
+    khop,
+    dayRows,
+    unsyncedEntries,
+    hasUnsynced: unsyncedEntries.length > 0
+  };
+}
 
 function laQCBaoKhoaDoiChieuCX5_(key, gomOpt) {
   const gom = gomOpt || tomTatCX5();
@@ -163,7 +364,8 @@ const expandedPalletKeysCX5 = new Set();
 const expandedCandDetailCX5 = new Set();
 const nguonGocCacheCX5 = {};
 const UNG_VIEN_CACHE_TTL_MS = 30000;
-const UNG_VIEN_PRELOAD_TTL_MS = 5 * 60 * 1000;
+const UNG_VIEN_PRELOAD_TTL_MS = 30 * 60 * 1000;
+const UNG_VIEN_PRELOAD_STALE_MS = 3 * 60 * 1000;
 const UNG_VIEN_PRELOAD_LS_KEY = "cx5_ungvien_preload_v1";
 let ungVienCacheCX5 = { key: "", data: null, fetchedAt: 0 };
 let ungVienPreloadCX5 = { dateStr: "", data: null, fetchedAt: 0, promise: null, supported: true };
@@ -565,7 +767,8 @@ function luuPhienDoDangCX5() {
   try {
     localStorage.setItem("cx5_phien_dodang", JSON.stringify({
       phienCX5, ngayCX5, loaiCX5, ghiChuCX5, capNhat: new Date().toISOString(),
-      idPhienHienTaiC5, seqCX5, doiChieuCX5, doiChieuMoKhoaCX5, dangKetThucCX5,
+      idPhienHienTaiC5, seqCX5, doiChieuCX5, doiChieuMoKhoaCX5,
+      doiChieuNgayListCX5, doiChieuNgayActiveCX5, dangKetThucCX5,
       luotDemCX5, luotHienTaiCX5, tongKgDataCX5, tongKetPhienCX5
     }));
   } catch (e) {
@@ -624,7 +827,7 @@ async function taiDanhSachQCX5(dateStr, forceRefresh) {
   const unlockTenEl = () => {
     if (tenEl) {
       tenEl.disabled = false;
-      tenEl.placeholder = "Tìm QC...";
+      tenEl.placeholder = "";
     }
   };
 
@@ -665,7 +868,7 @@ async function taiDanhSachQCX5(dateStr, forceRefresh) {
   // 3. Chỉ khi chưa có dữ liệu local (hoặc bấm forceRefresh), mới hiện loading chờ server
   if (typeof showLoading === "function") showLoading(true);
   if (tenEl) {
-    tenEl.placeholder = "Đang tải danh sách...";
+    tenEl.placeholder = "";
     tenEl.disabled = true;
   }
 
@@ -730,6 +933,9 @@ function resetTrangThaiUIPhienCX5_() {
   expandedChiTietCX5.clear();
   expandedPalletKeysCX5.clear();
   expandedCandDetailCX5.clear();
+  expandedDcKeysCX5.clear();
+  expandedDcFooterCX5 = false;
+  doiChieuNgayDangSuaCX5 = null;
   tokenUngVienCX5++;
   dangTaiUngVienCX5 = false;
   loiTaiUngVienCX5 = false;
@@ -788,6 +994,9 @@ function batDauPhienMoiCX5(ngayOpt, loaiOpt) {
   dangKetThucCX5 = false;
   doiChieuCX5 = {};
   doiChieuMoKhoaCX5 = {};
+  doiChieuNgayListCX5 = [ngayCX5];
+  doiChieuNgayActiveCX5 = ngayCX5;
+  doiChieuNgayDangSuaCX5 = null;
   luotDemCX5 = 0;
   luotHienTaiCX5 = null;
   tongKgDataCX5 = {};
@@ -836,6 +1045,9 @@ async function khoiPhucCX5(state) {
   seqCX5 = Number(state.seqCX5) || phienCX5.reduce((m, r) => Math.max(m, Number(r && r.seq) || 0), 0);
   doiChieuCX5 = state.doiChieuCX5 && typeof state.doiChieuCX5 === "object" ? state.doiChieuCX5 : {};
   doiChieuMoKhoaCX5 = state.doiChieuMoKhoaCX5 && typeof state.doiChieuMoKhoaCX5 === "object" ? state.doiChieuMoKhoaCX5 : {};
+  doiChieuNgayListCX5 = Array.isArray(state.doiChieuNgayListCX5) ? state.doiChieuNgayListCX5.slice() : [ngayCX5];
+  doiChieuNgayActiveCX5 = state.doiChieuNgayActiveCX5 || ngayCX5;
+  damBaoNgayDoiChieuCX5_();
   dangKetThucCX5 = !!state.dangKetThucCX5;
   luotDemCX5 = Number(state.luotDemCX5) || phienCX5.reduce((m, r) => Math.max(m, Number(r && r.luot) || 0), 0);
   luotHienTaiCX5 = state.luotHienTaiCX5 || null;
@@ -857,12 +1069,15 @@ async function khoiPhucCX5(state) {
   renderBangChiTietCX5();
   renderBangTongHopCX5();
 
+  // Preload ứng viên ngày cũ song song ngay lập tức (không chờ taiDanhSachQCX5 xong)
+  if (!isXuatCX5(loaiCX5)) {
+    preloadUngVienNgayCuCX5(ngayCX5, false);
+  }
+
   await taiDanhSachQCX5(ngayCX5, false);
   if (idPhienHienTaiC5 !== phienLucKhoiPhuc) return;
   if (isXuatCX5(loaiCX5)) {
     taiTonChuaXuatCX5(false).catch(() => {});
-  } else {
-    preloadUngVienNgayCuCX5(ngayCX5, false);
   }
 }
 
@@ -1976,7 +2191,8 @@ function themDongCX5() {
   const ten = tenEl ? tenEl.value.trim() : tenRaw;
   const vungEl = document.getElementById("cx5-vung");
   const vung = chuanHoaVungCX5_(vungEl ? vungEl.value : "X5");
-  const kg = parseKgInputCX5_(document.getElementById("cx5-kg").value);
+  const rawKgStr = document.getElementById("cx5-kg").value;
+  const kg = parseKgInputCX5_(rawKgStr);
   const baoEl = document.getElementById("cx5-bao");
   const baoRaw = baoEl ? String(baoEl.value || "").trim() : "1";
   let bao = baoRaw === "" ? 1 : parseInt(baoRaw, 10);
@@ -1998,66 +2214,70 @@ function themDongCX5() {
     }
   }
 
-  // Bắt buộc tạo lượt mới nếu lượt hiện tại đã đồng bộ Sheet/LSC5 (tránh tái sử dụng lotId cũ gây mất bao trên LSC5)
-  if (
-    isXuat ||
-    !luotHienTaiCX5 ||
-    laLuotDaDongBoCX5_(luotHienTaiCX5.id) ||
-    luotHienTaiCX5.msp !== msp ||
-    luotHienTaiCX5.ten !== ten ||
-    chuanHoaVungCX5_(luotHienTaiCX5.vung) !== vung
-  ) {
-    luotDemCX5 += 1;
-    luotHienTaiCX5 = { msp, ten, vung, id: luotDemCX5 };
-  }
+  const thucHienThemDong_ = () => {
+    // Bắt buộc tạo lượt mới nếu lượt hiện tại đã đồng bộ Sheet/LSC5 (tránh tái sử dụng lotId cũ gây mất bao trên LSC5)
+    if (
+      isXuat ||
+      !luotHienTaiCX5 ||
+      laLuotDaDongBoCX5_(luotHienTaiCX5.id) ||
+      luotHienTaiCX5.msp !== msp ||
+      luotHienTaiCX5.ten !== ten ||
+      chuanHoaVungCX5_(luotHienTaiCX5.vung) !== vung
+    ) {
+      luotDemCX5 += 1;
+      luotHienTaiCX5 = { msp, ten, vung, id: luotDemCX5 };
+    }
 
-  const autoMark = timMarkTuDongKhiThemCX5(msp, vung, bao, kgClean);
-  selectedKgCandidateCX5 = null;
-  closeDropdownKgCX5();
+    const autoMark = timMarkTuDongKhiThemCX5(msp, vung, bao, kgClean);
+    selectedKgCandidateCX5 = null;
+    closeDropdownKgCX5();
 
-  if (isXuat) {
-    // Phần Xuất: ghi nguyên số bao & số kg vào đúng 1 dòng duy nhất, không chia chi tiết từng bao
-    seqCX5 += 1;
-    phienCX5.push({
-      seq: seqCX5,
-      msp,
-      ten,
-      vung,
-      bao: bao,
-      kg: kgClean,
-      luot: luotHienTaiCX5.id,
-      lsc5Mark: autoMark || null,
-      thoiGian: new Date(),
-      daDongBo: false,
-      daDongBoLSC5: false
-    });
-  } else {
-    // Chia theo đơn vị nguyên 0.01 kg (cent) -> tuyệt đối không bao giờ sinh bao âm hoặc 0 kg
-    const totalCents = Math.round(kgClean * 100);
-    const baseCents = Math.floor(totalCents / bao);
-    const remCents = totalCents - baseCents * bao;
-    for (let i = 0; i < bao; i++) {
-      const bagKg = (baseCents + (i < remCents ? 1 : 0)) / 100;
+    if (isXuat) {
+      // Phần Xuất: ghi nguyên số bao & số kg vào đúng 1 dòng duy nhất, không chia chi tiết từng bao
       seqCX5 += 1;
       phienCX5.push({
-        seq: seqCX5, msp, ten, vung, bao: 1, kg: bagKg, luot: luotHienTaiCX5.id,
-        lsc5Mark: (i === 0 && autoMark) ? autoMark : null,
-        thoiGian: new Date(), daDongBo: false, daDongBoLSC5: false
+        seq: seqCX5,
+        msp,
+        ten,
+        vung,
+        bao: bao,
+        kg: kgClean,
+        luot: luotHienTaiCX5.id,
+        lsc5Mark: autoMark || null,
+        thoiGian: new Date(),
+        daDongBo: false,
+        daDongBoLSC5: false
       });
+    } else {
+      // Chia theo đơn vị nguyên 0.01 kg (cent) -> tuyệt đối không bao giờ sinh bao âm hoặc 0 kg
+      const totalCents = Math.round(kgClean * 100);
+      const baseCents = Math.floor(totalCents / bao);
+      const remCents = totalCents - baseCents * bao;
+      for (let i = 0; i < bao; i++) {
+        const bagKg = (baseCents + (i < remCents ? 1 : 0)) / 100;
+        seqCX5 += 1;
+        phienCX5.push({
+          seq: seqCX5, msp, ten, vung, bao: 1, kg: bagKg, luot: luotHienTaiCX5.id,
+          lsc5Mark: (i === 0 && autoMark) ? autoMark : null,
+          thoiGian: new Date(), daDongBo: false, daDongBoLSC5: false
+        });
+      }
     }
-  }
 
-  donCardTongKgMoCoiCX5_();
-  luuPhienDoDangCX5();
-  renderBangChiTietCX5();
-  renderBangTongHopCX5();
+    donCardTongKgMoCoiCX5_();
+    luuPhienDoDangCX5();
+    renderBangChiTietCX5();
+    renderBangTongHopCX5();
 
-  document.getElementById("cx5-kg").value = "";
-  if (baoEl) baoEl.value = "1";
-  document.getElementById("cx5-kg").focus();
-  if (isXuatCX5(loaiCX5)) {
-    hienGoiYKgCX5();
-  }
+    document.getElementById("cx5-kg").value = "";
+    if (baoEl) baoEl.value = "1";
+    document.getElementById("cx5-kg").focus();
+    if (isXuatCX5(loaiCX5)) {
+      hienGoiYKgCX5();
+    }
+  };
+
+  xacNhanThapPhanThu2CX5_(rawKgStr, document.getElementById("cx5-kg"), thucHienThemDong_);
 }
 
 function donCardTongKgMoCoiCX5_() {
@@ -2497,8 +2717,9 @@ function renderSuaLuotCX5() {
     }
 
     const dc = doiChieuCX5[key] || { ten: allRows[0].ten, sxEntries: [] };
-    const sxEntries = Array.isArray(dc.sxEntries) ? dc.sxEntries : [];
-    const sxTong = Math.round(sxEntries.reduce((s, v) => s + v, 0) * 10) / 10;
+    const sxStat = tomTatDoiChieuQCCX5_(key, { bao: allRows.reduce((s, r) => s + soBaoDongCX5_(r), 0), kg: allRows.reduce((s, r) => s + (Number(r.kg) || 0), 0) }, dc);
+    const sxEntries = sxStat.entries;
+    const sxTong = sxStat.sxTong;
 
     // Gom theo từng lượt giữ đúng thứ tự
     const luotMap = new Map();
@@ -2512,23 +2733,27 @@ function renderSuaLuotCX5() {
     }
 
     const tongBao = allRows.reduce((s, r) => s + soBaoDongCX5_(r), 0);
-    const tongKho = Math.round(allRows.reduce((s, r) => s + (Number(r.kg) || 0), 0) * 10) / 10;
-    const diff = Math.round((sxTong - tongKho) * 10) / 10;
-    const isMatch = Math.abs(diff) < 0.05 && tongKho > 0 && sxTong > 0;
+    const tongKhoCents = allRows.reduce((s, r) => s + toKgCentsCX5_(r.kg), 0);
+    const tongKho = tongKhoCents / 100;
+    const diffCents = sxStat.sxCents - tongKhoCents;
+    const isMatch = sxStat.khop;
 
     document.getElementById("cx5-sl-ten").textContent = allRows[0].ten;
     if (btnSuaQcHeader) btnSuaQcHeader.style.display = "none";
 
-    // Thanh tóm tắt Kho nhập vs Sản xuất + độ lệch
+    // Thanh tóm tắt Kho nhập vs Sản xuất + độ lệch (sai số = 0)
     if (summaryEl) {
       let deltaCls = "is-warn", deltaIcon = "ti-info-circle", deltaTxt = "SX chưa báo số liệu";
-      if (sxTong > 0) {
+      if (sxStat.sxCents > 0) {
         if (isMatch) {
           deltaCls = "is-ok"; deltaIcon = "ti-check";
           deltaTxt = "Khớp hoàn toàn với Sản xuất!";
+        } else if (sxStat.kgKhop && !sxStat.baoKhop) {
+          deltaCls = "is-diff"; deltaIcon = "ti-alert-triangle";
+          deltaTxt = "Khớp kg nhưng lệch số bao (SX " + sxStat.sxBao + " ≠ Kho " + tongBao + ")";
         } else {
           deltaCls = "is-diff"; deltaIcon = "ti-alert-triangle";
-          deltaTxt = "Lệch " + (diff > 0 ? "+" : "-") + Math.abs(diff).toFixed(1) + " kg · " + (diff > 0 ? "SX nhiều hơn Kho" : "Kho nhiều hơn SX");
+          deltaTxt = "Lệch " + (diffCents > 0 ? "+" : "-") + fmtKgExactCX5_(Math.abs(diffCents) / 100) + " kg · " + (diffCents > 0 ? "SX nhiều hơn Kho" : "Kho nhiều hơn SX");
         }
       }
       summaryEl.style.display = "block";
@@ -2536,12 +2761,12 @@ function renderSuaLuotCX5() {
         '<div class="cx5-dc-cmp-grid" style="margin-bottom:8px;">' +
           '<div class="cx5-dc-stat" style="padding:8px 10px;">' +
             '<div class="cx5-dc-stat-lbl">Kho nhập (' + thuTuLuot.length + ' lượt)</div>' +
-            '<div class="cx5-dc-stat-val" style="font-size:17px;">' + tongKho.toFixed(1) + ' <small>kg</small></div>' +
+            '<div class="cx5-dc-stat-val" style="font-size:17px;">' + fmtKgExactCX5_(tongKho) + ' <small>kg</small></div>' +
             '<div class="cx5-dc-stat-sub">' + tongBao + ' bao</div>' +
           '</div>' +
           '<div class="cx5-dc-stat" style="padding:8px 10px;">' +
             '<div class="cx5-dc-stat-lbl">Sản xuất</div>' +
-            '<div class="cx5-dc-stat-val is-sx" style="font-size:17px;">' + sxTong.toFixed(1) + ' <small>kg</small></div>' +
+            '<div class="cx5-dc-stat-val is-sx" style="font-size:17px;">' + fmtKgExactCX5_(sxTong) + ' <small>kg</small></div>' +
             '<div class="cx5-dc-stat-sub">' + (sxEntries.length > 0 ? (sxEntries.length + ' lần báo') : 'Chưa báo') + '</div>' +
           '</div>' +
         '</div>' +
@@ -2592,9 +2817,7 @@ function renderSuaLuotCX5() {
     if (themKgEl) {
       const luotTargetKhoa = laLuotDaDongBoCX5_(luotDangSuaCX5);
       themKgEl.disabled = luotTargetKhoa;
-      themKgEl.placeholder = luotTargetKhoa
-        ? ("Lượt " + luotDangSuaCX5 + " đã đồng bộ — tạo lượt mới để thêm")
-        : ("Thêm số kg vào Lượt " + luotDangSuaCX5 + "...");
+      themKgEl.placeholder = "";
     }
     if (footerEl) {
       footerEl.innerHTML = '<div class="row">' +
@@ -2619,7 +2842,7 @@ function renderSuaLuotCX5() {
   }
   if (themKgEl) {
     themKgEl.disabled = luotDaKhoa;
-    themKgEl.placeholder = luotDaKhoa ? "Lượt đã đồng bộ — tạo lượt mới để thêm" : "Thêm số kg...";
+    themKgEl.placeholder = "";
   }
   document.getElementById("cx5-sl-ten").textContent = first.ten;
 
@@ -2662,29 +2885,34 @@ function luuSuaLuotXuatCX5() {
   const baoEl = document.getElementById("cx5-sl-xuat-bao");
   const kgEl = document.getElementById("cx5-sl-xuat-kg");
   const bao = parseInt(baoEl ? baoEl.value : "1", 10);
-  const kg = parseKgInputCX5_(kgEl ? kgEl.value : "0");
+  const rawKgStr = kgEl ? kgEl.value : "0";
+  const kg = parseKgInputCX5_(rawKgStr);
   const kgClean = Math.round(kg * 100) / 100;
   if (isNaN(bao) || bao < 1 || bao > 500) { showCanhBaoCX5("Số bao phải từ 1 đến 500"); return; }
   if (!isFinite(kgClean) || kgClean <= 0) { showCanhBaoCX5("Nhập số kg hợp lệ"); return; }
   if (kgClean > CX5_KG_MAX) { showCanhBaoCX5("Số kg quá lớn (trên " + CX5_KG_MAX + "kg), kiểm tra lại"); return; }
 
-  const first = rows[0];
-  // Giữ đúng 1 dòng duy nhất cho lượt Xuất
-  const giuSeq = first.seq;
-  phienCX5 = phienCX5.filter(r => r.luot !== luotDangSuaCX5 || r.seq === giuSeq);
-  first.bao = bao;
-  first.kg = kgClean;
-  // Nếu sửa bao/kg lệch khỏi gợi ý đã chọn -> gỡ mark LSC5/CX1 (chuyển thành nhập tay, không tự khớp lô khác)
-  if (first.lsc5Mark && (Number(first.lsc5Mark.bao) !== bao || Math.abs(Number(first.lsc5Mark.kg) - kgClean) >= 0.05)) {
-    first.lsc5Mark = null;
-  }
+  const thucHienLuuXuat_ = () => {
+    const first = rows[0];
+    // Giữ đúng 1 dòng duy nhất cho lượt Xuất
+    const giuSeq = first.seq;
+    phienCX5 = phienCX5.filter(r => r.luot !== luotDangSuaCX5 || r.seq === giuSeq);
+    first.bao = bao;
+    first.kg = kgClean;
+    // Nếu sửa bao/kg lệch khỏi gợi ý đã chọn -> gỡ mark LSC5/CX1 (chuyển thành nhập tay, không tự khớp lô khác)
+    if (first.lsc5Mark && (Number(first.lsc5Mark.bao) !== bao || Math.abs(Number(first.lsc5Mark.kg) - kgClean) >= 0.05)) {
+      first.lsc5Mark = null;
+    }
 
-  luuPhienDoDangCX5();
-  renderBangChiTietCX5();
-  renderBangTongHopCX5();
-  capNhatDropdownKgNeuDangMoCX5_();
-  dongSuaLuotCX5();
-  showCanhBaoCX5("Đã cập nhật " + bao + " bao — " + kgClean + " kg", "success");
+    luuPhienDoDangCX5();
+    renderBangChiTietCX5();
+    renderBangTongHopCX5();
+    capNhatDropdownKgNeuDangMoCX5_();
+    dongSuaLuotCX5();
+    showCanhBaoCX5("Đã cập nhật " + bao + " bao — " + fmtKgExactCX5_(kgClean) + " kg", "success");
+  };
+
+  xacNhanThapPhanThu2CX5_(rawKgStr, kgEl, thucHienLuuXuat_);
 }
 window.luuSuaLuotXuatCX5 = luuSuaLuotXuatCX5;
 
@@ -2712,26 +2940,31 @@ function themKgVaoLuotCX5() {
     return;
   }
   const input = document.getElementById("cx5-sl-them-kg");
-  const kg = parseKgInputCX5_(input ? input.value : "");
+  const rawKgStr = input ? input.value : "";
+  const kg = parseKgInputCX5_(rawKgStr);
   const kgClean = Math.round(kg * 100) / 100;
   if (!isFinite(kgClean) || kgClean <= 0) { showCanhBaoCX5("Nhập số kg hợp lệ"); return; }
   if (kgClean > CX5_KG_MAX) { showCanhBaoCX5("Số kg quá lớn (trên " + CX5_KG_MAX + "kg), kiểm tra lại"); return; }
 
-  const first = rows[0];
-  seqCX5 += 1;
-  phienCX5.push({ seq: seqCX5, msp: first.msp, ten: first.ten, vung: chuanHoaVungCX5_(first.vung), bao: 1, kg: kgClean, luot: luotDangSuaCX5, thoiGian: new Date(), daDongBo: false, daDongBoLSC5: false });
-  collapsedSuaLuotIdsCX5.delete(luotDangSuaCX5);
-  donCardTongKgMoCoiCX5_();
-  luuPhienDoDangCX5();
-  renderBangChiTietCX5();
-  renderBangTongHopCX5();
-  capNhatDoiChieuNeuDangMoCX5_();
-  renderSuaLuotCX5();
+  const thucHienThemKgLuot_ = () => {
+    const first = rows[0];
+    seqCX5 += 1;
+    phienCX5.push({ seq: seqCX5, msp: first.msp, ten: first.ten, vung: chuanHoaVungCX5_(first.vung), bao: 1, kg: kgClean, luot: luotDangSuaCX5, thoiGian: new Date(), daDongBo: false, daDongBoLSC5: false });
+    collapsedSuaLuotIdsCX5.delete(luotDangSuaCX5);
+    donCardTongKgMoCoiCX5_();
+    luuPhienDoDangCX5();
+    renderBangChiTietCX5();
+    renderBangTongHopCX5();
+    capNhatDoiChieuNeuDangMoCX5_();
+    renderSuaLuotCX5();
 
-  if (input) {
-    input.value = "";
-    input.focus();
-  }
+    if (input) {
+      input.value = "";
+      input.focus();
+    }
+  };
+
+  xacNhanThapPhanThu2CX5_(rawKgStr, input, thucHienThemKgLuot_);
 }
 
 function tomTatCX5() {
@@ -2888,11 +3121,21 @@ function moDoiChieuCX5() {
   if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
   document.getElementById("cx5-nhap").style.display = "none";
   document.getElementById("cx5-doichieu").style.display = "block";
-  document.getElementById("cx5-sx-ten").value = "";
-  document.getElementById("cx5-sx-msp").value = "";
-  document.getElementById("cx5-sx-kg").value = "";
+  const sxTenEl = document.getElementById("cx5-sx-ten");
+  const sxMspEl = document.getElementById("cx5-sx-msp");
+  const sxBaoEl = document.getElementById("cx5-sx-bao");
+  const sxKgEl = document.getElementById("cx5-sx-kg");
+  if (sxTenEl) sxTenEl.value = "";
+  if (sxMspEl) sxMspEl.value = "";
+  if (sxBaoEl) sxBaoEl.value = "";
+  if (sxKgEl) sxKgEl.value = "";
+  damBaoNgayDoiChieuCX5_();
   capNhatDongPendingCX5();
+  renderThanhNgayDoiChieuCX5_();
   renderDoiChieuCX5();
+  if (ngayCX5 && !isXuatCX5(loaiCX5)) {
+    preloadUngVienNgayCuCX5(ngayCX5, false);
+  }
 }
 
 let filteredSXCX5 = [];
@@ -2946,21 +3189,218 @@ function closeDropdownSXCX5() {
   if (el) { el.classList.remove("open"); el.innerHTML = ""; }
 }
 
+function renderThanhNgayDoiChieuCX5_() {
+  const wrap = document.getElementById("cx5-dc-days-wrap");
+  const dayList = damBaoNgayDoiChieuCX5_();
+  const isMulti = dayList.length > 1;
+  const activeDate = doiChieuNgayActiveCX5;
+
+  if (wrap) {
+    const chipsHtml = dayList.map((d, idx) => {
+      const isAct = d === activeDate;
+      const isExtra = idx > 0;
+      const safeD = escHtmlCX5(d);
+      return '<div class="cx5-dc-day-chip' + (isAct ? ' active' : '') + '" onclick="chonNgayDoiChieuCX5(\'' + safeD + '\')">' +
+        '<span>' + escHtmlCX5(fmtNgayNganCX5_(d, true)) + '</span>' +
+        (isExtra ? '<button type="button" class="cx5-dc-day-btn-icon" onclick="moSuaNgayPhuDoiChieuCX5(\'' + safeD + '\', event)" title="Đổi ngày" aria-label="Đổi ngày"><i class="ti ti-calendar"></i></button>' : '') +
+        (isExtra ? '<button type="button" class="cx5-dc-day-btn-del" onclick="xoaNgayPhuDoiChieuCX5(\'' + safeD + '\', event)" title="Gỡ ngày" aria-label="Gỡ ngày"><i class="ti ti-x"></i></button>' : '') +
+      '</div>';
+    }).join("") +
+    '<button type="button" class="cx5-dc-day-chip cx5-dc-day-chip--add" data-vk-keep onclick="themNgayDoiChieuCX5()"><i class="ti ti-plus"></i> Thêm ngày</button>';
+
+    const editorHtml = doiChieuNgayDangSuaCX5
+      ? '<div class="cx5-dc-day-editor">' +
+          '<input type="date" id="cx5-dc-edit-day-input" value="' + escHtmlCX5(doiChieuNgayDangSuaCX5) + '">' +
+          '<button type="button" class="kq-btn kq-btn--primary kq-btn--sm" onclick="xacNhanSuaNgayPhuDoiChieuCX5()">Đổi</button>' +
+          '<button type="button" class="kq-btn kq-btn--new kq-btn--sm" onclick="huySuaNgayPhuDoiChieuCX5()">Hủy</button>' +
+        '</div>'
+      : '';
+
+    wrap.innerHTML = '<div class="cx5-dc-days-bar">' + chipsHtml + '</div>' + editorHtml;
+  }
+
+  const baoCol = document.getElementById("cx5-sx-bao-col");
+  const btnInline = document.getElementById("cx5-sx-btn-add-inline");
+  const btnMulti = document.getElementById("cx5-sx-btn-add-multi");
+  const activeLbl = document.getElementById("cx5-sx-active-day-lbl");
+  if (baoCol) baoCol.style.display = isMulti ? "block" : "none";
+  if (btnInline) btnInline.style.display = isMulti ? "none" : "";
+  if (btnMulti) {
+    btnMulti.style.display = isMulti ? "" : "none";
+    if (isMulti) {
+      btnMulti.innerHTML = '<i class="ti ti-plus"></i> Thêm vào ngày ' + escHtmlCX5(fmtNgayNganCX5_(activeDate, true));
+    }
+  }
+  if (activeLbl) activeLbl.textContent = isMulti ? ("· " + fmtNgayNganCX5_(activeDate, true)) : "";
+}
+
+function chonNgayDoiChieuCX5(dateStr) {
+  damBaoNgayDoiChieuCX5_();
+  if (!doiChieuNgayListCX5.includes(dateStr)) return;
+  doiChieuNgayActiveCX5 = dateStr;
+  renderThanhNgayDoiChieuCX5_();
+  luuPhienDoDangCX5();
+  const tenEl = document.getElementById("cx5-sx-ten");
+  if (tenEl) tenEl.focus();
+}
+window.chonNgayDoiChieuCX5 = chonNgayDoiChieuCX5;
+
+function themNgayDoiChieuCX5() {
+  damBaoNgayDoiChieuCX5_();
+  let candidate = nextDateStrCX5_(doiChieuNgayListCX5[doiChieuNgayListCX5.length - 1]);
+  let guard = 0;
+  while (doiChieuNgayListCX5.includes(candidate) && guard < 366) {
+    candidate = nextDateStrCX5_(candidate);
+    guard++;
+  }
+  doiChieuNgayListCX5.push(candidate);
+  doiChieuNgayActiveCX5 = candidate;
+  doiChieuNgayDangSuaCX5 = null;
+  renderThanhNgayDoiChieuCX5_();
+  renderDoiChieuCX5();
+  luuPhienDoDangCX5();
+  showCanhBaoCX5("Đã thêm ngày " + fmtNgayNganCX5_(candidate, true), "success");
+  const tenEl = document.getElementById("cx5-sx-ten");
+  if (tenEl) tenEl.focus();
+}
+window.themNgayDoiChieuCX5 = themNgayDoiChieuCX5;
+
+function moSuaNgayPhuDoiChieuCX5(dateStr, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
+  doiChieuNgayDangSuaCX5 = dateStr;
+  renderThanhNgayDoiChieuCX5_();
+  const inp = document.getElementById("cx5-dc-edit-day-input");
+  if (inp) inp.focus();
+}
+window.moSuaNgayPhuDoiChieuCX5 = moSuaNgayPhuDoiChieuCX5;
+
+function huySuaNgayPhuDoiChieuCX5() {
+  doiChieuNgayDangSuaCX5 = null;
+  renderThanhNgayDoiChieuCX5_();
+}
+window.huySuaNgayPhuDoiChieuCX5 = huySuaNgayPhuDoiChieuCX5;
+
+function xacNhanSuaNgayPhuDoiChieuCX5() {
+  const oldDay = doiChieuNgayDangSuaCX5;
+  const inp = document.getElementById("cx5-dc-edit-day-input");
+  const newDay = inp ? String(inp.value || "").trim() : "";
+  if (!oldDay || !/^\d{4}-\d{2}-\d{2}$/.test(newDay)) return;
+  if (newDay !== oldDay && doiChieuNgayListCX5.includes(newDay)) {
+    showCanhBaoCX5("Ngày " + fmtNgayNganCX5_(newDay, false) + " đã có trong danh sách!");
+    return;
+  }
+  const hasSynced = Object.keys(doiChieuCX5).some(k =>
+    layDanhSachEntrySXCX5_(doiChieuCX5[k]).some(e => e.dateStr === oldDay && e.daDongBo)
+  );
+  if (hasSynced) {
+    showCanhBaoCX5("Ngày " + fmtNgayNganCX5_(oldDay, false) + " đã có dòng đồng bộ lên Sheet, không thể đổi ngày!", "warning");
+    return;
+  }
+  doiChieuNgayListCX5 = doiChieuNgayListCX5.map(d => (d === oldDay ? newDay : d));
+  if (doiChieuNgayActiveCX5 === oldDay) doiChieuNgayActiveCX5 = newDay;
+  Object.keys(doiChieuCX5).forEach(k => {
+    const arr = damBaoEntryObjListSXCX5_(k);
+    arr.forEach(e => { if (e.dateStr === oldDay) e.dateStr = newDay; });
+  });
+  doiChieuNgayDangSuaCX5 = null;
+  luuPhienDoDangCX5();
+  renderThanhNgayDoiChieuCX5_();
+  renderDoiChieuCX5();
+  showCanhBaoCX5("Đã đổi ngày " + fmtNgayNganCX5_(oldDay, false) + " → " + fmtNgayNganCX5_(newDay, true), "success");
+}
+window.xacNhanSuaNgayPhuDoiChieuCX5 = xacNhanSuaNgayPhuDoiChieuCX5;
+
+function xoaNgayPhuDoiChieuCX5(dateStr, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  damBaoNgayDoiChieuCX5_();
+  if (doiChieuNgayListCX5.length <= 1 || dateStr === doiChieuNgayListCX5[0]) return;
+  const hasData = Object.keys(doiChieuCX5).some(k =>
+    layDanhSachEntrySXCX5_(doiChieuCX5[k]).some(e => e.dateStr === dateStr)
+  );
+  if (hasData) {
+    showCanhBaoCX5("Ngày " + fmtNgayNganCX5_(dateStr, false) + " đang có dữ liệu SX — xóa hết số của ngày đó trước khi gỡ!", "warning");
+    return;
+  }
+  doiChieuNgayListCX5 = doiChieuNgayListCX5.filter(d => d !== dateStr);
+  if (doiChieuNgayActiveCX5 === dateStr) doiChieuNgayActiveCX5 = doiChieuNgayListCX5[0];
+  if (doiChieuNgayDangSuaCX5 === dateStr) doiChieuNgayDangSuaCX5 = null;
+  luuPhienDoDangCX5();
+  renderThanhNgayDoiChieuCX5_();
+  renderDoiChieuCX5();
+}
+window.xoaNgayPhuDoiChieuCX5 = xoaNgayPhuDoiChieuCX5;
+
+function toggleDcRowSplitCX5ByB64(keyB64, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  const realKey = giaiMaKeyB64CX5_(keyB64);
+  if (expandedDcKeysCX5.has(realKey)) expandedDcKeysCX5.delete(realKey);
+  else expandedDcKeysCX5.add(realKey);
+  renderDoiChieuCX5();
+}
+window.toggleDcRowSplitCX5ByB64 = toggleDcRowSplitCX5ByB64;
+
+function toggleDcFooterSplitCX5() {
+  if (!laCheDoDaNgayDoiChieuCX5_()) return;
+  expandedDcFooterCX5 = !expandedDcFooterCX5;
+  renderDoiChieuCX5();
+}
+window.toggleDcFooterSplitCX5 = toggleDcFooterSplitCX5;
+
+function renderDcSplitBoxHtmlCX5_(dayRows) {
+  const firstDay = damBaoNgayDoiChieuCX5_()[0];
+  return '<div class="cx5-dc-split-box">' +
+    dayRows.map(dr => {
+      const cls = (dr.dateStr === firstDay) ? "cx5-dc-split-row" : "cx5-dc-split-row is-day2";
+      const baoTxt = dr.missingBao ? '<span style="color:var(--danger)">—</span>' : String(dr.bao);
+      const syncTick = dr.syncedAll ? ' <span style="color:var(--success)">✓</span>' : '';
+      return '<div class="' + cls + '">' +
+        '<span style="font-weight:700;">' + escHtmlCX5(fmtNgayNganCX5_(dr.dateStr, false)) + '</span>' +
+        '<span style="text-align:right;font-weight:700;">' + baoTxt + '</span>' +
+        '<span style="text-align:right;font-weight:800;">' + fmtKgExactCX5_(dr.kg) + syncTick + '</span>' +
+      '</div>';
+    }).join("") +
+  '</div>';
+}
+
 function chonQCSXCX5(item) {
   document.getElementById("cx5-sx-ten").value = item.ten;
   document.getElementById("cx5-sx-msp").value = item.msp;
   if (typeof tkGhiNhanTanSuat === "function") tkGhiNhanTanSuat(item.ten);
   closeDropdownSXCX5();
-  document.getElementById("cx5-sx-kg").focus();
+  const nextEl = laCheDoDaNgayDoiChieuCX5_()
+    ? (document.getElementById("cx5-sx-bao") || document.getElementById("cx5-sx-kg"))
+    : document.getElementById("cx5-sx-kg");
+  if (nextEl) {
+    nextEl.focus();
+    if (window.VirtualKeyboard && typeof window.VirtualKeyboard.open === "function") {
+      try { window.VirtualKeyboard.open(nextEl, laCheDoDaNgayDoiChieuCX5_() && nextEl.id === "cx5-sx-bao" ? "integer" : "decimal"); } catch (e) {}
+    }
+  }
 }
 
 function themDongSXCX5() {
   let msp = String(document.getElementById("cx5-sx-msp").value || "").trim();
   let ten = document.getElementById("cx5-sx-ten").value.trim();
-  const kg = parseKgInputCX5_(document.getElementById("cx5-sx-kg").value);
+  const baoEl = document.getElementById("cx5-sx-bao");
+  const kgEl = document.getElementById("cx5-sx-kg");
+  const isMulti = laCheDoDaNgayDoiChieuCX5_();
+  let baoVal = null;
+  if (isMulti) {
+    const bRaw = baoEl ? String(baoEl.value || "").trim() : "";
+    const bNum = parseInt(bRaw, 10);
+    if (!bRaw || isNaN(bNum) || bNum < 1 || bNum > 500) {
+      showCanhBaoCX5("Nhập số bao hợp lệ (1–500) cho ngày " + fmtNgayNganCX5_(doiChieuNgayActiveCX5, false));
+      if (baoEl) baoEl.focus();
+      return;
+    }
+    baoVal = bNum;
+  }
+  const rawKgStr = kgEl ? kgEl.value : "";
+  const kg = parseKgInputCX5_(rawKgStr);
   const kgClean = Math.round(kg * 100) / 100;
   if (!ten) { showCanhBaoCX5("Chưa chọn quy cách SX hợp lệ"); return; }
-  if (!isFinite(kgClean) || kgClean <= 0) { showCanhBaoCX5("Nhập số kg SX hợp lệ"); return; }
+  if (!isFinite(kgClean) || kgClean <= 0) { showCanhBaoCX5("Nhập số kg SX hợp lệ"); if (kgEl) kgEl.focus(); return; }
   if (kgClean > CX5_KG_MAX) { showCanhBaoCX5("Số kg quá lớn (trên " + CX5_KG_MAX + "kg), kiểm tra lại"); return; }
 
   // Tự động tra MSP & tên chuẩn nếu người dùng gõ tay không bấm dropdown (tránh tách đôi dòng NO_MSP|...)
@@ -2985,18 +3425,35 @@ function themDongSXCX5() {
     showCanhBaoCX5("Quy cách này đã đồng bộ & khóa đối chiếu. Bấm vào dòng QC để chọn 'Mở khóa chỉnh sửa' nếu cần bổ sung.", "warning");
     return;
   }
-  if (!doiChieuCX5[key]) {
-    doiChieuCX5[key] = { msp: msp || "NO_MSP", ten: ten, sxEntries: [] };
-  }
-  if (!Array.isArray(doiChieuCX5[key].sxEntries)) doiChieuCX5[key].sxEntries = [];
-  doiChieuCX5[key].sxEntries.push(kgClean);
-  luuPhienDoDangCX5();
-  renderDoiChieuCX5();
 
-  document.getElementById("cx5-sx-kg").value = "";
-  document.getElementById("cx5-sx-ten").value = "";
-  document.getElementById("cx5-sx-msp").value = "";
-  document.getElementById("cx5-sx-ten").focus();
+  const thucHienThemSX_ = () => {
+    damBaoNgayDoiChieuCX5_();
+    if (!doiChieuCX5[key]) {
+      doiChieuCX5[key] = { msp: msp || "NO_MSP", ten: ten, sxEntries: [] };
+    }
+    const list = damBaoEntryObjListSXCX5_(key);
+    list.push({
+      id: "sx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      dateStr: doiChieuNgayActiveCX5 || ngayCX5 || layNgayLocalCX5_(),
+      bao: isMulti ? baoVal : null,
+      kg: kgClean,
+      daDongBo: false
+    });
+    if (isMulti) expandedDcKeysCX5.add(key);
+    luuPhienDoDangCX5();
+    renderDoiChieuCX5();
+
+    if (baoEl) baoEl.value = "";
+    if (kgEl) kgEl.value = "";
+    document.getElementById("cx5-sx-ten").value = "";
+    document.getElementById("cx5-sx-msp").value = "";
+    document.getElementById("cx5-sx-ten").focus();
+    if (window.VirtualKeyboard && typeof window.VirtualKeyboard.open === "function") {
+      try { window.VirtualKeyboard.open(document.getElementById("cx5-sx-ten"), "qc"); } catch (e) {}
+    }
+  };
+
+  xacNhanThapPhanThu2CX5_(rawKgStr, kgEl, thucHienThemSX_);
 }
 
 function themSoSXCX5(key, inputEl) {
@@ -3004,19 +3461,30 @@ function themSoSXCX5(key, inputEl) {
     showCanhBaoCX5("Quy cách này đã đồng bộ và khóa chỉnh sửa", "warning");
     return;
   }
-  const val = parseKgInputCX5_(inputEl ? inputEl.value : "");
+  const rawKgStr = inputEl ? inputEl.value : "";
+  const val = parseKgInputCX5_(rawKgStr);
   const valClean = Math.round(val * 100) / 100;
   if (!isFinite(valClean) || valClean <= 0) return;
   if (valClean > CX5_KG_MAX) { showCanhBaoCX5("Số kg quá lớn (trên " + CX5_KG_MAX + "kg), kiểm tra lại"); return; }
-  if (!doiChieuCX5[key]) {
-    const parts = String(key || "").split("|");
-    doiChieuCX5[key] = { msp: parts[0] || "", ten: parts.slice(1).join("|") || key, sxEntries: [] };
-  }
-  if (!Array.isArray(doiChieuCX5[key].sxEntries)) doiChieuCX5[key].sxEntries = [];
-  doiChieuCX5[key].sxEntries.push(valClean);
-  if (inputEl) inputEl.value = "";
-  luuPhienDoDangCX5();
-  renderDoiChieuCX5();
+  const thucHien_ = () => {
+    damBaoNgayDoiChieuCX5_();
+    if (!doiChieuCX5[key]) {
+      const parts = String(key || "").split("|");
+      doiChieuCX5[key] = { msp: parts[0] || "", ten: parts.slice(1).join("|") || key, sxEntries: [] };
+    }
+    const list = damBaoEntryObjListSXCX5_(key);
+    list.push({
+      id: "sx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      dateStr: doiChieuNgayActiveCX5 || ngayCX5 || layNgayLocalCX5_(),
+      bao: null,
+      kg: valClean,
+      daDongBo: false
+    });
+    if (inputEl) inputEl.value = "";
+    luuPhienDoDangCX5();
+    renderDoiChieuCX5();
+  };
+  xacNhanThapPhanThu2CX5_(rawKgStr, inputEl, thucHien_);
 }
 
 function xoaSoSXCX5(key, idx) {
@@ -3025,13 +3493,19 @@ function xoaSoSXCX5(key, idx) {
     return;
   }
   if (!doiChieuCX5[key] || !Array.isArray(doiChieuCX5[key].sxEntries)) return;
-  doiChieuCX5[key].sxEntries.splice(idx, 1);
+  const list = damBaoEntryObjListSXCX5_(key);
+  if (list[idx] && list[idx].daDongBo) {
+    showCanhBaoCX5("Mục này đã đồng bộ lên Sheet, không thể xóa!", "warning");
+    return;
+  }
+  list.splice(idx, 1);
   // Nếu xóa sạch số SX và bên Kho cũng = 0 -> dọn luôn entry tránh dòng ma 0.0 | 0.0
   const gom = tomTatCX5();
   const khoBao = (gom[key] && gom[key].bao) || 0;
-  if (doiChieuCX5[key].sxEntries.length === 0 && khoBao === 0) {
+  if (list.length === 0 && khoBao === 0) {
     delete doiChieuCX5[key];
     delete doiChieuMoKhoaCX5[key];
+    expandedDcKeysCX5.delete(key);
   }
   luuPhienDoDangCX5();
   renderDoiChieuCX5();
@@ -3085,6 +3559,8 @@ function moSuaLuotKhoDoiChieuCX5(key) {
 window.moSuaLuotKhoDoiChieuCX5 = moSuaLuotKhoDoiChieuCX5;
 
 function renderDoiChieuCX5() {
+  renderThanhNgayDoiChieuCX5_();
+  const isMulti = laCheDoDaNgayDoiChieuCX5_();
   const gom = tomTatCX5();
   const allKeys = Array.from(new Set([...Object.keys(gom), ...Object.keys(doiChieuCX5)]));
 
@@ -3099,11 +3575,13 @@ function renderDoiChieuCX5() {
     const rawDc = doiChieuCX5[key];
     const tenFallback = (kho && kho.ten) || String(key || "").split("|").slice(1).join("|") || key;
     const dc = rawDc || { msp: (kho && kho.msp) || "", ten: tenFallback, sxEntries: [] };
-    const sxList = Array.isArray(dc.sxEntries) ? dc.sxEntries : [];
-    const sxTong = round1CX5_(sxList.reduce((s, v) => s + (Number(v) || 0), 0));
-    const khoKgNorm = round1CX5_(kho.kg);
-    const khop = laKhopDoiChieuCX5_(khoKgNorm, sxTong);
-    const conDeDongBo = (kho.bao - (kho.baoDaDongBo || 0)) > 0;
+    const stat = tomTatDoiChieuQCCX5_(key, kho, dc, isMulti);
+    const sxTong = stat.sxTong;
+    const khoKgNorm = stat.khoKg;
+    const khop = stat.khop;
+    const conDeDongBo = isMulti
+      ? (kho.bao > 0 && stat.hasUnsynced && ((kho.bao - (kho.baoDaDongBo || 0)) > 0))
+      : ((kho.bao - (kho.baoDaDongBo || 0)) > 0);
 
     if (khop && conDeDongBo) coTheDongBo = true;
     if ((kho.baoDaDongBo || 0) > 0) coDaDongBoGi = true;
@@ -3115,7 +3593,7 @@ function renderDoiChieuCX5() {
     else if (khop) { loaiTrangThai = "KHOP"; countKhop++; }
     else { loaiTrangThai = "LECH"; countLech++; }
 
-    return { key, kho, dc, sxTong, khoKgNorm, khop, conDeDongBo, loaiTrangThai };
+    return { key, kho, dc, stat, sxTong, khoKgNorm, khop, conDeDongBo, loaiTrangThai };
   });
 
   // Cập nhật số đếm trên các Tab Filter
@@ -3129,59 +3607,115 @@ function renderDoiChieuCX5() {
     return it.loaiTrangThai === cx5DoiChieuFilter;
   });
 
+  const getIconHtml_ = (it) => {
+    if (it.loaiTrangThai === "KHOP") {
+      return !it.conDeDongBo
+        ? '<i class="ti ti-checks" style="color:var(--success);font-size:17px;" title="Đã đồng bộ"></i>'
+        : '<i class="ti ti-check" style="color:var(--success);font-size:17px;" title="Khớp"></i>';
+    }
+    if (it.loaiTrangThai === "LECH") return '<i class="ti ti-alert-triangle" style="color:var(--danger);font-size:17px;" title="Lệch"></i>';
+    if (it.loaiTrangThai === "KHO_ONLY") return '<i class="ti ti-box" style="color:#3b82f6;font-size:17px;" title="Kho chưa có SX"></i>';
+    if (it.loaiTrangThai === "SX_ONLY") return '<i class="ti ti-building-factory-2" style="color:#a855f7;font-size:17px;" title="SX chưa có Kho"></i>';
+    return '—';
+  };
+
   let html = "";
   if (filteredItems.length === 0) {
     html += '<div style="text-align:center;color:var(--cream-soft);padding:16px 0">Không có quy cách nào trong mục này</div>';
-  } else {
+  } else if (!isMulti) {
     html += '<div class="kq-card-wrap"><div class="cx5-scroll" style="max-height: 380px;"><table class="cx5-kq-table cx5-dc-table">' +
       '<thead><tr><th>QC</th><th style="text-align:right;">Kho</th><th style="text-align:right;">SX</th><th style="text-align:center;">Loại</th></tr></thead><tbody>';
     html += filteredItems.map(it => {
-      const { key, kho, dc, sxTong, khoKgNorm, khop, conDeDongBo, loaiTrangThai } = it;
+      const { key, kho, dc, sxTong, khoKgNorm } = it;
       const ten = escHtmlCX5(dc.ten || kho.ten);
-
-      let iconHtml;
-      if (loaiTrangThai === "KHOP") {
-        if (!conDeDongBo) {
-          iconHtml = '<i class="ti ti-checks" style="color:var(--success);font-size:17px;" title="Đã đồng bộ"></i>';
-        } else {
-          iconHtml = '<i class="ti ti-check" style="color:var(--success);font-size:17px;" title="Khớp"></i>';
-        }
-      } else if (loaiTrangThai === "LECH") {
-        iconHtml = '<i class="ti ti-alert-triangle" style="color:var(--danger);font-size:17px;" title="Lệch"></i>';
-      } else if (loaiTrangThai === "KHO_ONLY") {
-        iconHtml = '<i class="ti ti-box" style="color:#3b82f6;font-size:17px;" title="Kho chưa có SX"></i>';
-      } else if (loaiTrangThai === "SX_ONLY") {
-        iconHtml = '<i class="ti ti-building-factory-2" style="color:#a855f7;font-size:17px;" title="SX chưa có Kho"></i>';
-      } else {
-        iconHtml = '—';
-      }
-
       const keyB64 = btoa(encodeURIComponent(key));
       return '<tr class="cx5-dc-row" onclick="moDcChiTietCX5ByB64(\'' + keyB64 + '\')">' +
         '<td>' + ten + '</td>' +
-        '<td style="text-align:right;">' + khoKgNorm.toFixed(1) + '</td>' +
-        '<td style="text-align:right;">' + sxTong.toFixed(1) + '</td>' +
-        '<td style="text-align:center">' + iconHtml + '</td>' +
+        '<td style="text-align:right;">' + fmtKgExactCX5_(khoKgNorm) + '</td>' +
+        '<td style="text-align:right;">' + fmtKgExactCX5_(sxTong) + '</td>' +
+        '<td style="text-align:center">' + getIconHtml_(it) + '</td>' +
         '</tr>';
     }).join("");
-    
-    let sumKho = 0;
-    let sumSx = 0;
-    filteredItems.forEach(it => {
-      sumKho += it.khoKgNorm;
-      sumSx += it.sxTong;
-    });
 
-    let tfootHtml = '<tfoot>' +
+    const sumKhoCents = filteredItems.reduce((s, it) => s + it.stat.khoCents, 0);
+    const sumSxCents = filteredItems.reduce((s, it) => s + it.stat.sxCents, 0);
+    html += '</tbody><tfoot>' +
       '<tr>' +
       '<td style="font-weight:700;">TỔNG</td>' +
-      '<td style="text-align:right;font-weight:800;font-family:var(--font-mono);color:var(--success);">' + sumKho.toFixed(1) + '</td>' +
-      '<td style="text-align:right;font-weight:800;font-family:var(--font-mono);color:var(--brass);">' + sumSx.toFixed(1) + '</td>' +
+      '<td style="text-align:right;font-weight:800;font-family:var(--font-mono);color:var(--success);">' + fmtKgExactCX5_(sumKhoCents / 100) + '</td>' +
+      '<td style="text-align:right;font-weight:800;font-family:var(--font-mono);color:var(--brass);">' + fmtKgExactCX5_(sumSxCents / 100) + '</td>' +
       '<td></td>' +
       '</tr>' +
-      '</tfoot>';
+      '</tfoot></table></div></div>';
+  } else {
+    const rowsHtml = filteredItems.map(it => {
+      const { key, kho, dc, stat } = it;
+      const ten = escHtmlCX5(dc.ten || kho.ten);
+      const keyB64 = btoa(encodeURIComponent(key));
+      const hasSplit = stat.dayRows.length > 0;
+      const isOpen = hasSplit && expandedDcKeysCX5.has(key);
+      const baoDiffWarn = stat.sxCents > 0 && !stat.baoKhop;
+      const warnSub = baoDiffWarn
+        ? '<div style="font-size:11.5px;font-weight:700;color:var(--danger);">Lệch bao (' + stat.sxBao + '/' + stat.khoBao + ')</div>'
+        : '';
+      const chevBtn = hasSplit
+        ? '<button type="button" class="cx5-dc-acc-chev" onclick="toggleDcRowSplitCX5ByB64(\'' + keyB64 + '\', event)" aria-label="Xem tách ngày"><i class="ti ti-chevron-down' + (isOpen ? ' open' : '') + '"></i></button>'
+        : '<span style="width:30px;flex-shrink:0;"></span>';
 
-    html += '</tbody>' + tfootHtml + '</table></div></div>';
+      return '<div class="cx5-dc-acc-group">' +
+        '<div class="cx5-dc-acc-row" onclick="moDcChiTietCX5ByB64(\'' + keyB64 + '\')">' +
+          '<div style="flex:1.5;min-width:0;text-align:left;font-family:var(--font-sans);">' +
+            '<div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + ten + '</div>' +
+            warnSub +
+          '</div>' +
+          '<div style="flex:0.85;text-align:right;font-weight:600;">' + fmtKgExactCX5_(stat.khoKg) + '</div>' +
+          '<div style="flex:0.85;text-align:right;font-weight:600;">' + fmtKgExactCX5_(stat.sxTong) + '</div>' +
+          '<div style="width:28px;text-align:center;">' + getIconHtml_(it) + '</div>' +
+          chevBtn +
+        '</div>' +
+        (isOpen ? renderDcSplitBoxHtmlCX5_(stat.dayRows) : '') +
+      '</div>';
+    }).join("");
+
+    const sumKhoCents = filteredItems.reduce((s, it) => s + it.stat.khoCents, 0);
+    const sumSxCents = filteredItems.reduce((s, it) => s + it.stat.sxCents, 0);
+    let footerSplitHtml = "";
+    if (expandedDcFooterCX5) {
+      const daySumMap = {};
+      damBaoNgayDoiChieuCX5_().forEach(d => {
+        daySumMap[d] = { dateStr: d, bao: 0, kgCents: 0, kg: 0, missingBao: false, syncedAll: false };
+      });
+      filteredItems.forEach(it => {
+        it.stat.dayRows.forEach(dr => {
+          if (!daySumMap[dr.dateStr]) {
+            daySumMap[dr.dateStr] = { dateStr: dr.dateStr, bao: 0, kgCents: 0, kg: 0, missingBao: false, syncedAll: false };
+          }
+          daySumMap[dr.dateStr].bao += dr.bao;
+          daySumMap[dr.dateStr].kgCents += dr.kgCents;
+          daySumMap[dr.dateStr].kg = daySumMap[dr.dateStr].kgCents / 100;
+        });
+      });
+      footerSplitHtml = renderDcSplitBoxHtmlCX5_(Object.values(daySumMap));
+    }
+
+    html += '<div class="kq-card-wrap">' +
+      '<div class="kq-table-header">' +
+        '<div style="flex:1.5;text-align:left;">QC</div>' +
+        '<div style="flex:0.85;text-align:right;">Kho</div>' +
+        '<div style="flex:0.85;text-align:right;">SX</div>' +
+        '<div style="width:28px;text-align:center;">Loại</div>' +
+        '<div style="width:30px;"></div>' +
+      '</div>' +
+      '<div class="cx5-scroll cx5-dc-acc-list" style="max-height: 380px;">' + rowsHtml + '</div>' +
+      '<div class="cx5-dc-acc-footer is-clickable" onclick="toggleDcFooterSplitCX5()">' +
+        '<div style="flex:1.5;text-align:left;">TỔNG</div>' +
+        '<div style="flex:0.85;text-align:right;font-weight:800;font-family:var(--font-mono);color:var(--success);">' + fmtKgExactCX5_(sumKhoCents / 100) + '</div>' +
+        '<div style="flex:0.85;text-align:right;font-weight:800;font-family:var(--font-mono);color:var(--brass);">' + fmtKgExactCX5_(sumSxCents / 100) + '</div>' +
+        '<div style="width:28px;"></div>' +
+        '<span class="cx5-dc-acc-chev" aria-label="Xem tổng từng ngày"><i class="ti ti-chevron-down' + (expandedDcFooterCX5 ? ' open' : '') + '"></i></span>' +
+      '</div>' +
+      footerSplitHtml +
+    '</div>';
   }
 
   if (container) container.innerHTML = html;
@@ -3272,10 +3806,16 @@ function xoaSoSXCX5ByB64(keyB64, idx) {
   }
   const dc = doiChieuCX5[realKey];
   if (!dc || !Array.isArray(dc.sxEntries) || idx < 0 || idx >= dc.sxEntries.length) return;
-  const val = dc.sxEntries[idx];
+  const rawItem = dc.sxEntries[idx];
+  const isObj = rawItem && typeof rawItem === "object";
+  if (isObj && rawItem.daDongBo) {
+    showCanhBaoCX5("Mục này đã đồng bộ lên Sheet, không thể xóa!", "warning");
+    return;
+  }
+  const val = isObj ? (Number(rawItem.kg) || 0) : rawItem;
   const ten = dc.ten || kho.ten || realKey;
   moXacNhanCX5(
-    "Xóa số SX " + val + " kg khỏi " + ten + "?",
+    "Xóa số SX " + (typeof fmtKgExactCX5_ === "function" ? fmtKgExactCX5_(val) : val) + " kg khỏi " + ten + "?",
     () => {
       xoaSoSXCX5(realKey, idx);
       moDcChiTietCX5(realKey);
@@ -3298,9 +3838,16 @@ function xoaHangDoiChieuCX5ByB64(keyB64) {
   const sxList = Array.isArray(dc.sxEntries) ? dc.sxEntries : [];
   const soLan = sxList.length;
   if (soLan === 0 && kho.bao > 0) return;
+  const hasSyncedSx = sxList.some(v => v && typeof v === "object" && v.daDongBo);
+  if (hasSyncedSx) {
+    showCanhBaoCX5("Đã có dòng SX đồng bộ lên Sheet, không thể xóa toàn bộ!", "warning");
+    return;
+  }
+  const sumKg = sxList.reduce((s, v) => s + (v && typeof v === "object" ? (Number(v.kg) || 0) : (Number(v) || 0)), 0);
+  const sumTxt = (typeof fmtKgExactCX5_ === "function" ? fmtKgExactCX5_(sumKg) : (Math.round(sumKg * 10) / 10).toFixed(1));
   const ten = dc.ten || kho.ten || realKey;
   const msg = soLan > 0
-    ? ("Xóa toàn bộ " + soLan + " lần báo SX (" + (Math.round(sxList.reduce((s, v) => s + v, 0) * 10) / 10).toFixed(1) + " kg) của " + ten + "?")
+    ? ("Xóa toàn bộ " + soLan + " lần báo SX (" + sumTxt + " kg) của " + ten + "?")
     : ("Xóa dòng trống \"" + ten + "\" khỏi danh sách đối chiếu?");
   moXacNhanCX5(
     msg,
@@ -3325,9 +3872,23 @@ function themSoSXTrongPopupCX5(keyB64) {
     showCanhBaoCX5("Quy cách này đã đồng bộ và khóa chỉnh sửa — bấm 'Mở khóa' nếu cần chỉnh lại", "warning");
     return;
   }
+  const isMulti = (typeof laCheDoDaNgayDoiChieuCX5_ === "function") && laCheDoDaNgayDoiChieuCX5_();
+  let baoVal = null;
+  if (isMulti) {
+    const baoEl = document.getElementById("cx5-dcc-add-bao");
+    const bRaw = baoEl ? String(baoEl.value || "").trim() : "";
+    const bNum = parseInt(bRaw, 10);
+    if (!bRaw || isNaN(bNum) || bNum < 1 || bNum > 500) {
+      showCanhBaoCX5("Nhập số bao hợp lệ (1–500)");
+      if (baoEl) baoEl.focus();
+      return;
+    }
+    baoVal = bNum;
+  }
   const inputEl = document.getElementById("cx5-dcc-add-sx");
   if (!inputEl) return;
-  const val = parseKgInputCX5_(inputEl.value);
+  const rawKgStr = inputEl.value;
+  const val = parseKgInputCX5_(rawKgStr);
   const valClean = Math.round(val * 100) / 100;
   if (!isFinite(valClean) || valClean <= 0) {
     showCanhBaoCX5("Nhập số kg SX hợp lệ");
@@ -3337,14 +3898,31 @@ function themSoSXTrongPopupCX5(keyB64) {
     showCanhBaoCX5("Số kg quá lớn (trên " + CX5_KG_MAX + "kg), kiểm tra lại");
     return;
   }
-  if (!doiChieuCX5[realKey]) {
-    doiChieuCX5[realKey] = { msp: kho.msp || "", ten: kho.ten || realKey.split("|").slice(1).join("|") || realKey, sxEntries: [] };
+  const thucHien_ = () => {
+    if (typeof damBaoNgayDoiChieuCX5_ === "function") damBaoNgayDoiChieuCX5_();
+    if (!doiChieuCX5[realKey]) {
+      doiChieuCX5[realKey] = { msp: kho.msp || "", ten: kho.ten || realKey.split("|").slice(1).join("|") || realKey, sxEntries: [] };
+    }
+    const list = (typeof damBaoEntryObjListSXCX5_ === "function")
+      ? damBaoEntryObjListSXCX5_(realKey)
+      : (Array.isArray(doiChieuCX5[realKey].sxEntries) ? doiChieuCX5[realKey].sxEntries : (doiChieuCX5[realKey].sxEntries = []));
+    list.push({
+      id: "sx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      dateStr: doiChieuNgayActiveCX5 || ngayCX5 || (typeof layNgayLocalCX5_ === "function" ? layNgayLocalCX5_() : ""),
+      bao: isMulti ? baoVal : null,
+      kg: valClean,
+      daDongBo: false
+    });
+    if (isMulti && typeof expandedDcKeysCX5 !== "undefined") expandedDcKeysCX5.add(realKey);
+    luuPhienDoDangCX5();
+    renderDoiChieuCX5();
+    moDcChiTietCX5(realKey);
+  };
+  if (typeof xacNhanThapPhanThu2CX5_ === "function") {
+    xacNhanThapPhanThu2CX5_(rawKgStr, inputEl, thucHien_);
+  } else {
+    thucHien_();
   }
-  if (!Array.isArray(doiChieuCX5[realKey].sxEntries)) doiChieuCX5[realKey].sxEntries = [];
-  doiChieuCX5[realKey].sxEntries.push(valClean);
-  luuPhienDoDangCX5();
-  renderDoiChieuCX5();
-  moDcChiTietCX5(realKey);
 }
 window.themSoSXTrongPopupCX5 = themSoSXTrongPopupCX5;
 
@@ -3360,34 +3938,47 @@ function moDcChiTietCX5(key) {
   const gom = tomTatCX5();
   const kho = gom[key] || { bao: 0, kg: 0, baoDaDongBo: 0 };
   const dc = doiChieuCX5[key] || { ten: kho.ten || key, sxEntries: [] };
-  const sxEntries = Array.isArray(dc.sxEntries) ? dc.sxEntries : [];
-  const sxTong = Math.round(sxEntries.reduce((s, v) => s + v, 0) * 10) / 10;
-  const khoKgNorm = Math.round((kho.kg || 0) * 10) / 10;
+  const isMulti = (typeof laCheDoDaNgayDoiChieuCX5_ === "function") && laCheDoDaNgayDoiChieuCX5_();
+  const fmtKg_ = (typeof fmtKgExactCX5_ === "function") ? fmtKgExactCX5_ : (n => (Math.round((Number(n) || 0) * 10) / 10).toFixed(1));
+  const rawEntries = Array.isArray(dc.sxEntries) ? dc.sxEntries : [];
+  const sxEntries = (typeof layDanhSachEntrySXCX5_ === "function")
+    ? layDanhSachEntrySXCX5_(dc)
+    : rawEntries.map((v, idx) => (v && typeof v === "object"
+        ? { id: v.id || ("sx_" + idx), dateStr: v.dateStr || "", bao: Number(v.bao) > 0 ? Number(v.bao) : null, kg: Number(v.kg) || 0, daDongBo: !!v.daDongBo }
+        : { id: "legacy_" + idx, dateStr: "", bao: null, kg: Number(v) || 0, daDongBo: false }));
+  const khoCents = Math.round((Number(kho.kg) || 0) * 100);
+  const sxCents = sxEntries.reduce((s, e) => s + Math.round((Number(e.kg) || 0) * 100), 0);
+  const sxTong = sxCents / 100;
+  const sxBao = sxEntries.reduce((s, e) => s + (e.bao && e.bao > 0 ? e.bao : 0), 0);
+  const thieuBao = isMulti && sxEntries.some(e => !(e.bao && e.bao > 0));
+  const khoKgNorm = khoCents / 100;
   const baoDaDongBo = kho.baoDaDongBo || 0;
-  // Tách bạch trạng thái ĐÃ ĐỒNG BỘ và ĐÃ KHÓA CHỈNH SỬA
   const daDongBoHet = kho.bao > 0 && baoDaDongBo >= kho.bao;
   const daMoKhoaThuCong = !!doiChieuMoKhoaCX5[key];
   const daKhoa = daDongBoHet && !daMoKhoaThuCong;
   const dongBoMotPhan = kho.bao > 0 && baoDaDongBo > 0 && baoDaDongBo < kho.bao;
-  const lech = Math.round((sxTong - khoKgNorm) * 10) / 10;
-  const khop = Math.abs(lech) < 0.05 && khoKgNorm > 0 && sxTong > 0;
+  const diffCents = sxCents - khoCents;
+  const kgKhop = khoCents > 0 && sxCents > 0 && khoCents === sxCents;
+  const baoKhop = !isMulti || (!thieuBao && sxBao === kho.bao);
+  const khop = kgKhop && baoKhop;
   const keyB64 = btoa(encodeURIComponent(key));
 
   document.getElementById("cx5-dcc-tieude").textContent = dc.ten || kho.ten || key;
 
-  // 1. Banner trạng thái: TUYỆT ĐỐI KHÔNG che giấu trạng thái LỆCH dưới nhãn "Đã đồng bộ"
   let bannerCls = "is-ok";
   let bannerIcon = "ti-check";
   let bannerText = "";
   if (daDongBoHet && !khop) {
     bannerCls = "is-diff";
     bannerIcon = "ti-alert-triangle";
-    if (sxTong === 0) {
-      bannerText = "Đã đồng bộ nhưng SX chưa báo · Kho " + khoKgNorm.toFixed(1) + " kg";
+    if (sxCents === 0) {
+      bannerText = "Đã đồng bộ nhưng SX chưa báo · Kho " + fmtKg_(khoKgNorm) + " kg";
+    } else if (kgKhop && !baoKhop) {
+      bannerText = "Đã đồng bộ nhưng lệch bao (SX " + sxBao + " ≠ Kho " + kho.bao + ")";
     } else {
-      const chieu = lech > 0 ? "SX nhiều hơn Kho" : "Kho nhiều hơn SX";
-      const dau = lech > 0 ? "+" : "-";
-      bannerText = "Đã đồng bộ nhưng ĐANG LỆCH " + dau + Math.abs(lech).toFixed(1) + " kg · " + chieu;
+      const chieu = diffCents > 0 ? "SX nhiều hơn Kho" : "Kho nhiều hơn SX";
+      const dau = diffCents > 0 ? "+" : "-";
+      bannerText = "Đã đồng bộ nhưng ĐANG LỆCH " + dau + fmtKg_(Math.abs(diffCents) / 100) + " kg · " + chieu;
     }
   } else if (daDongBoHet && daKhoa) {
     bannerCls = "is-lock";
@@ -3400,43 +3991,55 @@ function moDcChiTietCX5(key) {
   } else if (kho.bao === 0) {
     bannerCls = "is-warn";
     bannerIcon = "ti-info-circle";
-    bannerText = sxTong > 0
-      ? ("Kho chưa nhập · SX đã báo " + sxTong.toFixed(1) + " kg")
+    bannerText = sxCents > 0
+      ? ("Kho chưa nhập · SX đã báo " + fmtKg_(sxTong) + " kg")
       : "Chưa có số liệu Kho và Sản xuất";
-  } else if (sxTong === 0) {
+  } else if (sxCents === 0) {
     bannerCls = "is-warn";
     bannerIcon = "ti-info-circle";
-    bannerText = "SX chưa báo · Kho đã nhập " + khoKgNorm.toFixed(1) + " kg";
+    bannerText = "SX chưa báo · Kho đã nhập " + fmtKg_(khoKgNorm) + " kg";
   } else if (khop) {
     bannerCls = dongBoMotPhan ? "is-warn" : "is-ok";
     bannerIcon = dongBoMotPhan ? "ti-progress-check" : "ti-check";
     bannerText = dongBoMotPhan
       ? ("Khớp 100% · Đã đồng bộ " + baoDaDongBo + "/" + kho.bao + " bao")
       : "Khớp hoàn toàn — Sẵn sàng đồng bộ";
+  } else if (kgKhop && !baoKhop) {
+    bannerCls = "is-diff";
+    bannerIcon = "ti-alert-triangle";
+    bannerText = thieuBao
+      ? "Khớp kg nhưng có dòng SX thiếu số bao"
+      : ("Khớp kg nhưng lệch bao (SX " + sxBao + " ≠ Kho " + kho.bao + ")");
   } else {
     bannerCls = "is-diff";
     bannerIcon = "ti-alert-triangle";
-    const chieu = lech > 0 ? "SX nhiều hơn Kho" : "Kho nhiều hơn SX";
-    const dau = lech > 0 ? "+" : "-";
-    bannerText = "Lệch " + dau + Math.abs(lech).toFixed(1) + " kg · " + chieu;
+    const chieu = diffCents > 0 ? "SX nhiều hơn Kho" : "Kho nhiều hơn SX";
+    const dau = diffCents > 0 ? "+" : "-";
+    bannerText = "Lệch " + dau + fmtKg_(Math.abs(diffCents) / 100) + " kg · " + chieu;
   }
 
-  // 2. Hai cột số liệu: KHO NHẬP vs SẢN XUẤT
   const khoSub = dongBoMotPhan
     ? (kho.bao + " bao · ĐB " + baoDaDongBo + "/" + kho.bao)
     : (kho.bao + " bao" + (daDongBoHet ? " · Đã ĐB" : ""));
-  const sxSub = sxEntries.length > 0 ? (sxEntries.length + " lần báo") : "Chưa báo";
-  const khoHighlight = (bannerCls === "is-diff" && lech < 0) ? " is-highlight" : "";
-  const sxHighlight = (bannerCls === "is-diff" && lech > 0) ? " is-highlight" : "";
+  const sxSub = sxEntries.length > 0
+    ? ((isMulti ? (sxBao + " bao · ") : "") + sxEntries.length + " lần báo")
+    : "Chưa báo";
+  const khoHighlight = (bannerCls === "is-diff" && diffCents < 0) ? " is-highlight" : "";
+  const sxHighlight = (bannerCls === "is-diff" && diffCents > 0) ? " is-highlight" : "";
 
-  // 3. Khung Chi tiết sản xuất (chip rõ ràng, dễ chạm; ẩn nút xóa khi đang khóa)
   const chipsHtml = sxEntries.length > 0
-    ? sxEntries.map((v, idx) =>
-        '<span class="cx5-dc-chip' + (daKhoa ? ' is-readonly' : '') + '">' +
-          '<span>' + v + ' kg</span>' +
-          (daKhoa ? '' : '<button type="button" class="cx5-dc-chip-del" onclick="xoaSoSXCX5ByB64(\'' + keyB64 + '\',' + idx + ')" title="Xóa số này" aria-label="Xóa"><i class="ti ti-x"></i></button>') +
-        '</span>'
-      ).join("")
+    ? sxEntries.map((e, idx) => {
+        const lbl = isMulti
+          ? ((e.dateStr && typeof fmtNgayNganCX5_ === "function" ? (fmtNgayNganCX5_(e.dateStr, false) + " ") : "") + (e.bao ? (e.bao + " ") : "") + fmtKg_(e.kg))
+          : (fmtKg_(e.kg) + " kg");
+        const isLockedChip = daKhoa || e.daDongBo;
+        const tailHtml = e.daDongBo
+          ? '<span style="color:var(--success);font-weight:900;margin-left:2px;">✓</span>'
+          : (daKhoa ? '' : '<button type="button" class="cx5-dc-chip-del" onclick="xoaSoSXCX5ByB64(\'' + keyB64 + '\',' + idx + ')" title="Xóa số này" aria-label="Xóa"><i class="ti ti-x"></i></button>');
+        return '<span class="cx5-dc-chip' + (isLockedChip && !e.daDongBo ? ' is-readonly' : '') + '">' +
+          '<span>' + lbl + '</span>' + tailHtml +
+        '</span>';
+      }).join("")
     : '<span style="font-size:13px;color:var(--row-muted);font-style:italic">Chưa có số liệu sản xuất</span>';
 
   // 4. Vùng thao tác theo trạng thái khóa / mở khóa
@@ -3493,7 +4096,10 @@ function moDcChiTietCX5(key) {
 
     actionsHtml =
       '<div class="cx5-dc-add-row">' +
-        '<input type="text" id="cx5-dcc-add-sx" inputmode="none" data-vk="decimal" data-vk-label="Số kg SX" data-vk-next="close" autocomplete="off" placeholder="Thêm số kg SX..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();themSoSXTrongPopupCX5(\'' + keyB64 + '\')}">' +
+        (isMulti
+          ? '<input type="text" id="cx5-dcc-add-bao" inputmode="none" data-vk="integer" data-vk-label="Số bao SX" data-vk-next="#cx5-dcc-add-sx" autocomplete="off" style="max-width:74px;flex:0 0 74px;" onkeydown="if(event.key===\'Enter\'){event.preventDefault();document.getElementById(\'cx5-dcc-add-sx\').focus()}">'
+          : '') +
+        '<input type="text" id="cx5-dcc-add-sx" inputmode="none" data-vk="decimal" data-vk-label="Số kg SX" data-vk-next="close" autocomplete="off" onkeydown="if(event.key===\'Enter\'){event.preventDefault();themSoSXTrongPopupCX5(\'' + keyB64 + '\')}">' +
         '<button type="button" class="kq-btn kq-btn--primary" data-vk-keep style="width:52px;flex-shrink:0" onclick="themSoSXTrongPopupCX5(\'' + keyB64 + '\')" title="Thêm số SX"><i class="ti ti-plus"></i></button>' +
       '</div>' +
       '<div class="kq-actions" style="margin-top:0">' + footerBtns + '</div>';
@@ -3505,12 +4111,12 @@ function moDcChiTietCX5(key) {
     '<div class="cx5-dc-cmp-grid">' +
       '<div class="cx5-dc-stat' + khoHighlight + '">' +
         '<div class="cx5-dc-stat-lbl"><i class="ti ti-box" style="color:var(--primary)"></i> Kho nhập</div>' +
-        '<div class="cx5-dc-stat-val">' + khoKgNorm.toFixed(1) + ' <small>kg</small></div>' +
+        '<div class="cx5-dc-stat-val">' + fmtKg_(khoKgNorm) + ' <small>kg</small></div>' +
         '<div class="cx5-dc-stat-sub">' + khoSub + '</div>' +
       '</div>' +
       '<div class="cx5-dc-stat' + sxHighlight + '">' +
         '<div class="cx5-dc-stat-lbl"><i class="ti ti-building-factory-2" style="color:var(--primary-text)"></i> Sản xuất</div>' +
-        '<div class="cx5-dc-stat-val is-sx">' + sxTong.toFixed(1) + ' <small>kg</small></div>' +
+        '<div class="cx5-dc-stat-val is-sx">' + fmtKg_(sxTong) + ' <small>kg</small></div>' +
         '<div class="cx5-dc-stat-sub">' + sxSub + '</div>' +
       '</div>' +
     '</div>' +
@@ -3668,24 +4274,22 @@ let dangDongBoCX5Lock = false;
 async function dongBoTatCaCX5() {
   if (dangDongBoCX5Lock) return;
   const gom = tomTatCX5();
+  const isMulti = laCheDoDaNgayDoiChieuCX5_();
 
-  // CHỐNG ĐỒNG BỘ TRÙNG 100%: Chỉ lọc quy cách có chứa dòng CHƯA ĐỒNG BỘ (daDongBo !== true)
-  // [ĐỒNG BỘ NGƯỠNG KHỚP]: Dùng cùng chuẩn làm tròn 0.1 kg như renderDoiChieuCX5 (chặn khớp giả kho < 0.05)
   const dsCanDongBo = Object.keys(doiChieuCX5).filter(key => {
     const kho = gom[key];
     if (!kho) return false;
     const dc = doiChieuCX5[key];
-    const sxEntries = (dc && Array.isArray(dc.sxEntries)) ? dc.sxEntries : [];
-    const sxTong = sxEntries.reduce((s, v) => s + (Number(v) || 0), 0);
-    const khop = laKhopDoiChieuCX5_(sxTong, kho.kg);
-
-    // Nếu tất cả các dòng của quy cách này đã được đồng bộ trước đó -> Loại bỏ ngay
+    const stat = tomTatDoiChieuQCCX5_(key, kho, dc, isMulti);
     const chuaDongBoRows = phienCX5.filter(r => keyQCX5(r.msp, r.ten) === key && !r.daDongBo);
-    return khop && chuaDongBoRows.length > 0;
+    if (isMulti) {
+      return stat.khop && stat.hasUnsynced && chuaDongBoRows.length > 0;
+    }
+    return stat.khop && chuaDongBoRows.length > 0;
   });
 
   if (dsCanDongBo.length === 0) {
-    showCanhBaoCX5("Tất cả mã chọn đã được đồng bộ trước đó hoặc chưa khớp khối lượng!");
+    showCanhBaoCX5("Tất cả mã chọn đã được đồng bộ trước đó hoặc chưa khớp tuyệt đối Bao/Kg!");
     return;
   }
 
@@ -3699,35 +4303,99 @@ async function dongBoTatCaCX5() {
   let catchShown = false;
   const failMsgs = [];
   try {
-    itemsToSubmit = dsCanDongBo.map(key => {
-      const kho = gom[key];
-      const dc = doiChieuCX5[key];
-      const chuaDongBo = phienCX5.filter(r => keyQCX5(r.msp, r.ten) === key && !r.daDongBo);
-      const bao = chuaDongBo.reduce((s, r) => s + soBaoDongCX5_(r), 0);
-      const kg = chuaDongBo.reduce((s, r) => s + (Number(r.kg) || 0), 0);
-      const tenQC = dc ? dc.ten : kho.ten;
-      const mspQC = dc ? dc.msp : kho.msp;
-      const seqList = chuaDongBo.map(r => r.seq).sort((a, b) => a - b);
-      const idItem = "CX5_" + hashStrCX5_((idPhienHienTaiC5 || "P") + "|" + ngayCX5 + "|" + key + "|" + seqList.join(","));
-      return {
-        id: idItem,
-        requestId: idItem,
-        idPhien: idPhienHienTaiC5 || "",
-        key: key,
-        seqList: seqList,
-        dateStr: ngayCX5,
-        loai: chuanHoaLoaiCX5_(loaiCX5),
-        vung: chuanHoaVungCX5_(kho.vung),
-        msp: mspQC,
-        ten: tenQC,
-        bao: Math.round(bao * 100) / 100,
-        kg: Math.round(kg * 100) / 100
-      };
-    });
+    if (!isMulti) {
+      itemsToSubmit = dsCanDongBo.map(key => {
+        const kho = gom[key];
+        const dc = doiChieuCX5[key];
+        const chuaDongBo = phienCX5.filter(r => keyQCX5(r.msp, r.ten) === key && !r.daDongBo);
+        const bao = chuaDongBo.reduce((s, r) => s + soBaoDongCX5_(r), 0);
+        const kgCents = chuaDongBo.reduce((s, r) => s + toKgCentsCX5_(r.kg), 0);
+        const tenQC = dc ? dc.ten : kho.ten;
+        const mspQC = dc ? dc.msp : kho.msp;
+        const seqList = chuaDongBo.map(r => r.seq).sort((a, b) => a - b);
+        const idItem = "CX5_" + hashStrCX5_((idPhienHienTaiC5 || "P") + "|" + ngayCX5 + "|" + key + "|" + seqList.join(","));
+        return {
+          id: idItem,
+          requestId: idItem,
+          idPhien: idPhienHienTaiC5 || "",
+          key: key,
+          qcKey: key,
+          seqList: seqList,
+          dateStr: ngayCX5,
+          loai: chuanHoaLoaiCX5_(loaiCX5),
+          vung: chuanHoaVungCX5_(kho.vung),
+          msp: mspQC,
+          ten: tenQC,
+          bao: Math.round(bao * 100) / 100,
+          kg: kgCents / 100
+        };
+      });
+    } else {
+      dsCanDongBo.forEach(key => {
+        const kho = gom[key];
+        const dc = doiChieuCX5[key];
+        const stat = tomTatDoiChieuQCCX5_(key, kho, dc, true);
+        const tenQC = dc ? dc.ten : kho.ten;
+        const mspQC = dc ? dc.msp : kho.msp;
+        stat.dayRows.forEach(dr => {
+          if (!dr.unsyncedEntries || dr.unsyncedEntries.length === 0 || dr.kgCents <= 0) return;
+          const dayBao = dr.unsyncedEntries.reduce((s, e) => s + (e.bao || 0), 0);
+          const dayKgCents = dr.unsyncedEntries.reduce((s, e) => s + toKgCentsCX5_(e.kg), 0);
+          const entryIds = dr.unsyncedEntries.map(e => e.id).sort();
+          const itemKey = key + "@" + dr.dateStr;
+          const idItem = "CX5_DC_" + hashStrCX5_((idPhienHienTaiC5 || "P") + "|" + dr.dateStr + "|" + key + "|" + entryIds.join(","));
+          itemsToSubmit.push({
+            id: idItem,
+            requestId: idItem,
+            idPhien: idPhienHienTaiC5 || "",
+            key: itemKey,
+            qcKey: key,
+            isMultiDaySplit: true,
+            entryIds: entryIds,
+            seqList: [],
+            dateStr: dr.dateStr,
+            loai: chuanHoaLoaiCX5_(loaiCX5),
+            vung: chuanHoaVungCX5_(kho.vung),
+            msp: mspQC,
+            ten: tenQC,
+            bao: dayBao,
+            kg: dayKgCents / 100
+          });
+        });
+      });
+    }
+
+    const markItemDone_ = (it) => {
+      if (!it) return;
+      const qcKey = it.qcKey || it.key;
+      if (it.isMultiDaySplit) {
+        const idSet = new Set(Array.isArray(it.entryIds) ? it.entryIds : []);
+        const list = damBaoEntryObjListSXCX5_(qcKey);
+        list.forEach(e => { if (idSet.has(e.id)) e.daDongBo = true; });
+        const allEntriesDone = list.length > 0 && list.every(e => e.daDongBo);
+        if (allEntriesDone) {
+          phienCX5.forEach(row => {
+            if (keyQCX5(row.msp, row.ten) === qcKey) row.daDongBo = true;
+          });
+          delete doiChieuMoKhoaCX5[qcKey];
+        }
+      } else {
+        const seqSet = (Array.isArray(it.seqList) && it.seqList.length > 0) ? new Set(it.seqList) : null;
+        phienCX5.forEach(row => {
+          if (seqSet ? seqSet.has(row.seq) : (keyQCX5(row.msp, row.ten) === qcKey)) {
+            row.daDongBo = true;
+          }
+        });
+        if (doiChieuCX5[qcKey]) {
+          damBaoEntryObjListSXCX5_(qcKey).forEach(e => { e.daDongBo = true; });
+        }
+        delete doiChieuMoKhoaCX5[qcKey];
+      }
+    };
 
     const itemByKey = new Map();
     itemsToSubmit.forEach(it => itemByKey.set(it.key, it));
-    const batchSig = itemsToSubmit.map(it => it.id + ":" + it.seqList.join(",")).sort().join(";");
+    const batchSig = itemsToSubmit.map(it => it.id + ":" + (it.isMultiDaySplit ? it.entryIds.join(",") : it.seqList.join(","))).sort().join(";");
     const batchReqId = "cx5b_" + hashStrCX5_((idPhienHienTaiC5 || "P") + "|" + ngayCX5 + "|" + batchSig);
     const res = await callApiCX5({ action: "batchSubmitEntryX5", requestId: batchReqId, payload: { items: itemsToSubmit } });
     if (res && res.results && Array.isArray(res.results)) {
@@ -3735,13 +4403,13 @@ async function dongBoTatCaCX5() {
         if (r.success) {
           thanhCong++;
           const it = itemByKey.get(r.key);
-          const seqSet = (it && Array.isArray(it.seqList) && it.seqList.length > 0) ? new Set(it.seqList) : null;
-          phienCX5.forEach(row => {
-            if (seqSet ? seqSet.has(row.seq) : (keyQCX5(row.msp, row.ten) === r.key)) {
-              row.daDongBo = true;
-            }
-          });
-          delete doiChieuMoKhoaCX5[r.key];
+          if (it) markItemDone_(it);
+          else {
+            phienCX5.forEach(row => {
+              if (keyQCX5(row.msp, row.ten) === r.key) row.daDongBo = true;
+            });
+            delete doiChieuMoKhoaCX5[r.key];
+          }
         } else {
           thatBai++;
           if (r.message) failMsgs.push((r.ten || r.msp || r.key || "Mã") + ": " + r.message);
@@ -3749,18 +4417,7 @@ async function dongBoTatCaCX5() {
       });
     } else if (res && res.success) {
       thanhCong = itemsToSubmit.length;
-      const submittedSeqs = new Set();
-      const submittedKeys = new Set();
-      itemsToSubmit.forEach(it => {
-        submittedKeys.add(it.key);
-        (it.seqList || []).forEach(s => submittedSeqs.add(s));
-      });
-      phienCX5.forEach(row => {
-        if (submittedSeqs.size > 0 ? submittedSeqs.has(row.seq) : submittedKeys.has(keyQCX5(row.msp, row.ten))) {
-          row.daDongBo = true;
-        }
-      });
-      submittedKeys.forEach(k => delete doiChieuMoKhoaCX5[k]);
+      itemsToSubmit.forEach(it => markItemDone_(it));
     } else {
       thatBai = itemsToSubmit.length;
       if (res && res.message) failMsgs.push(res.message);
@@ -3799,7 +4456,7 @@ async function dongBoTatCaCX5() {
   if (typeof capNhatTrangThaiMang === "function") capNhatTrangThaiMang();
 
   if (thatBai === 0 && thanhCong > 0) {
-    showCanhBaoCX5("Đồng bộ thành công " + thanhCong + " quy cách!", "success");
+    showCanhBaoCX5("Đồng bộ thành công " + thanhCong + (isMulti ? " dòng theo ngày!" : " quy cách!"), "success");
   } else if (thatBai > 0 && !catchShown) {
     const detail = failMsgs.length > 0 ? (" — " + failMsgs[0]) : "";
     showCanhBaoCX5("Đồng bộ: " + thanhCong + " thành công, " + thatBai + " thất bại" + detail, "error");
@@ -4546,7 +5203,7 @@ function moTongKgCX5(dsQC, opts) {
   const cacheKey = taoKeyCacheUngVienCX5_(dsQC);
   const now = Date.now();
 
-  // BƯỚC 2a: Ưu tiên dữ liệu preload toàn kho đã tải sẵn khi vào CX5 (0ms)
+  // BƯỚC 2a: SWR 0ms — ưu tiên dữ liệu preload toàn kho (TTL 30 phút), nếu cũ > 3 phút thì làm mới âm thầm nền
   if (!forceRefresh) {
     if (!ungVienPreloadCX5.data || ungVienPreloadCX5.dateStr !== ngayCX5) {
       const localPre = docPreloadLocalCX5_(ngayCX5);
@@ -4566,6 +5223,19 @@ function moTongKgCX5(dsQC, opts) {
       loiTaiUngVienCX5 = false;
       apDungKetQuaUngVienCX5_(dsQC, ungVienPreloadCX5.data);
       renderTongKgCX5();
+      if ((now - ungVienPreloadCX5.fetchedAt) >= UNG_VIEN_PRELOAD_STALE_MS) {
+        const bgPhienId = idPhienHienTaiC5;
+        const bgToken = ++tokenUngVienCX5;
+        preloadUngVienNgayCuCX5(ngayCX5, true).then(freshRes => {
+          if (bgToken !== tokenUngVienCX5 || bgPhienId !== idPhienHienTaiC5) return;
+          if (!freshRes || freshRes.error || !freshRes._allMode) return;
+          const tkEl = document.getElementById("cx5-tongkg");
+          if (tkEl && tkEl.style.display !== "none") {
+            apDungKetQuaUngVienCX5_(dsQC, freshRes);
+            renderTongKgCX5();
+          }
+        }).catch(() => {});
+      }
       return;
     }
     // BƯỚC 2b: Cache targeted 30s (fallback khi GAS chưa hỗ trợ chế độ all)
@@ -5494,6 +6164,7 @@ function danhDauDaDongBoCX5TuPending_(succeededPayloads, markLsc5Entries, markXu
 
   const matchRowWithPayload = (row, p, sessionNgay, sessionId) => {
     if (p.idPhien && sessionId && p.idPhien !== sessionId) return false;
+    if (p.isMultiDaySplit) return false;
     if (p.dateStr && sessionNgay && p.dateStr !== sessionNgay) return false;
     if (Array.isArray(p.seqList) && p.seqList.length > 0) {
       return p.seqList.indexOf(row.seq) !== -1;
@@ -5501,6 +6172,34 @@ function danhDauDaDongBoCX5TuPending_(succeededPayloads, markLsc5Entries, markXu
     const rowKey = keyQCX5(row.msp, row.ten);
     if (p.key && (rowKey === p.key || (rowKey + "|" + chuanHoaVungCX5_(row.vung)) === p.key)) return true;
     return String(row.msp || "").trim() === String(p.msp || "").trim() && String(row.ten || "").trim() === String(p.ten || "").trim();
+  };
+
+  const applyMultiDaySplits_ = (dcMap, rowsArr, sessionId) => {
+    let touched = false;
+    payloadList.forEach(p => {
+      if (!p || !p.isMultiDaySplit || !p.qcKey || !Array.isArray(p.entryIds)) return;
+      if (p.idPhien && sessionId && p.idPhien !== sessionId) return;
+      const dc = dcMap && dcMap[p.qcKey];
+      if (dc && Array.isArray(dc.sxEntries)) {
+        const idSet = new Set(p.entryIds);
+        dc.sxEntries.forEach(e => {
+          if (e && typeof e === "object" && idSet.has(e.id) && !e.daDongBo) {
+            e.daDongBo = true;
+            touched = true;
+          }
+        });
+        const allDone = dc.sxEntries.length > 0 && dc.sxEntries.every(e => e && typeof e === "object" && e.daDongBo);
+        if (allDone && Array.isArray(rowsArr)) {
+          rowsArr.forEach(r => {
+            if (keyQCX5(r.msp, r.ten) === p.qcKey && !r.daDongBo) {
+              r.daDongBo = true;
+              touched = true;
+            }
+          });
+        }
+      }
+    });
+    return touched;
   };
 
   const matchRowLsc5Done = (row, sessionId) => {
@@ -5513,7 +6212,7 @@ function danhDauDaDongBoCX5TuPending_(succeededPayloads, markLsc5Entries, markXu
     return false;
   };
 
-  let changedActive = false;
+  let changedActive = applyMultiDaySplits_(doiChieuCX5, phienCX5, idPhienHienTaiC5);
   phienCX5.forEach(row => {
     if (!row.daDongBo && payloadList.some(p => matchRowWithPayload(row, p, ngayCX5, idPhienHienTaiC5))) {
       row.daDongBo = true;
@@ -5539,6 +6238,7 @@ function danhDauDaDongBoCX5TuPending_(succeededPayloads, markLsc5Entries, markXu
     let changedLs = false;
     ls.forEach(s => {
       if (!s || !Array.isArray(s.phienCX5)) return;
+      if (applyMultiDaySplits_(s.doiChieuCX5, s.phienCX5, s.idPhien)) changedLs = true;
       s.phienCX5.forEach(row => {
         if (!row.daDongBo && payloadList.some(p => matchRowWithPayload(row, p, s.ngay, s.idPhien))) {
           row.daDongBo = true;
@@ -6035,6 +6735,8 @@ function luuPhienVaoLichSuCX5() {
     seqCX5: seqCX5,
     doiChieuCX5: doiChieuCX5,
     doiChieuMoKhoaCX5: doiChieuMoKhoaCX5,
+    doiChieuNgayListCX5: doiChieuNgayListCX5,
+    doiChieuNgayActiveCX5: doiChieuNgayActiveCX5,
     dangKetThucCX5: dangKetThucCX5,
     luotDemCX5: luotDemCX5,
     luotHienTaiCX5: luotHienTaiCX5,
@@ -6349,6 +7051,8 @@ async function tiepTucLichSuCX5(idPhien) {
     seqCX5: cloned.seqCX5,
     doiChieuCX5: cloned.doiChieuCX5,
     doiChieuMoKhoaCX5: cloned.doiChieuMoKhoaCX5 || {},
+    doiChieuNgayListCX5: Array.isArray(cloned.doiChieuNgayListCX5) ? cloned.doiChieuNgayListCX5 : [cloned.ngay],
+    doiChieuNgayActiveCX5: cloned.doiChieuNgayActiveCX5 || cloned.ngay,
     dangKetThucCX5: cloned.dangKetThucCX5,
     luotDemCX5: cloned.luotDemCX5,
     luotHienTaiCX5: cloned.luotHienTaiCX5,
@@ -6379,6 +7083,9 @@ function huyPhienChiX5() {
   seqCX5 = 0;
   doiChieuCX5 = {};
   doiChieuMoKhoaCX5 = {};
+  doiChieuNgayListCX5 = [];
+  doiChieuNgayActiveCX5 = "";
+  doiChieuNgayDangSuaCX5 = null;
   dangKetThucCX5 = false;
   luotDemCX5 = 0;
   luotHienTaiCX5 = null;
@@ -6421,6 +7128,11 @@ window.addEventListener("load", function () {
   if (ngayInput) {
     ngayInput.value = today;
     window.ngayTuDongCX5 = today;
+    ngayInput.addEventListener("change", () => {
+      if (ngayInput.value && typeof preloadUngVienNgayCuCX5 === "function") {
+        preloadUngVienNgayCuCX5(ngayInput.value, false);
+      }
+    });
   }
   donDepLichSuCX5();
   capNhatDongPendingCX5();
