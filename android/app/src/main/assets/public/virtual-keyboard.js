@@ -14,7 +14,7 @@
     'cx5-dcc-add-sx', 'cx5-sx-kg', 'cx1-them-kg', 'qr-them-kg'
   ]);
   const LEGACY_INTEGER_IDS = new Set([
-    'cx5-bao', 'cx1-bao', 'qr-bao', 'cx5-sl-xuat-bao'
+    'cx5-bao', 'cx1-bao', 'qr-bao', 'cx5-sl-xuat-bao', 'cx5-sx-bao', 'cx5-dcc-add-bao'
   ]);
   const LEGACY_QC_IDS = new Set([
     'cx5-ten', 'cx1-ten', 'qr-ten', 'cx5-sx-ten', 'cx5-sl-ten-tim'
@@ -127,12 +127,14 @@
     if (inOverlay) {
       if (el.id === 'cx5-sl-xuat-bao') return { type: 'selector', targetId: 'cx5-sl-xuat-kg', label: 'Kg ⇨' };
       if (el.id === 'cx5-sl-xuat-kg') return { type: 'selector', targetId: 'cx5-sl-xuat-bao', label: 'Bao ⇄' };
+      if (el.id === 'cx5-dcc-add-bao') return { type: 'selector', targetId: 'cx5-dcc-add-sx', label: 'Kg ⇨' };
       return { type: 'close', label: 'Xong' };
     }
     if (mode === 'integer') {
       if (el.id === 'cx5-bao') return { type: 'selector', targetId: 'cx5-kg', label: 'Kg ⇨' };
       if (el.id === 'cx1-bao') return { type: 'selector', targetId: 'cx1-kg', label: 'Kg ⇨' };
       if (el.id === 'qr-bao') return { type: 'selector', targetId: 'qr-kg', label: 'Kg ⇨' };
+      if (el.id === 'cx5-sx-bao') return { type: 'selector', targetId: 'cx5-sx-kg', label: 'Kg ⇨' };
     }
     if (el.id === 'cx5-kg' || el.id === 'cx1-kg' || el.id === 'qr-kg' || el.id === 'cx5-sx-kg') {
       return { type: 'qc', label: 'QC ⇦' };
@@ -344,6 +346,8 @@
       focusAndOpen(document.getElementById('cx5-sl-xuat-kg'), 'decimal');
     } else if (id === 'cx5-sl-xuat-kg') {
       if (typeof global.luuSuaLuotXuatCX5 === 'function') global.luuSuaLuotXuatCX5();
+    } else if (id === 'cx5-dcc-add-bao') {
+      focusAndOpen(document.getElementById('cx5-dcc-add-sx'), 'decimal');
     } else if (id === 'cx5-dcc-add-sx') {
       if (typeof global.themSoSXTrongPopupCX5 === 'function') global.themSoSXTrongPopupCX5();
       // Sau khi popup re-render, tự gắn lại vào ô mới để nhập tiếp nhanh (chỉ khi popup vẫn đang hiện)
@@ -353,6 +357,8 @@
           focusAndOpen(fresh, 'decimal');
         }
       }, 30);
+    } else if (id === 'cx5-sx-bao') {
+      focusAndOpen(document.getElementById('cx5-sx-kg'), 'decimal');
     } else if (id === 'cx5-sx-kg') {
       if (typeof global.themDongSXCX5 === 'function') global.themDongSXCX5();
     } else if (id === 'cx1-them-kg') {
@@ -398,7 +404,9 @@
     if (el.id === 'cx5-sx-kg') {
       const sxTen = document.getElementById('cx5-sx-ten');
       const sxMsp = document.getElementById('cx5-sx-msp');
+      const sxBao = document.getElementById('cx5-sx-bao');
       el.value = '';
+      if (sxBao) sxBao.value = '';
       if (sxTen) {
         sxTen.value = '';
         if (sxMsp) sxMsp.value = '';

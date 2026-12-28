@@ -3349,5 +3349,202 @@ test('Virtual Keyboard (v2.91): CSS touch-action:none/overscroll-behavior:none &
   assert.strictEqual(numInput.value, '7', 'Bấm phím số 7 vẫn phải nhập "7" bình thường');
 });
 
+// 41. CX5 Đối chiếu đa ngày, box thả xuống, sai số tuyệt đối = 0, cảnh báo số thập phân thứ 2, preload SWR & bỏ placeholder (v2.92)
+test('CX5 (v2.92): đa ngày Đối chiếu, sai số = 0, cảnh báo số thập phân thứ 2, preload SWR & bỏ placeholder', () => {
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const cx5Src = fs.readFileSync(path.join(ROOT, 'cx5.js'), 'utf8');
+  const vkSrc = fs.readFileSync(path.join(ROOT, 'virtual-keyboard.js'), 'utf8');
+  const html27Src = fs.readFileSync(path.join(ROOT, 'logic 2027', 'app', 'index.html'), 'utf8');
+  const cx527Src = fs.readFileSync(path.join(ROOT, 'logic 2027', 'app', 'cx5.js'), 'utf8');
+
+  // 1) Bỏ tiêu đề thừa "Nhập dữ liệu bên Sản Xuất (SX)" & bỏ toàn bộ placeholder CX5 trên cả 2026 & 2027
+  for (const [label, html, js] of [['2026', htmlSrc, cx5Src], ['2027', html27Src, cx527Src]]) {
+    assert.ok(!html.includes('Nhập dữ liệu bên Sản Xuất (SX)'), label + ' vẫn còn dòng tiêu đề thừa trong #cx5-doichieu');
+    assert.ok(html.includes('id="cx5-dc-days-wrap"') && html.includes('id="cx5-sx-bao"'), label + ' thiếu thanh ngày hoặc ô cx5-sx-bao');
+    for (const id of ['cx5-ten', 'cx5-ghichu', 'cx5-sx-ten', 'cx5-sx-bao', 'cx5-sx-kg', 'lichsu-x5-tim', 'cx5-sl-ten-tim', 'cx5-sl-them-kg']) {
+      const m = html.match(new RegExp('<input[^>]*id="' + id + '"[^>]*>'));
+      assert.ok(m, label + ' không tìm thấy input #' + id);
+      assert.ok(!/\bplaceholder=/i.test(m[0]), label + ' input #' + id + ' vẫn còn placeholder: ' + m[0]);
+    }
+    assert.ok(!/placeholder\s*=\s*"[^"]+"/.test(js), label + ' cx5.js vẫn còn gán placeholder không rỗng');
+    assert.ok(js.includes('const UNG_VIEN_PRELOAD_TTL_MS = 30 * 60 * 1000;'), label + ' chưa nâng UNG_VIEN_PRELOAD_TTL_MS lên 30 phút');
+    assert.ok(js.includes('UNG_VIEN_PRELOAD_STALE_MS'), label + ' thiếu UNG_VIEN_PRELOAD_STALE_MS cho SWR 0ms');
+    assert.ok(js.includes('ngayInput.addEventListener("change"'), label + ' chưa gắn preload khi đổi #cx5-ngay');
+  }
+
+  // 2) VirtualKeyboard hỗ trợ cx5-sx-bao & cx5-dcc-add-bao
+  assert.ok(vkSrc.includes("'cx5-sx-bao'") && vkSrc.includes("'cx5-dcc-add-bao'"), 'virtual-keyboard.js thiếu cx5-sx-bao / cx5-dcc-add-bao');
+  assert.ok(vkSrc.includes("if (el.id === 'cx5-sx-bao') return { type: 'selector', targetId: 'cx5-sx-kg', label: 'Kg ⇨' };"), 'resolveNextSpec thiếu luồng cx5-sx-bao -> cx5-sx-kg');
+
+  // 3) Kiểm thử VM các helper sai số = 0, format kg, cảnh báo số thập phân thứ 2 & chuẩn hóa đa ngày
+  const extract = (re, name) => {
+    const m = cx5Src.match(re);
+    assert.ok(m, 'Thiếu hàm ' + name + ' trong cx5.js');
+    return m[0];
+  };
+  const code = [
+    extract(/function toKgCentsCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/, 'toKgCentsCX5_'),
+    extract(/function fmtKgExactCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/, 'fmtKgExactCX5_'),
+    extract(/function coThapPhanThu2CX5_\([^)]*\)\s*\{[\s\S]*?\n\}/, 'coThapPhanThu2CX5_'),
+    extract(/function laKhopDoiChieuCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/, 'laKhopDoiChieuCX5_'),
+    extract(/function nextDateStrCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/, 'nextDateStrCX5_'),
+    extract(/function chuanHoaEntrySXCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/, 'chuanHoaEntrySXCX5_'),
+    extract(/function layDanhSachEntrySXCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/, 'layDanhSachEntrySXCX5_'),
+    extract(/function damBaoNgayDoiChieuCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/, 'damBaoNgayDoiChieuCX5_'),
+    extract(/function tomTatDoiChieuQCCX5_\([^)]*\)\s*\{[\s\S]*?\n\}/, 'tomTatDoiChieuQCCX5_')
+  ].join('\n');
+
+  const sb = {
+    ngayCX5: '2026-12-26',
+    doiChieuNgayListCX5: ['2026-12-26', '2026-12-27'],
+    doiChieuNgayActiveCX5: '2026-12-26',
+    doiChieuCX5: {},
+    layNgayLocalCX5_: () => '2026-12-26',
+    Math, Number, String, Array, Object, Set, Date, RegExp, parseInt, isFinite
+  };
+  vm.runInNewContext(code, sb);
+
+  // Sai số tuyệt đối = 0
+  assert.strictEqual(sb.laKhopDoiChieuCX5_(50.05, 50.05), true);
+  assert.strictEqual(sb.laKhopDoiChieuCX5_(0.1 + 0.2, 0.3), true);
+  assert.strictEqual(sb.laKhopDoiChieuCX5_(260.5, 260.52), false, 'Lệch 0.02 kg phải trả false (sai số = 0)');
+  assert.strictEqual(sb.laKhopDoiChieuCX5_(50.0, 50.01), false, 'Lệch 0.01 kg phải trả false (sai số = 0)');
+  assert.strictEqual(sb.fmtKgExactCX5_(550), '550.0');
+  assert.strictEqual(sb.fmtKgExactCX5_(5.52), '5.52');
+
+  // Cảnh báo nhập số thập phân thứ 2
+  assert.strictEqual(sb.coThapPhanThu2CX5_('5.52'), true);
+  assert.strictEqual(sb.coThapPhanThu2CX5_('62,15'), true);
+  assert.strictEqual(sb.coThapPhanThu2CX5_('5.502'), true);
+  assert.strictEqual(sb.coThapPhanThu2CX5_('5.5'), false);
+  assert.strictEqual(sb.coThapPhanThu2CX5_('5.50'), false);
+  assert.strictEqual(sb.coThapPhanThu2CX5_('55'), false);
+
+  // nextDateStrCX5_ vắt qua tháng mới
+  assert.strictEqual(sb.nextDateStrCX5_('2026-10-31'), '2026-11-01');
+
+  // Tương thích ngược sxEntries dạng mảng số cũ
+  const legacyList = sb.layDanhSachEntrySXCX5_({ sxEntries: [100, 50.5] });
+  assert.strictEqual(legacyList.length, 2);
+  assert.strictEqual(legacyList[0].dateStr, '2026-12-26');
+  assert.strictEqual(legacyList[1].kg, 50.5);
+
+  // Đa ngày: khớp cả Kg & Bao mới khop=true; lệch bao dù khớp Kg phải khop=false
+  const stOk = sb.tomTatDoiChieuQCCX5_('M1|700/21B', { bao: 10, kg: 550.0 }, {
+    sxEntries: [
+      { id: 'e1', dateStr: '2026-12-26', bao: 6, kg: 330.0, daDongBo: false },
+      { id: 'e2', dateStr: '2026-12-27', bao: 4, kg: 220.0, daDongBo: false }
+    ]
+  }, true);
+  assert.strictEqual(stOk.khop, true);
+  assert.strictEqual(stOk.dayRows.length, 2);
+  assert.strictEqual(stOk.dayRows[0].bao, 6);
+  assert.strictEqual(stOk.dayRows[1].bao, 4);
+
+  const stBadBao = sb.tomTatDoiChieuQCCX5_('M2|380/15A', { bao: 8, kg: 420.0 }, {
+    sxEntries: [
+      { id: 'e3', dateStr: '2026-12-26', bao: 4, kg: 210.0, daDongBo: false },
+      { id: 'e4', dateStr: '2026-12-27', bao: 3, kg: 210.0, daDongBo: false }
+    ]
+  }, true);
+  assert.strictEqual(stBadBao.kgKhop, true);
+  assert.strictEqual(stBadBao.baoKhop, false);
+  assert.strictEqual(stBadBao.khop, false, 'Khớp Kg nhưng lệch số bao phải trả khop = false');
+
+  // Kiểm thử VM dongBoTatCaCX5 đa ngày (vắt tháng 31/10 -> 01/11), lỗi 1 ngày không gửi đúp ngày kia khi retry
+  const apiCalls = [];
+  let failSecondDay = true;
+  const fullSb = {
+    document: { getElementById: () => null, querySelectorAll: () => [], addEventListener: () => {} },
+    addEventListener: () => {},
+    window: {},
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    Date, Math, Number, String, Array, Object, Set, Map, RegExp, JSON, Promise, isFinite, isNaN, parseInt, parseFloat,
+    encodeURIComponent, decodeURIComponent, btoa: s => Buffer.from(s, 'utf8').toString('base64'), atob: s => Buffer.from(s, 'base64').toString('utf8'),
+    setTimeout, clearTimeout,
+    showLoading: () => {},
+    showCanhBao: () => {},
+    capNhatTrangThaiMang: () => {},
+    callApiCX5: async (req) => {
+      apiCalls.push(req);
+      const items = (req && req.payload && req.payload.items) || [];
+      return {
+        success: true,
+        results: items.map(it => (failSecondDay && it.dateStr === '2026-11-01')
+          ? { key: it.key, success: false, message: 'Chưa có sheet tháng 11' }
+          : { key: it.key, success: true })
+      };
+    }
+  };
+  fullSb.window = fullSb;
+  fullSb.globalThis = fullSb;
+  vm.runInNewContext(cx5Src, fullSb);
+  fullSb.callApiCX5 = async (req) => {
+    apiCalls.push(req);
+    const items = (req && req.payload && req.payload.items) || [];
+    return {
+      success: true,
+      results: items.map(it => (failSecondDay && it.dateStr === '2026-11-01')
+        ? { key: it.key, success: false, message: 'Chưa có sheet tháng 11' }
+        : { key: it.key, success: true })
+    };
+  };
+  vm.runInNewContext(`
+    idPhienHienTaiC5 = 'P_OCT';
+    ngayCX5 = '2026-10-31';
+    loaiCX5 = 'NHAP_SX';
+    doiChieuNgayListCX5 = ['2026-10-31', '2026-11-01'];
+    doiChieuNgayActiveCX5 = '2026-10-31';
+    phienCX5 = [
+      { seq: 1, msp: 'M1', ten: '700/21B', vung: 'NORMAL', bao: 1, kg: 300, luot: 1, daDongBo: false },
+      { seq: 2, msp: 'M1', ten: '700/21B', vung: 'NORMAL', bao: 1, kg: 200, luot: 1, daDongBo: false }
+    ];
+    doiChieuCX5 = {
+      'M1|700/21B': {
+        msp: 'M1', ten: '700/21B',
+        sxEntries: [
+          { id: 'd1', dateStr: '2026-10-31', bao: 1, kg: 300, daDongBo: false },
+          { id: 'd2', dateStr: '2026-11-01', bao: 1, kg: 200, daDongBo: false }
+        ]
+      }
+    };
+  `, fullSb);
+
+  // Run async test synchronously via returned promise chained with assertions after test?
+  // node scripts/test-core.js runs tests synchronously; invoke and assert inside promise with process.exitCode guard
+  const pRun = fullSb.dongBoTatCaCX5().then(() => {
+    assert.strictEqual(apiCalls.length, 1);
+    const items1 = apiCalls[0].payload.items;
+    assert.strictEqual(items1.length, 2, 'Phải tách đúng 2 item cho 2 ngày 2026-10-31 và 2026-11-01');
+    assert.strictEqual(items1[0].dateStr, '2026-10-31');
+    assert.strictEqual(items1[0].bao, 1);
+    assert.strictEqual(items1[0].kg, 300);
+    assert.strictEqual(items1[1].dateStr, '2026-11-01');
+    assert.strictEqual(items1[1].bao, 1);
+    assert.strictEqual(items1[1].kg, 200);
+    const after1 = vm.runInNewContext('({ e0: doiChieuCX5["M1|700/21B"].sxEntries[0].daDongBo, e1: doiChieuCX5["M1|700/21B"].sxEntries[1].daDongBo, r0: phienCX5[0].daDongBo })', fullSb);
+    assert.strictEqual(after1.e0, true, 'Ngày 31/10 thành công phải đánh dấu daDongBo = true');
+    assert.strictEqual(after1.e1, false, 'Ngày 01/11 lỗi phải giữ daDongBo = false');
+    assert.strictEqual(after1.r0, false, 'Chưa xong đủ 2 ngày thì phienCX5 chưa được khóa daDongBo');
+
+    // Retry lần 2: chỉ gửi duy nhất ngày 01/11 (không gửi đúp 31/10!)
+    failSecondDay = false;
+    return fullSb.dongBoTatCaCX5();
+  }).then(() => {
+    assert.strictEqual(apiCalls.length, 2);
+    const items2 = apiCalls[1].payload.items;
+    assert.strictEqual(items2.length, 1, 'Retry lần 2 chỉ được gửi duy nhất ngày 01/11 còn thiếu');
+    assert.strictEqual(items2[0].dateStr, '2026-11-01');
+    const after2 = vm.runInNewContext('({ e1: doiChieuCX5["M1|700/21B"].sxEntries[1].daDongBo, r0: phienCX5[0].daDongBo, r1: phienCX5[1].daDongBo })', fullSb);
+    assert.strictEqual(after2.e1, true);
+    assert.strictEqual(after2.r0, true);
+    assert.strictEqual(after2.r1, true);
+  });
+  pRun.catch(err => {
+    console.error('  ❌ CX5 (v2.92) async multi-day sync ->', err && err.message ? err.message : err);
+    process.exitCode = 1;
+  });
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);
