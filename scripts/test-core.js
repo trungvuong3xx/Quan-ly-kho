@@ -2999,10 +2999,6 @@ test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 m
   // Dòng 545 vùng FOR(X1) cùng MSP
   sh12._grid['545:4'] = '51B3021Z032'; sh12._grid['545:7'] = '1113000024'; sh12._grid['545:10'] = 2; sh12._grid['545:11'] = 90;
 
-  const shLS = makeMockSheet('LS', 50, 7);
-  shLS._grid['1:1'] = 'LỊCH SỬ NHẬP XUẤT KHO';
-  shLS._grid['2:1'] = 'MSP';
-
   const shLSC5 = makeMockSheet('LSC5', 20, 29);
   shLSC5._grid['2:1'] = 'Mã Pallet'; shLSC5._grid['2:2'] = 'Ngày'; shLSC5._grid['2:3'] = 'MSP'; shLSC5._grid['2:4'] = 'QC';
   shLSC5._grid['2:24'] = 'Trạng thái'; shLSC5._grid['2:25'] = 'Ngày xuất'; shLSC5._grid['2:26'] = 'Loại xuất';
@@ -3010,15 +3006,13 @@ test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 m
   shLSC5._grid['3:1'] = 'P1'; shLSC5._grid['3:2'] = new Date(2026, 11, 20); shLSC5._grid['3:3'] = '1113000024'; shLSC5._grid['3:4'] = '021/78';
   shLSC5._grid['3:5'] = 50; shLSC5._grid['3:6'] = 50; shLSC5._grid['3:18'] = 100; shLSC5._grid['3:20'] = 2; shLSC5._grid['3:21'] = 100;
 
-  const mainSheets = { 'LIST': shList, '12': sh12, 'LS': shLS, 'LSC5': shLSC5 };
+  const mainSheets = { 'LIST': shList, '12': sh12, 'LSC5': shLSC5 };
   const mainSS = { getSheetByName: n => mainSheets[n] || null, insertSheet: n => (mainSheets[n] = makeMockSheet(n, 50, 29)) };
 
   // External PHÁT LIỆU SX mock
   const plsTarget = makeMockSheet('PHÁT CHỈ DỆT 編網領線', 30, 20);
   plsTarget._grid['2:20'] = 'SyncID';
-  const plsLs = makeMockSheet('LS', 30, 6);
-  plsLs._grid['2:6'] = 'SyncID';
-  const plsSheets = { 'PHÁT CHỈ DỆT 編網領線': plsTarget, 'LS': plsLs };
+  const plsSheets = { 'PHÁT CHỈ DỆT 編網領線': plsTarget };
   const plsSS = { getSheetByName: n => plsSheets[n] || null, insertSheet: n => (plsSheets[n] = makeMockSheet(n, 50, 10)) };
 
   // External CHỈ X1 (CX1) mock: dòng 5 còn 90(2), dòng 6 đã xuất, dòng 7 nguyên 120(3)
@@ -3086,7 +3080,7 @@ test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 m
   assert.strictEqual(tonRes.lscx['1113000024'][1].kg, 90, 'Dòng CÒN phải đọc tồn từ cột J (90kg)');
   assert.strictEqual(tonRes.lscx['1113000024'][1].bao, 2, 'Dòng CÒN phải đọc tồn bao từ cột J (2 bao)');
 
-  // c) batchSubmitEntriesSidebar26: ghi XUAT_SX ngày 24 (col = 32 + 23*8 + 2 = 218), đánh dấu LSC5, ghi LS, sync PHÁT CHỈ DỆT với SB26_
+  // c) batchSubmitEntriesSidebar26: ghi XUAT_SX ngày 24 (col = 32 + 23*8 + 2 = 218), đánh dấu LSC5, KHÔNG tạo/ghi LS, sync PHÁT CHỈ DỆT với SB26_
   const subRes = sb.batchSubmitEntriesSidebar26([{
     dateStr: '2026-12-24',
     loai: 'XUAT_SX',
@@ -3106,7 +3100,7 @@ test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 m
   assert.ok(r0.entryId.startsWith('SB26_'), 'entryId phải có tiền tố SB26_ tránh trùng 2027');
   assert.strictEqual(sh12._grid['6:218'], 2, 'Phải ghi đúng cột Bao ngày 24 (AF + 23*8 + 2 = 218)');
   assert.strictEqual(sh12._grid['6:219'], 100, 'Phải ghi đúng cột Kg ngày 24 (219)');
-  assert.ok(sh12._notes['6:219'].includes('EM260999'), 'Note ô KG phải giữ ghi chú đơn EM');
+  assert.strictEqual(sh12._notes['6:219'], 'Ca sáng', 'Note ô KG chỉ giữ ghi chú tay, bỏ mã đơn EM');
   assert.strictEqual(r0.markedSource, 'LSC5');
   assert.strictEqual(r0.markOk, true);
   assert.strictEqual(shLSC5._grid['3:24'], 'ĐÃ XUẤT', 'Lô P1 trên LSC5 phải được đánh dấu ĐÃ XUẤT');
@@ -3114,11 +3108,13 @@ test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 m
   assert.ok(String(plsTarget._grid['3:20']).startsWith('SB26_'), 'SyncID bên PHÁT CHỈ DỆT phải bắt đầu bằng SB26_');
   assert.strictEqual(plsTarget._grid['3:14'], 100, 'Phải ghi 100kg vào cột N (Xuất Dệt)');
 
-  // d) layLichSuSidebar26 đọc đúng dòng vừa ghi trên sheet LS
-  const lsRes = sb.layLichSuSidebar26('2026-12-24');
-  assert.strictEqual(lsRes.length, 1);
-  assert.strictEqual(lsRes[0].loai, 'Xuất SX');
-  assert.strictEqual(lsRes[0].vung, 'X5');
+  // d) Xác nhận đã loại bỏ hoàn toàn logic LS trên cả CHỈ 2026 và PHÁT LIỆU SX
+  assert.strictEqual(typeof sb.layLichSuSidebar26, 'undefined', 'layLichSuSidebar26 phải đã bị xóa');
+  assert.strictEqual(typeof sb.ghiLichSu, 'undefined', 'ghiLichSu phải đã bị xóa');
+  assert.strictEqual(typeof sb.layLS_, 'undefined', 'layLS_ phải đã bị xóa');
+  assert.strictEqual(typeof sb.plsEnsureLsSheet_, 'undefined', 'plsEnsureLsSheet_ phải đã bị xóa');
+  assert.strictEqual(mainSS.getSheetByName('LS'), null, 'Không được tự tạo sheet LS trên CHỈ 2026');
+  assert.strictEqual(plsSS.getSheetByName('LS'), null, 'Không được tự tạo sheet LS trên PHÁT LIỆU SX');
 
   // e) capNhatNhieuSoLanDungSidebar26 cộng dồn cột C (X5) & D (X1) trên LIST
   sb.capNhatNhieuSoLanDungSidebar26({ '1113000024|X5': 2, '1113000024|X1': 3 });
@@ -3156,6 +3152,70 @@ test('Sidebar V2 Chỉ 2026 (1A+2B, v2.88): sidebar.txt hợp lệ + backend 7 m
   assert.strictEqual(qRes.success, true);
   assert.strictEqual(qRes.count, 1, 'Chỉ đánh dấu dòng 7 chưa xuất, bỏ qua dòng 6 đã xuất');
   assert.strictEqual(shCX1Ext._grid['7:7'], 'ĐÃ XUẤT');
+});
+
+// 39. Parse QR Chỉ CX1 (v2.90): giữ nguyên hậu tố (Lơi), Đen-CB, Nâu LH, /KG khi tách theo "-KG"
+test('Parse QR Chỉ CX1 (v2.90): giữ nguyên "(Lơi)" và các hậu tố QC trong parseQRText & fallback xuLyDuLieuQR', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const cx1Src = fs.readFileSync(path.join(ROOT, 'cx1.js'), 'utf8');
+  const fnParse = appSrc.match(/function parseQRText\(text\)\s*\{[\s\S]*?\n\}/);
+  const fnFallback = cx1Src.match(/function xuLyDuLieuQR\(text\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnParse && fnFallback, 'Thiếu hàm parseQRText hoặc xuLyDuLieuQR');
+
+  const appSb = { parseFloat, String, RegExp, window: {} };
+  const cx1Sb = { parseFloat, String, RegExp, window: {} };
+  vm.runInNewContext(fnParse[0], appSb);
+  vm.runInNewContext(fnFallback[0], cx1Sb);
+
+  const cases = [
+    {
+      name: 'Mẫu thực tế có (Lơi) và nhiều dòng trống',
+      input: '1BFD.0394\n1113000058\n\n\n380/15 (Lơi)-62.2000',
+      expected: { id: '1BFD.0394', msp: '1113000058', qc: '380/15 (Lơi)', kg: 62.2 }
+    },
+    {
+      name: 'Mẫu có dấu gạch nối bên trong QC',
+      input: 'ID1\n1113900109\n380/15 Đen-CB-55.4',
+      expected: { id: 'ID1', msp: '1113900109', qc: '380/15 Đen-CB', kg: 55.4 }
+    },
+    {
+      name: 'Mẫu có "/KG" trong QC không được cắt mất',
+      input: 'ID2\n1119000062\n330M/KG-64.8',
+      expected: { id: 'ID2', msp: '1119000062', qc: '330M/KG', kg: 64.8 }
+    },
+    {
+      name: 'Mẫu có màu và hậu tố "Kg" ở cuối',
+      input: 'ID3\n1113000331\n400d/24 Nâu LH - 58.6 Kg',
+      expected: { id: 'ID3', msp: '1113000331', qc: '400d/24 Nâu LH', kg: 58.6 }
+    },
+    {
+      name: 'Mẫu không có dấu gạch nối trước KG',
+      input: 'ID4\n1113000001\nChỉ PE 380/36 Kg: 14.7',
+      expected: { id: 'ID4', msp: '1113000001', qc: '380/36', kg: 14.7 }
+    },
+    {
+      name: 'Mẫu có (Lơi) nhưng dùng "Kg:" không có dấu "-"',
+      input: 'ID5\n1113000058\n380/15 (Lơi) Kg: 62.2',
+      expected: { id: 'ID5', msp: '1113000058', qc: '380/15 (Lơi)', kg: 62.2 }
+    },
+    {
+      name: 'Mẫu 330Den - 48.5',
+      input: 'ID-2026-8891\nMSP-330DEN\n330Den - 48.5',
+      expected: { id: 'ID-2026-8891', msp: 'MSP-330DEN', qc: '330Den', kg: 48.5 }
+    },
+    {
+      name: 'Mẫu tag {|T',
+      input: '{|T9QR01{|T31113000058{|T6380/15 (Lơi){|T462.2',
+      expected: { id: 'QR01', msp: '1113000058', qc: '380/15 (Lơi)', kg: 62.2 }
+    }
+  ];
+
+  for (const tc of cases) {
+    const r1 = appSb.parseQRText(tc.input);
+    assert.deepStrictEqual({ id: r1.id, msp: r1.msp, qc: r1.qc, kg: r1.kg }, tc.expected, 'parseQRText sai: ' + tc.name);
+    const r2 = cx1Sb.xuLyDuLieuQR(tc.input);
+    assert.deepStrictEqual({ id: r2.id, msp: r2.msp, qc: r2.qc, kg: r2.kg }, tc.expected, 'xuLyDuLieuQR fallback sai: ' + tc.name);
+  }
 });
 
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
