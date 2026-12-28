@@ -2116,7 +2116,8 @@ table thead th,
   pointer-events: none;
   transition: transform 0.16s cubic-bezier(0.2, 0, 0, 1), visibility 0.16s linear;
   box-shadow: var(--vk-shadow);
-  touch-action: manipulation;
+  touch-action: none;
+  overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -2190,7 +2191,7 @@ body.vk-shield .bottom-nav {
   justify-content: center;
   gap: 4px;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  touch-action: none;
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
 }
 .cx5-bp-caret-btn {
@@ -2267,7 +2268,7 @@ body.vk-shield .bottom-nav {
   max-width: 420px;
   margin: 0 auto 6px;
   justify-content: space-between;
-  touch-action: manipulation;
+  touch-action: none;
 }
 .cx5-bp-letter-key {
   flex: 1;
@@ -2285,7 +2286,7 @@ body.vk-shield .bottom-nav {
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  touch-action: none;
   box-shadow: var(--vk-key-shadow);
   transition: transform 0.05s ease, box-shadow 0.05s ease, background-color 0.08s ease;
 }
@@ -2304,7 +2305,7 @@ body.vk-shield .bottom-nav {
   gap: 7px;
   max-width: 420px;
   margin: 0 auto;
-  touch-action: manipulation;
+  touch-action: none;
 }
 
 .cx5-bp-key {
@@ -2323,7 +2324,7 @@ body.vk-shield .bottom-nav {
   user-select: none;
   position: relative;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  touch-action: none;
   box-shadow: var(--vk-key-shadow);
   transition: transform 0.05s ease, box-shadow 0.05s ease, border-color 0.05s ease, background-color 0.08s ease;
 }
@@ -2417,7 +2418,7 @@ body.vk-shield .bottom-nav {
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  touch-action: none;
   box-shadow: var(--vk-key-shadow);
   transition: transform 0.05s ease, box-shadow 0.05s ease, background-color 0.08s ease;
 }

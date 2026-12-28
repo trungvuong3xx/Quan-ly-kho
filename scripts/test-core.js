@@ -3218,5 +3218,136 @@ test('Parse QR Chỉ CX1 (v2.90): giữ nguyên "(Lơi)" và các hậu tố QC 
   }
 });
 
+// 40. Virtual Keyboard (v2.91): chặn cuộn trang khi vuốt/lăn trên khoảng trắng (chế độ 1 tay & khe giữa phím)
+test('Virtual Keyboard (v2.91): CSS touch-action:none/overscroll-behavior:none & chặn touchmove/wheel passive:false', () => {
+  const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const vkSrc = fs.readFileSync(path.join(ROOT, 'virtual-keyboard.js'), 'utf8');
+
+  const vkStart = styleCss.indexOf('.cx5-bp-panel {');
+  const vkEnd = styleCss.indexOf('[data-theme="dark"] .cx5-bp-panel');
+  assert.ok(vkStart !== -1 && vkEnd > vkStart, 'Không tìm thấy khối CSS bàn phím ảo .cx5-bp-panel');
+  const vkBlock = styleCss.slice(vkStart, vkEnd);
+  assert.ok(vkBlock.includes('touch-action: none;'), '.cx5-bp-panel phải đặt touch-action: none;');
+  assert.ok(vkBlock.includes('overscroll-behavior: none;'), '.cx5-bp-panel phải đặt overscroll-behavior: none;');
+  assert.ok(!vkBlock.includes('touch-action: manipulation;'), 'Khối CSS bàn phím ảo không được còn touch-action: manipulation;');
+
+  function mkClassList() {
+    const set = new Set();
+    return {
+      add: c => set.add(c),
+      remove: c => set.delete(c),
+      contains: c => set.has(c),
+      toggle: (c, f) => (f ? set.add(c) : set.delete(c))
+    };
+  }
+  const createdPanels = [];
+  function mkPanel() {
+    const handlers = {};
+    const p = {
+      id: '',
+      innerHTML: '',
+      style: {},
+      classList: mkClassList(),
+      offsetHeight: 260,
+      setAttribute() {},
+      addEventListener(ev, fn, opts) { (handlers[ev] = handlers[ev] || []).push({ fn, opts }); },
+      querySelector() { return { style: {}, textContent: '', setAttribute() {}, classList: mkClassList() }; },
+      querySelectorAll() { return []; },
+      _handlers: handlers
+    };
+    createdPanels.push(p);
+    return p;
+  }
+  let inputVal = '';
+  let selStart = 0;
+  let selEnd = 0;
+  const numInput = {
+    tagName: 'INPUT',
+    id: 'cx5-kg',
+    isConnected: true,
+    disabled: false,
+    readOnly: false,
+    dataset: {},
+    classList: mkClassList(),
+    getAttribute: a => (a === 'data-vk' ? 'decimal' : null),
+    setAttribute() {},
+    get value() { return inputVal; },
+    set value(v) { inputVal = String(v); },
+    get selectionStart() { return selStart; },
+    set selectionStart(n) { selStart = n; },
+    get selectionEnd() { return selEnd; },
+    set selectionEnd(n) { selEnd = n; },
+    setSelectionRange(s, e) { selStart = s; selEnd = e; },
+    focus() {},
+    blur() {},
+    dispatchEvent() { return true; }
+  };
+  const sb = {
+    window: {},
+    innerHeight: 740,
+    document: {
+      readyState: 'complete',
+      visibilityState: 'visible',
+      body: { style: { paddingBottom: '' }, offsetHeight: 0, classList: mkClassList(), appendChild() {} },
+      getElementById: id => (id === 'cx5-kg' ? numInput : null),
+      createElement: () => mkPanel(),
+      querySelectorAll: () => [],
+      addEventListener() {}
+    },
+    addEventListener() {},
+    localStorage: { getItem: () => null, setItem() {} },
+    Event: function (t) { this.type = t; },
+    KeyboardEvent: function (t, o) { this.type = t; this.key = o && o.key; },
+    setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, Object, Array, String, Number, Set, Map, RegExp, parseInt, isNaN
+  };
+  sb.window = sb;
+  sb.globalThis = sb;
+  vm.runInNewContext(vkSrc, sb);
+
+  assert.strictEqual(createdPanels.length, 2, 'Phải tạo đủ 2 panel numPanel và qcPanel');
+  for (const panel of createdPanels) {
+    const tm = panel._handlers.touchmove && panel._handlers.touchmove[0];
+    const wh = panel._handlers.wheel && panel._handlers.wheel[0];
+    assert.ok(tm && tm.opts && tm.opts.passive === false, panel.id + ' phải gắn touchmove với { passive: false }');
+    assert.ok(wh && wh.opts && wh.opts.passive === false, panel.id + ' phải gắn wheel với { passive: false }');
+
+    let p1 = false, s1 = false;
+    tm.fn({ cancelable: true, preventDefault() { p1 = true; }, stopPropagation() { s1 = true; } });
+    assert.ok(p1 && s1, panel.id + ' touchmove cancelable:true phải gọi preventDefault + stopPropagation');
+
+    let p2 = false, s2 = false;
+    tm.fn({ cancelable: false, preventDefault() { p2 = true; }, stopPropagation() { s2 = true; } });
+    assert.strictEqual(p2, false, panel.id + ' touchmove cancelable:false không được gọi preventDefault');
+    assert.strictEqual(s2, true, panel.id + ' touchmove cancelable:false vẫn phải gọi stopPropagation');
+
+    let p3 = false, s3 = false;
+    wh.fn({ cancelable: true, preventDefault() { p3 = true; }, stopPropagation() { s3 = true; } });
+    assert.ok(p3 && s3, panel.id + ' wheel cancelable:true phải gọi preventDefault + stopPropagation');
+  }
+
+  // Kiểm tra pointerdown trên vùng trắng không mất focus, và bấm phím số '7' vẫn nhập bình thường
+  const numPanel = createdPanels[0];
+  sb.VirtualKeyboard.open(numInput, 'decimal');
+  let blankPrev = false, blankStop = false;
+  numPanel._handlers.pointerdown[0].fn({
+    target: { closest: () => null },
+    preventDefault() { blankPrev = true; },
+    stopPropagation() { blankStop = true; }
+  });
+  assert.ok(blankPrev && blankStop, 'pointerdown trên vùng trắng phải preventDefault + stopPropagation');
+
+  const key7Stub = {
+    classList: mkClassList(),
+    getAttribute: a => (a === 'data-action' ? 'so' : (a === 'data-val' ? '7' : null)),
+    closest: sel => (sel === '[data-action]' ? key7Stub : null)
+  };
+  numPanel._handlers.pointerdown[0].fn({
+    target: key7Stub,
+    preventDefault() {},
+    stopPropagation() {}
+  });
+  assert.strictEqual(numInput.value, '7', 'Bấm phím số 7 vẫn phải nhập "7" bình thường');
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);
