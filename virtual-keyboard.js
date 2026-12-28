@@ -1066,6 +1066,18 @@
       }
     });
 
+    // Chặn cuộn trang bên dưới khi vuốt ở khoảng trắng (chế độ 1 tay / khe giữa phím) hoặc lăn chuột trên bàn phím
+    const blockPanelScroll = function (e) {
+      if (e && e.cancelable !== false && typeof e.preventDefault === 'function') {
+        e.preventDefault();
+      }
+      if (e && typeof e.stopPropagation === 'function') {
+        e.stopPropagation();
+      }
+    };
+    panel.addEventListener('touchmove', blockPanelScroll, { passive: false });
+    panel.addEventListener('wheel', blockPanelScroll, { passive: false });
+
     // Chặn trình duyệt tự sinh synthetic click sau khi nhấc tay khỏi bàn phím (tránh xuyên xuống .bottom-nav)
     panel.addEventListener('touchend', function (e) {
       if (!e || !e.touches || e.touches.length === 0) {
