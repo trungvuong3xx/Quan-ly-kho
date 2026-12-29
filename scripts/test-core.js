@@ -3546,5 +3546,183 @@ test('CX5 (v2.92): đa ngày Đối chiếu, sai số = 0, cảnh báo số th�
   });
 });
 
+// 42. CX1 (2026 & 2027) + Quét QR (v2.93): chỉ xác nhận trùng khi trùng ĐỒNG THỜI ID và số KG
+test('CX1 (2026 & 2027) + Quét QR (v2.93): trùng chỉ khi trùng ID + KG, khác KG vẫn nhận kể cả quét sát nhau & offline sync không đánh dấu nhầm', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const scSrc = fs.readFileSync(path.join(ROOT, 'scanner-core.js'), 'utf8');
+  const cx1Src = fs.readFileSync(path.join(ROOT, 'cx1.js'), 'utf8');
+  const cx127Src = fs.readFileSync(path.join(ROOT, 'logic 2027', 'app', 'cx1.js'), 'utf8');
+  const qrSrc = fs.readFileSync(path.join(ROOT, 'quetqr.js'), 'utf8');
+
+  const fnParseMatch = appSrc.match(/function parseQRText\(text\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnParseMatch, 'Thiếu hàm parseQRText trong app.js');
+
+  function createScannerSandbox(extraEls) {
+    let fakeNow = 1700000000000;
+    const RealDate = Date;
+    function FakeDate(...args) {
+      if (!(this instanceof FakeDate)) return new RealDate(fakeNow).toString();
+      if (args.length === 0) return new RealDate(fakeNow);
+      return new RealDate(...args);
+    }
+    FakeDate.now = () => fakeNow;
+    FakeDate.UTC = RealDate.UTC;
+    FakeDate.parse = RealDate.parse;
+    FakeDate.prototype = RealDate.prototype;
+
+    const els = Object.assign({}, extraEls);
+    const toasts = [];
+    const feedbacks = [];
+    const sb = {
+      window: {},
+      document: {
+        visibilityState: 'visible',
+        body: { classList: { add() {}, remove() {} } },
+        getElementById: id => els[id] || null,
+        querySelectorAll: () => [],
+        addEventListener: () => {}
+      },
+      navigator: { vibrate: () => {} },
+      localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      addEventListener: () => {},
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      Date: FakeDate,
+      Math, Number, String, Array, Object, Set, Map, RegExp, JSON, Promise,
+      parseFloat, parseInt, isNaN, isFinite, encodeURIComponent, decodeURIComponent,
+      btoa: s => Buffer.from(s, 'utf8').toString('base64'),
+      atob: s => Buffer.from(s, 'base64').toString('utf8'),
+      dinhDangGioQuetTrung: () => '14:15:00',
+      phatTiengBip: () => {},
+      phatVibrateError: () => {},
+      phatVibrateSuccess: () => {},
+      showCanhBao: (msg, type) => toasts.push({ msg, type }),
+      hienVienFeedbackCamera: (_box, loai) => feedbacks.push(loai),
+      _advance: ms => { fakeNow += ms; },
+      _toasts: toasts,
+      _feedbacks: feedbacks
+    };
+    sb.window = sb;
+    sb.globalThis = sb;
+    vm.runInNewContext(scSrc, sb);
+    vm.runInNewContext(fnParseMatch[0] + '\nwindow.parseQRText = parseQRText;', sb);
+    return sb;
+  }
+
+  // A. Kiểm thử CX1 bản 2026 và 2027
+  for (const [label, src] of [['CX1 2026', cx1Src], ['CX1 2027', cx127Src]]) {
+    const cbTrung = { checked: false };
+    const elDem = { textContent: '' };
+    const elLock = { textContent: '', title: '' };
+    const sb = createScannerSandbox({
+      'cx1-cho-phep-trung-cam': cbTrung,
+      'cx1-dem': elDem,
+      'cx1-lock-status': elLock
+    });
+    vm.runInNewContext(src, sb);
+    vm.runInNewContext('dangQuetCX1 = true; demSoDot = 1; phienCX1 = []; mapKhoaCX1.clear(); ngayCX1 = "2026-12-29";', sb);
+
+    const qr622 = '1BFD.0394\n1113000058\n\n\n380/15 (Lơi)-62.2000';
+    const qr585 = '1BFD.0394\n1113000058\n\n\n380/15 (Lơi)-58.5000';
+    const qr622Short = '1bfd.0394\n1113000058\n380/15 (Lơi)-62.2';
+    const qr600 = '1BFD.0394\n1113000058\n380/15 (Lơi)-60.0';
+
+    // 1. Quét bao 1 (62.2 kg)
+    sb.khiQuetDuocMa({ getText: () => qr622 });
+    assert.strictEqual(vm.runInNewContext('phienCX1.length', sb), 1, label + ': bao 1 phải được nhận');
+
+    // 2. Quét ngay sau 50ms bao 2 cùng ID khác KG (58.5 kg) -> KHÔNG trùng, KHÔNG bị mapKhoaCX1 nuốt
+    sb._advance(50);
+    sb.khiQuetDuocMa({ getText: () => qr585 });
+    assert.strictEqual(vm.runInNewContext('phienCX1.length', sb), 2, label + ': cùng ID khác KG quét sát nhau phải được nhận');
+
+    // 3. Quét lại bao 1 (62.2 vs 62.2000, chữ thường id) sau 600ms -> TRÙNG (cùng ID + cùng KG)
+    sb._advance(600);
+    const toastBefore = sb._toasts.length;
+    sb.khiQuetDuocMa({ getText: () => qr622Short });
+    assert.strictEqual(vm.runInNewContext('phienCX1.length', sb), 2, label + ': cùng ID + cùng KG (62.2 vs 62.2000) phải bị chặn trùng');
+    assert.strictEqual(sb._toasts.length, toastBefore + 1, label + ': phải hiện cảnh báo trùng');
+    assert.strictEqual(sb._toasts[sb._toasts.length - 1].msg, 'Đã quét 14:15:00', label + ': nội dung cảnh báo trùng phải là Đã quét HH:mm:ss');
+
+    // 4. Ngay sau cảnh báo trùng 50ms (trong thời gian khóa 1500ms của bao 62.2), quét bao 3 cùng ID khác KG (60.0 kg) -> vẫn phải nhận
+    sb._advance(50);
+    sb.khiQuetDuocMa({ getText: () => qr600 });
+    assert.strictEqual(vm.runInNewContext('phienCX1.length', sb), 3, label + ': cùng ID khác KG sau cảnh báo trùng vẫn phải nhận ngay');
+
+    // 5. Bật công tắc Cho phép quét trùng & hết thời gian khóa cảnh báo + khóa lặp (1500 + 1500ms) -> quét lại bao 62.2 phải nhận
+    cbTrung.checked = true;
+    sb._advance(3100);
+    sb.khiQuetDuocMa({ getText: () => qr622 });
+    assert.strictEqual(vm.runInNewContext('phienCX1.length', sb), 4, label + ': bật cho phép quét trùng phải nhận lại mã trùng ID + KG');
+
+    // 6. Kiểm tra đồng bộ offline (_srcKeys): chỉ đánh dấu đúng bao 62.2 đợt 1, không đánh dấu nhầm bao 58.5 cùng ID (cả cùng đợt 1 và đợt 2)
+    vm.runInNewContext(`
+      phienCX1 = [
+        { id: '1BFD.0394', msp: '1113000058', qc: '380/15 (Lơi)', kg: 62.2, dotQuet: 1, daGui: false, daDongBo: false },
+        { id: '1BFD.0394', msp: '1113000058', qc: '380/15 (Lơi)', kg: 58.5, dotQuet: 1, daGui: false, daDongBo: false },
+        { id: '1BFD.0394', msp: '1113000058', qc: '380/15 (Lơi)', kg: 58.5, dotQuet: 2, daGui: false, daDongBo: false }
+      ];
+      danhDauDaGuiCX1TuPending_([{
+        dot: 1, msp: '1113000058', ngay: '29/12/2026',
+        _srcIds: ['1BFD.0394'],
+        _srcKeys: ['1|' + taoKhoaTrungQRCX1_('1BFD.0394', 62.2)]
+      }]);
+    `, sb);
+    const flags = Array.from(vm.runInNewContext('phienCX1.map(r => !!r.daGui)', sb));
+    assert.deepStrictEqual(flags, [true, false, false], label + ': offline sync không được đánh dấu nhầm bao cùng ID khác KG');
+  }
+
+  // B. Kiểm thử tab Quét QR (quetqr.js)
+  {
+    const cbTrung = { checked: false };
+    const elDem = { textContent: '' };
+    const elLock = { textContent: '', title: '' };
+    const sb = createScannerSandbox({
+      'qr-cho-phep-trung-cam': cbTrung,
+      'qr-dem': elDem,
+      'qr-lock-status': elLock
+    });
+    vm.runInNewContext(qrSrc, sb);
+    vm.runInNewContext('dangQuetQR = true; demSoDotQR = 1; phienQuetQR = []; mapKhoaQR.clear();', sb);
+
+    const qr622 = '1BFD.0394\n1113000058\n\n\n380/15 (Lơi)-62.2000';
+    const qr585 = '1BFD.0394\n1113000058\n\n\n380/15 (Lơi)-58.5000';
+    const qr622Short = '1bfd.0394\n1113000058\n380/15 (Lơi)-62.2';
+    const qr600 = '1BFD.0394\n1113000058\n380/15 (Lơi)-60.0';
+
+    sb.khiQuetDuocMaQR({ getText: () => qr622 });
+    assert.strictEqual(vm.runInNewContext('phienQuetQR.length', sb), 1, 'Quét QR: bao 1 phải được nhận');
+
+    sb._advance(50);
+    sb.khiQuetDuocMaQR({ getText: () => qr585 });
+    assert.strictEqual(vm.runInNewContext('phienQuetQR.length', sb), 2, 'Quét QR: cùng ID khác KG quét sát nhau phải được nhận');
+
+    sb._advance(600);
+    const toastBefore = sb._toasts.length;
+    sb.khiQuetDuocMaQR({ getText: () => qr622Short });
+    assert.strictEqual(vm.runInNewContext('phienQuetQR.length', sb), 2, 'Quét QR: cùng ID + cùng KG phải bị chặn trùng');
+    assert.strictEqual(sb._toasts.length, toastBefore + 1, 'Quét QR: phải hiện cảnh báo trùng');
+    assert.strictEqual(sb._toasts[sb._toasts.length - 1].msg, 'Đã quét 14:15:00', 'Quét QR: nội dung cảnh báo trùng phải là Đã quét HH:mm:ss');
+
+    sb._advance(50);
+    sb.khiQuetDuocMaQR({ getText: () => qr600 });
+    assert.strictEqual(vm.runInNewContext('phienQuetQR.length', sb), 3, 'Quét QR: cùng ID khác KG sau cảnh báo trùng vẫn phải nhận');
+
+    // Tem không có KG (kg = 0): quét lại cùng ID vẫn phải bị bắt trùng
+    sb._advance(600);
+    sb.khiQuetDuocMaQR({ getText: () => 'ID-NO-KG-01' });
+    assert.strictEqual(vm.runInNewContext('phienQuetQR.length', sb), 4, 'Quét QR: tem không có KG lần 1 phải nhận');
+    sb._advance(600);
+    sb.khiQuetDuocMaQR({ getText: () => 'ID-NO-KG-01' });
+    assert.strictEqual(vm.runInNewContext('phienQuetQR.length', sb), 4, 'Quét QR: tem không có KG lần 2 phải bị chặn trùng');
+
+    // Bật cho phép quét trùng
+    cbTrung.checked = true;
+    sb._advance(3100);
+    sb.khiQuetDuocMaQR({ getText: () => qr622 });
+    assert.strictEqual(vm.runInNewContext('phienQuetQR.length', sb), 5, 'Quét QR: bật cho phép quét trùng phải nhận lại mã trùng ID + KG');
+  }
+});
+
 console.log(`\nKết quả kiểm thử: ${passed} đạt / ${failed} lỗi.`);
 if (failed > 0) process.exit(1);

@@ -122,13 +122,20 @@ function capNhatTrangThaiTrungCX1() {
 }
 window.capNhatTrangThaiTrungCX1 = capNhatTrangThaiTrungCX1;
 
+function taoKhoaTrungQRCX1_(id, kg) {
+  const idNorm = String(id || "").trim().toLowerCase();
+  const kgNum = Number(kg);
+  const kgFixed = Number.isFinite(kgNum) ? Math.round(kgNum * 10000) : 0;
+  return idNorm + "|" + kgFixed;
+}
+
 function khiQuetDuocMa(result) {
   if (!result || !dangQuetCX1) return;
   const rawText = typeof result.getText === "function" ? result.getText() : String(result);
   const data = xuLyDuLieuQR(rawText);
   if (!data) return;
 
-  const keyQR = (data.id || "").toLowerCase();
+  const keyQR = taoKhoaTrungQRCX1_(data.id, data.kg);
   const elCheck = document.getElementById("cx1-cho-phep-trung-cam");
   const choPhepTrung = elCheck ? elCheck.checked : false;
 
@@ -141,7 +148,7 @@ function khiQuetDuocMa(result) {
     mapKhoaCX1.set(keyQR, now);
   }
 
-  const trung = phienCX1.find(r => r.id === data.id);
+  const trung = phienCX1.find(r => taoKhoaTrungQRCX1_(r.id, r.kg) === keyQR);
   if (!choPhepTrung && trung) {
     if (window.ScannerCore && typeof window.ScannerCore.khoaCanhBaoTrung === "function") {
       window.ScannerCore.khoaCanhBaoTrung(mapKhoaCX1, keyQR, 1500);
@@ -254,6 +261,7 @@ async function batDauCX1(cheDo = "quet") {
 
 async function tiepTucKhoiTaoCX1(cheDo = "quet") {
   phienCX1 = [];
+  mapKhoaCX1.clear();
   demSoDot = 1;
   idPhienHienTai = Date.now() + "-" + Math.random().toString(36).slice(2);
   soLuongDaGuiHienTai = 0;
@@ -1092,9 +1100,10 @@ async function guiDuLieuCX1() {
   rows.forEach(r => {
     r.requestId = batchReqId;
     r._idPhien = idPhienHienTai || "";
-    r._srcIds = moiBoSung
-      .filter(it => (it.dotQuet || 1) === (r.dot || 1) && String(it.msp || "") === String(r.msp || ""))
-      .map(it => it.id);
+    const matchedItems = moiBoSung
+      .filter(it => (it.dotQuet || 1) === (r.dot || 1) && String(it.msp || "") === String(r.msp || ""));
+    r._srcIds = matchedItems.map(it => it.id);
+    r._srcKeys = matchedItems.map(it => (it.dotQuet || 1) + "|" + taoKhoaTrungQRCX1_(it.id, it.kg));
   });
 
   try {
@@ -1969,6 +1978,7 @@ async function quetTiepCX1() {
 function quetMoiCX1() {
   if (typeof dongBanPhimCX5 === "function") dongBanPhimCX5();
   phienCX1 = [];
+  mapKhoaCX1.clear();
   demSoDot = 0;
   idPhienHienTai = null;
   soLuongDaGuiHienTai = 0;
@@ -2128,15 +2138,22 @@ function capNhatNutGuiCX1_() {
 
 function danhDauDaGuiCX1TuPending_(sentRows) {
   if (!Array.isArray(sentRows) || sentRows.length === 0) return;
-  const sentSrcIds = new Set();
+  const sentSrcKeys = new Set();
+  const sentLegacySrcIds = new Set();
   const sentGroupKeys = new Set();
   sentRows.forEach(p => {
-    if (Array.isArray(p._srcIds)) p._srcIds.forEach(id => sentSrcIds.add(id));
-    sentGroupKeys.add(String(p.dot || 1) + "|" + String(p.msp || "") + "|" + String(p.ngay || p.date || ""));
+    if (Array.isArray(p._srcKeys) && p._srcKeys.length > 0) {
+      p._srcKeys.forEach(k => sentSrcKeys.add(k));
+    } else {
+      if (Array.isArray(p._srcIds)) p._srcIds.forEach(id => sentLegacySrcIds.add(id));
+      sentGroupKeys.add(String(p.dot || 1) + "|" + String(p.msp || "") + "|" + String(p.ngay || p.date || ""));
+    }
   });
 
   const matchItem = (r, sessionNgay) => {
-    if (r.id && sentSrcIds.has(r.id)) return true;
+    const itemKey = (r.dotQuet || 1) + "|" + taoKhoaTrungQRCX1_(r.id, r.kg);
+    if (sentSrcKeys.has(itemKey)) return true;
+    if (r.id && sentLegacySrcIds.has(r.id)) return true;
     const gKey = String(r.dotQuet || 1) + "|" + String(r.msp || "") + "|" + String(sessionNgay || "");
     return sentGroupKeys.has(gKey);
   };

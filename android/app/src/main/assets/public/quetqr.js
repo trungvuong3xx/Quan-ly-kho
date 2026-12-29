@@ -511,6 +511,7 @@ async function batDauQuetQR() {
     idPhienHienTaiQR = "QR_" + Date.now() + "_" + Math.random().toString(36).substr(2, 5);
     demSoDotQR = 1;
     phienQuetQR = [];
+    mapKhoaQR.clear();
     soLuongDaGuiHienTaiQR = 0;
   }
 
@@ -569,6 +570,13 @@ window.batDauQuetQR = batDauQuetQR;
 window.batDauQuet = batDauQuetQR;
 
 // ── Xử lý dữ liệu khi quét được mã QR ──────────────────────────────
+function taoKhoaTrungQuetQR_(id, kg) {
+  const idNorm = String(id || "").trim().toLowerCase();
+  const kgNum = Number(kg);
+  const kgFixed = Number.isFinite(kgNum) ? Math.round(kgNum * 10000) : 0;
+  return idNorm + "|" + kgFixed;
+}
+
 function khiQuetDuocMaQR(result) {
   if (!result || !dangQuetQR) return;
   const rawText = (typeof result.getText === "function" ? result.getText() : String(result || "")).trim();
@@ -582,7 +590,8 @@ function khiQuetDuocMaQR(result) {
   };
   if (!data || !data.id) return;
 
-  const keyQR = (data.id || "").toLowerCase();
+  const kgChuan = parseFloat(data.kg || 0) || 0;
+  const keyQR = taoKhoaTrungQuetQR_(data.id, kgChuan);
   const elCheck = document.getElementById("qr-cho-phep-trung-cam");
   const choPhepTrung = elCheck ? elCheck.checked : false;
 
@@ -595,7 +604,7 @@ function khiQuetDuocMaQR(result) {
     mapKhoaQR.set(keyQR, now);
   }
 
-  const trung = phienQuetQR.find(r => r.id === data.id);
+  const trung = phienQuetQR.find(r => taoKhoaTrungQuetQR_(r.id, r.kg) === keyQR);
   if (!choPhepTrung && trung) {
     if (window.ScannerCore && typeof window.ScannerCore.khoaCanhBaoTrung === "function") {
       window.ScannerCore.khoaCanhBaoTrung(mapKhoaQR, keyQR, 1500);
@@ -618,7 +627,6 @@ function khiQuetDuocMaQR(result) {
   else if (typeof phatVibrateSuccess === "function") phatVibrateSuccess();
 
   const qcChuan = data.qc || data.msp;
-  const kgChuan = parseFloat(data.kg || 0) || 0;
 
   phienQuetQR.push({
     id: data.id,
@@ -1522,6 +1530,7 @@ window.quetTiepQuetQR = quetTiepQuetQR;
 function quetMoiQuetQR() {
   tatCameraQR();
   phienQuetQR = [];
+  mapKhoaQR.clear();
   demSoDotQR = 1;
   idPhienHienTaiQR = null;
   soLuongDaGuiHienTaiQR = 0;
@@ -1941,6 +1950,7 @@ function huyPhienQuetQR() {
       () => {
         xoaPhienDoDangQR();
         phienQuetQR = [];
+        mapKhoaQR.clear();
         demSoDotQR = 1;
         idPhienHienTaiQR = null;
         soLuongDaGuiHienTaiQR = 0;
